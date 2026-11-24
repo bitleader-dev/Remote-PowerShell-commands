@@ -1,0 +1,32 @@
+# AGENTS.md — Agent Guide
+
+## Build & Test
+- **Build**: 없음 — Orca 가 로드할 때 `.ts`/`.tsx` 를 변환한다   - **Run (개발)**: `orca plugin dev load . --approve <지문>` (지문은 `orca plugin dev load . --json` 의 `error.data.approvalFingerprint` · 끝나면 `orca plugin dev unload .`)   - **Test**: `orca plugin validate . ; orca plugin test . ; orca plugin check .`
+- **Run (워커 요청)**: `orca plugin dev request . <method> --data '<json>'` (Run (개발) 로드 뒤)
+- **Screenshot (화면 확인)**: `orca plugin shot . --editor <file> [--act '<json>'] --width <px> --height <px> --out <png>` · `orca plugin shot . --scenario <name> --width <px> --out <png>` (`--act` 는 Orca 창이 숨김·최소화일 때만 · `--editor` 는 Run (개발) 로드 뒤)
+- **Lint/Format**: 없음
+- **Release**: 없음 — 비공개, Orca 카탈로그에 올리지 않는다
+- **Verify (앱 조작)**: 없음
+- **UI 경로**: `ui/*`
+> ⚠️ Build/Test가 비면 `karina:implement`의 검증이 무의미해진다.
+
+## 데이터 접근
+- **DB/스토어**: 없음 — Orca `storage:own`·`secrets:own`(PC 목록·비밀번호)
+- **접속**: 원격PC 비밀번호는 `secrets:own` 에만 둔다
+
+## 산출물·파일 관리
+- **빌드 산출물**: 없음 / **런타임 생성물**: 결과 폴더 설정 `resultsDir`(기본 `%LOCALAPPDATA%\RenewTest\results`) / **임시·캐시**: `.orca/`(타입·촬영)
+
+## Conventions
+- **아키텍처**: <T1-3 에서 기록>
+- **인코딩**: UTF-8(BOM 없음), `.ps1` 은 UTF-8 BOM(Windows PowerShell 5.1 한글 처리) / **줄바꿈**: LF(`.gitattributes`) / **주석 언어**: 한글 / **테스트 위치**: 대상 파일 옆 `*.test.ts(x)`
+
+## DO NOT
+- 실제 IP·계정·비밀번호를 코드·문서·plan·샘플 세트에 기록
+- 비밀번호를 명령줄·환경변수·로그·결과 파일에 쓰기 (브리지 stdin 으로만)
+- `.orca/`·결과 폴더·`*.zip` 커밋
+- 검증 스크립트에 평문 자격증명·콘솔 은폐 인자
+- PC 의 실행 정책을 영구 변경 — `setup/` 스크립트만 한다. 브리지·래퍼 프로세스 기동 인자 `-ExecutionPolicy Bypass` 는 허용(그 프로세스에만 적용)
+
+## OS/플랫폼
+- Windows 전용 · Orca `>=1.4.248` · 원격 연결 WinRM(PSRemoting)
