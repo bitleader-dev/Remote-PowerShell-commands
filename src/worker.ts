@@ -1,8 +1,304 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { readFileSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, relative, sep } from 'node:path'
+import { parseSet, type CommandSet } from './domain/commandSet'
+import { Runner, type RunState } from './domain/runner'
+import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
+import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
+import { ConnectFailure } from './infra/remote'
+import { openPcSession, type PcSession } from './infra/sessions'
+import { buildTerminalCommand } from './infra/terminalCommand'
 
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8')) as { version: string }
 
-export default function activate(orca: OrcaWorkerApi): void {
-  orca.panels.handle('ping', async () => ({ version: manifest.version }))
+export interface Deps {
+  now: () => number
+  sleep: (ms: number) => Promise<void>
+  pollMs: number
+  resultsRoot: () => Promise<string>
+  openSession: (pc: PcInfo, password: string | null) => Promise<PcSession>
 }
+
+let overrides: Partial<Deps> = {}
+
+export function configure(d: Partial<Deps>): void {
+  overrides = d
+}
+
+const SKIP_DIRS = new Set(['node_modules', 'bin', 'obj', 'packages'])
+const MAX_DEPTH = 5
+
+async function findSets(root: string, dir = root, depth = 0, out: string[] = []): Promise<string[]> {
+  if (depth > MAX_DEPTH) return out
+  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (e.isDirectory()) {
+      if (!e.name.startsWith('.') && !SKIP_DIRS.has(e.name)) await findSets(root, join(dir, e.name), depth + 1, out)
+    } else if (e.name.toLowerCase().endsWith('.renewtest')) {
+      out.push(relative(root, join(dir, e.name)).split(sep).join('/'))
+    }
+  }
+  return out
+}
+
+interface RunEntry {
+  pc: PcInfo
+  set: CommandSet
+  runId: string
+  runner: Runner
+  collectDir: string
+}
+
+export interface RunView extends RunState {
+  runId: string
+  pcId: string
+  setName: string
+  steps: (RunState['steps'][number] & { name: string })[]
+}
+
+const STATE_LABEL: Record<RunState['state'], string> = {
+  idle: '대기',
+  running: '실행 중',
+  stopped: '멈춤',
+  completed: '완료',
+  cancelled: '중지'
+}
+
+export default function activate(orca: OrcaWorkerApi): void {
+  const deps: Deps = {
+    now: Date.now,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    pollMs: 1000,
+    resultsRoot: async () => {
+      const configured = (await orca.settings.get('resultsDir')) as string | undefined
+      return configured && configured.trim() ? configured.trim() : defaultResultsRoot(process.env, homedir())
+    },
+    openSession: (pc, password) => openPcSession(pc, password, (line) => orca.log(line)),
+    ...overrides
+  }
+  const pcs = new PcStore(orca.storage as never, orca.secrets)
+  const sessions = new Map<string, PcSession>()
+  const runs = new Map<string, RunEntry>()
+
+  async function requirePc(pcId: string): Promise<PcInfo> {
+    const pc = await pcs.get(pcId)
+    if (!pc) throw new Error(`PC ${pcId} 가 없다`)
+    return pc
+  }
+
+  async function session(pcId: string): Promise<PcSession> {
+    const existing = sessions.get(pcId)
+    if (existing) return existing
+    const pc = await requirePc(pcId)
+    const s = await deps.openSession(pc, pc.local ? null : await pcs.password(pc.id))
+    sessions.set(pcId, s)
+    return s
+  }
+
+  async function dropSession(pcId: string): Promise<void> {
+    const s = sessions.get(pcId)
+    sessions.delete(pcId)
+    await s?.close().catch(() => undefined)
+  }
+
+  function view(e: RunEntry): RunView {
+    return {
+      ...e.runner.state,
+      runId: e.runId,
+      pcId: e.pc.id,
+      setName: e.set.name,
+      steps: e.runner.state.steps.map((s, i) => ({ ...s, name: e.set.commands[i].name }))
+    }
+  }
+
+  function counts(e: RunEntry) {
+    const steps = e.runner.state.steps.filter((s) => s.status !== 'disabled')
+    return {
+      total: steps.length,
+      passed: steps.filter((s) => s.status === 'passed').length,
+      failed: steps.filter((s) => s.status === 'failed').length
+    }
+  }
+
+  async function updateStatusBar(e: RunEntry): Promise<void> {
+    const c = counts(e)
+    const state = e.runner.state.state
+    const tone = state === 'running' ? 'accent' : state === 'completed' && c.failed === 0 ? 'success' : state === 'idle' ? 'neutral' : 'warning'
+    await orca.host
+      .call('statusBar.update', { id: 'renew-status', text: `${e.pc.name} · ${c.passed}/${c.total} ${STATE_LABEL[state]}`, tone })
+      .catch((err: Error) => orca.log(`statusBar.update: ${err.message}`))
+  }
+
+  async function finish(e: RunEntry): Promise<void> {
+    const v = view(e)
+    const store = new ResultStore(await deps.resultsRoot())
+    const record = await store.write({
+      runId: e.runId,
+      pcId: e.pc.id,
+      pcName: e.pc.name,
+      host: e.pc.host,
+      setName: e.set.name,
+      state: v.state,
+      startedAt: v.startedAt,
+      endedAt: v.endedAt,
+      steps: v.steps.map((s, i) => ({ ...s, kind: e.set.commands[i].kind }))
+    })
+    const c = counts(e)
+    await orca.host
+      .call('notifications.show', { title: `Renew · ${e.set.name}`, body: `${e.pc.name}: ${STATE_LABEL[v.state]} — 통과 ${c.passed} · 실패 ${c.failed} / ${c.total}` })
+      .catch((err: Error) => orca.log(`notifications.show: ${err.message}`))
+    await updateStatusBar(e)
+    orca.panels.post('run.finished', { pcId: e.pc.id, run: view(e), dir: record.dir })
+  }
+
+  function launch(e: RunEntry, go: () => Promise<void>): void {
+    void go()
+      .then(() => finish(e))
+      .catch((err: Error) => {
+        orca.log(`run ${e.runId} 실패: ${err.stack ?? err.message}`)
+        orca.panels.post('run.error', { pcId: e.pc.id, message: err.message })
+      })
+  }
+
+  function requireIdleRun(pcId: string): RunEntry {
+    const e = runs.get(pcId)
+    if (!e) throw new Error('이 PC 에 실행 기록이 없다')
+    if (e.runner.state.state === 'running') throw new Error('실행 중이다')
+    return e
+  }
+
+  orca.panels.handle('ping', async () => ({ version: manifest.version }))
+
+  orca.panels.handle('pcs.list', async () => (await pcs.list()).map((p) => ({ ...p, connected: sessions.has(p.id), running: runs.get(p.id)?.runner.state.state === 'running' })))
+  orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password: string }) => pcs.add(pc, password))
+  orca.panels.handle('pcs.update', async ({ id, patch, password }: { id: string; patch: Partial<PcInput>; password?: string }) => {
+    await dropSession(id)
+    return pcs.update(id, patch, password)
+  })
+  orca.panels.handle('pcs.remove', async ({ id }: { id: string }) => {
+    await dropSession(id)
+    await pcs.remove(id)
+    return { ok: true }
+  })
+  orca.panels.handle('pcs.test', async ({ id }: { id: string }) => {
+    await dropSession(id)
+    try {
+      await session(id)
+      return { ok: true }
+    } catch (e) {
+      if (e instanceof ConnectFailure) return { ok: false, kind: e.kind, message: e.message }
+      return { ok: false, kind: 'error', message: (e as Error).message }
+    }
+  })
+
+  orca.panels.handle('run.start', async ({ pcId, setText }: { pcId: string; setText: string }) => {
+    const parsed = parseSet(setText)
+    if (!parsed.ok) return { ok: false, errors: parsed.errors }
+    if (runs.get(pcId)?.runner.state.state === 'running') return { ok: false, errors: ['이 PC 에서 이미 실행 중이다'] }
+    const pc = await requirePc(pcId)
+    let s: PcSession
+    try {
+      s = await session(pcId)
+    } catch (e) {
+      return { ok: false, errors: [(e as Error).message] }
+    }
+    const runId = makeRunId(deps.now())
+    const collectDir = new ResultStore(await deps.resultsRoot()).runDir(pcId, runId)
+    const entry: RunEntry = { pc, set: parsed.set, runId, collectDir, runner: undefined as never }
+    entry.runner = new Runner(parsed.set, s.executor(runId, parsed.set.remoteDir, collectDir), {
+      now: deps.now,
+      sleep: deps.sleep,
+      pollMs: deps.pollMs,
+      onChange: () => {
+        orca.panels.post('run.changed', { pcId, run: view(entry) })
+        void updateStatusBar(entry)
+      }
+    })
+    runs.set(pcId, entry)
+    launch(entry, () => entry.runner.start())
+    return { ok: true, runId }
+  })
+  orca.panels.handle('run.status', async ({ pcId }: { pcId: string }) => {
+    const e = runs.get(pcId)
+    return e ? view(e) : null
+  })
+  orca.panels.handle('run.stop', async ({ pcId }: { pcId: string }) => {
+    runs.get(pcId)?.runner.stop()
+    return { ok: true }
+  })
+  orca.panels.handle('run.retryFrom', async ({ pcId, id }: { pcId: string; id: string }) => {
+    const e = requireIdleRun(pcId)
+    launch(e, () => e.runner.retryFrom(id))
+    return { ok: true }
+  })
+  orca.panels.handle('run.skip', async ({ pcId, id }: { pcId: string; id: string }) => {
+    const e = requireIdleRun(pcId)
+    launch(e, () => e.runner.skipAndContinue(id))
+    return { ok: true }
+  })
+
+  orca.panels.handle('files.list', async ({ pcId, path }: { pcId: string; path: string }) => (await session(pcId)).files.list(path))
+  orca.panels.handle('files.mkdir', async ({ pcId, path }: { pcId: string; path: string }) => {
+    await (await session(pcId)).files.mkdir(path)
+    return { ok: true }
+  })
+  orca.panels.handle('files.remove', async ({ pcId, path }: { pcId: string; path: string }) => {
+    await (await session(pcId)).files.remove(path)
+    return { ok: true }
+  })
+  orca.panels.handle('files.upload', async ({ pcId, local, remote }: { pcId: string; local: string; remote: string }) => {
+    await (await session(pcId)).files.upload(local, remote)
+    return { ok: true }
+  })
+  orca.panels.handle('files.download', async ({ pcId, remote, local }: { pcId: string; remote: string; local: string }) => {
+    await (await session(pcId)).files.download(remote, local)
+    return { ok: true }
+  })
+
+  orca.panels.handle('logs.read', async ({ pcId, path }: { pcId: string; path: string }) => ({ lines: await (await session(pcId)).tail(path).read() }))
+  orca.panels.handle('logs.events', async ({ pcId, logName, sinceMs, max }: { pcId: string; logName: string; sinceMs: number; max: number }) =>
+    (await session(pcId)).events({ logName, sinceMs, max })
+  )
+
+  orca.panels.handle('console.open', async ({ pcId }: { pcId: string }) => (await session(pcId)).console.open())
+  orca.panels.handle('console.eval', async ({ pcId, code }: { pcId: string; code: string }) => (await session(pcId)).console.eval(code))
+  orca.panels.handle('console.interrupt', async ({ pcId }: { pcId: string }) => {
+    await (await session(pcId)).console.interrupt()
+    return { ok: true }
+  })
+  orca.panels.handle('console.close', async ({ pcId }: { pcId: string }) => {
+    await sessions.get(pcId)?.console.close()
+    return { ok: true }
+  })
+
+  orca.panels.handle('terminal.open', async ({ pcId }: { pcId: string }) => {
+    const pc = await requirePc(pcId)
+    const ctx = await orca.host.call('workspace.readContext', {})
+    if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없어 터미널을 만들 수 없다')
+    const command = buildTerminalCommand({ host: pc.host, user: pc.user, local: pc.local })
+    const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ctx.workspaceId, title: `Renew ${pc.name}`, command })
+    await orca.host.call('terminal.focus', { terminalId })
+    return { terminalId }
+  })
+
+  orca.panels.handle('sets.list', async () => {
+    const ctx = await orca.host.call('workspace.readContext', {})
+    if (!ctx?.workspaceId) return { workspaceId: null, root: null, files: [] }
+    const { workspaces } = await orca.host.call('workspace.list', {})
+    const ws = workspaces.find((w) => w.id === ctx.workspaceId)
+    if (!ws) return { workspaceId: ctx.workspaceId, root: null, files: [] }
+    return { workspaceId: ws.id, root: ws.path, files: (await findSets(ws.path)).sort() }
+  })
+  orca.panels.handle('sets.open', async ({ path }: { path: string }) => {
+    const ctx = await orca.host.call('workspace.readContext', {})
+    if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없다')
+    await orca.host.call('editor.open', { workspaceId: ctx.workspaceId, path })
+    return { ok: true }
+  })
+
+  orca.panels.handle('history.list', async () => new ResultStore(await deps.resultsRoot()).list())
+  orca.panels.handle('history.get', async ({ pcId, runId }: { pcId: string; runId: string }) => (await new ResultStore(await deps.resultsRoot()).get(pcId, runId)) ?? null)
+}
+
+export async function deactivate(): Promise<void> {}

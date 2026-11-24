@@ -11,6 +11,22 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "newFiles": [
+      {
+        "id": "renewtest",
+        "title": "새 Renew 명령 세트",
+        "extension": ".renewtest",
+        "template": "samples/new.renewtest"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "renew-status",
+        "text": "Renew 대기",
+        "icon": "activity",
+        "tooltip": "Renew 원격 테스트 진행 상태"
+      }
+    ],
     "settings": [
       {
         "key": "resultsDir",

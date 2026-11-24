@@ -1,11 +1,181 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Command } from './domain/commandSet'
+import type { ExecHandle, Executor, PollResult } from './domain/runner'
+import type { PcSession } from './infra/sessions'
 import * as main from './worker'
+
+const root = mkdtempSync(join(tmpdir(), 'renew-worker-test-'))
+const results = join(root, 'results')
+const workspace = join(root, 'ws')
+mkdirSync(join(workspace, 'tests', 'node_modules'), { recursive: true })
+writeFileSync(join(workspace, 'a.renewtest'), '{}')
+writeFileSync(join(workspace, 'tests', 'b.renewtest'), '{}')
+writeFileSync(join(workspace, 'tests', 'readme.md'), '')
+writeFileSync(join(workspace, 'tests', 'node_modules', 'c.renewtest'), '{}')
+
+class ExitExecutor implements Executor {
+  constructor(private codes: Record<string, number>) {}
+  async start(cmd: Command): Promise<ExecHandle> {
+    return { id: cmd.id }
+  }
+  async poll(h: ExecHandle): Promise<PollResult> {
+    const code = this.codes[h.id] ?? 0
+    return { state: 'done', exitCode: code, stdout: `PowerShell 5.1 out ${h.id}`, stderr: code ? `err ${h.id}` : '' }
+  }
+  async cancel(): Promise<void> {}
+  async reboot(): Promise<void> {}
+  async waitReboot(): Promise<boolean> {
+    return true
+  }
+}
+
+const opened: string[] = []
+function fakeSession(codes: Record<string, number>): PcSession {
+  return {
+    executor: () => new ExitExecutor(codes),
+    files: null as never,
+    tail: () => ({ read: async () => [] }),
+    events: async () => [],
+    console: null as never,
+    close: async () => {}
+  }
+}
+
+let t = Date.UTC(2026, 10, 24, 1, 0, 0)
+main.configure({
+  now: () => (t += 1000),
+  sleep: async () => {},
+  pollMs: 1,
+  resultsRoot: async () => results,
+  openSession: async (pc) => {
+    opened.push(pc.id)
+    return fakeSession({ c3: 1 })
+  }
+})
+
+const smoke = readFileSync(new URL('../samples/local-smoke.renewtest', import.meta.url), 'utf8')
+
+async function waitFor<T>(fn: () => T | undefined, label: string): Promise<T> {
+  for (let i = 0; i < 200; i++) {
+    const v = fn()
+    if (v !== undefined) return v
+    await new Promise((r) => setTimeout(r, 5))
+  }
+  throw new Error(`기다림 초과: ${label}`)
+}
 
 test('ping 은 매니페스트의 플러그인 판을 돌려준다', async () => {
   const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
   const worker = await mountWorker(main, { host: mockHost() })
   assert.deepEqual(await worker.request('ping'), { version: manifest.version })
+  await worker.deactivate()
+})
+
+test('run.start 는 세트를 순서대로 돌려 진행을 post 하고, 끝나면 run.json·알림 1회·상태바를 남긴다', async () => {
+  const host = mockHost()
+  const worker = await mountWorker(main, { host })
+  const r = (await worker.request('run.start', { pcId: 'localhost', setText: smoke })) as { ok: boolean; runId: string }
+  assert.equal(r.ok, true)
+  const final = await waitFor(
+    () => worker.posts.find((p) => p.event === 'run.finished') as { payload: { run: { state: string; steps: { status: string; startedAt?: number }[] } } } | undefined,
+    'run.finished'
+  )
+  assert.equal(final.payload.run.state, 'stopped')
+  assert.deepEqual(final.payload.run.steps.map((s) => s.status), ['passed', 'passed', 'failed', 'pending'])
+  assert.ok(worker.posts.some((p) => p.event === 'run.changed'))
+  const dir = join(results, 'localhost', r.runId)
+  const json = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'))
+  assert.equal(json.state, 'stopped')
+  assert.ok(json.steps[0].startedAt > 0 && json.steps[0].endedAt >= json.steps[0].startedAt)
+  assert.equal(host.callsOf('notifications.show').length, 1)
+  const bars = host.callsOf('statusBar.update') as { id: string; text?: string }[]
+  assert.ok(bars.length > 0 && bars.every((b) => b.id === 'renew-status'))
+  assert.ok(bars[bars.length - 1].text?.includes('2/4'), JSON.stringify(bars[bars.length - 1]))
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
+})
+
+test('잘못된 세트는 실행하지 않고 오류 목록을 돌려준다', async () => {
+  const worker = await mountWorker(main, { host: mockHost() })
+  const r = (await worker.request('run.start', { pcId: 'localhost', setText: '{"version":1}' })) as { ok: boolean; errors: string[] }
+  assert.equal(r.ok, false)
+  assert.ok(r.errors.length > 0)
+  await worker.deactivate()
+})
+
+test('이 명령부터 다시·건너뛰고 계속', async () => {
+  const worker = await mountWorker(main, { host: mockHost() })
+  await worker.request('run.start', { pcId: 'localhost', setText: smoke })
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'first finish')
+  await worker.request('run.skip', { pcId: 'localhost', id: 'c3' })
+  const second = await waitFor(
+    () => worker.posts.filter((p) => p.event === 'run.finished')[1] as { payload: { run: { state: string; steps: { status: string }[] } } } | undefined,
+    'second finish'
+  )
+  assert.equal(second.payload.run.state, 'completed')
+  assert.deepEqual(second.payload.run.steps.map((s) => s.status), ['passed', 'passed', 'skipped', 'passed'])
+  await worker.deactivate()
+})
+
+test('terminal.open 은 비밀번호 없는 Enter-PSSession 명령으로 터미널을 만들고 포커스한다', async () => {
+  const host = mockHost({
+    secrets: { 'pc:test-pc-01:password': 'pw-test-only' },
+    storage: { pcs: [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false }] },
+    results: {
+      'workspace.readContext': { workspaceId: 'ws1', branch: 'main', displayName: 'ws', terminals: [] },
+      'terminal.create': { terminalId: 't1' },
+      'terminal.focus': { focused: true }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  await worker.request('terminal.open', { pcId: 'test-pc-01' })
+  const [created] = host.callsOf('terminal.create') as { workspaceId: string; command: string }[]
+  assert.equal(created.workspaceId, 'ws1')
+  assert.ok(created.command.includes("Enter-PSSession -ComputerName 'test-pc-01'"), created.command)
+  assert.ok(!created.command.includes('pw-test-only'))
+  assert.deepEqual(host.callsOf('terminal.focus'), [{ terminalId: 't1' }])
+  await worker.deactivate()
+})
+
+test('sets.list 는 작업 폴더의 .renewtest 만 돌려주고 node_modules 는 건너뛴다. sets.open 은 editor.open 을 부른다', async () => {
+  const host = mockHost({
+    results: {
+      'workspace.readContext': { workspaceId: 'ws1', branch: 'main', displayName: 'ws', terminals: [] },
+      'workspace.list': { workspaces: [{ id: 'ws1', kind: 'folder', name: 'ws', path: workspace, branch: null, hostId: 'local' }], truncated: false },
+      'editor.open': { opened: true }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  const r = (await worker.request('sets.list')) as { files: string[] }
+  assert.deepEqual(r.files.sort(), ['a.renewtest', 'tests/b.renewtest'])
+  await worker.request('sets.open', { path: 'tests/b.renewtest' })
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: 'tests/b.renewtest' }])
+  await worker.deactivate()
+})
+
+test('history.list 는 저장된 실행을 최신순으로 돌려준다', async () => {
+  const worker = await mountWorker(main, { host: mockHost() })
+  const list = (await worker.request('history.list')) as { runId: string }[]
+  const dirs = readdirSync(join(results, 'localhost'))
+  assert.equal(list.length, dirs.length)
+  assert.ok(list.length >= 2)
+  await worker.deactivate()
+})
+
+test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => {
+  const host = mockHost()
+  const worker = await mountWorker(main, { host })
+  await worker.request('pcs.add', { pc: { name: '테스트 2', host: 'test-pc-02', user: 'tester', workDir: 'C:\\RenewTest' }, password: 'pw-test-2' })
+  const list = (await worker.request('pcs.list')) as { id: string }[]
+  assert.deepEqual(list.map((p) => p.id), ['localhost', 'test-pc-02'])
+  assert.ok(!JSON.stringify(host.data().storage).includes('pw-test-2'))
+  assert.ok(JSON.stringify(host.data().secrets).includes('pw-test-2'))
+  await worker.deactivate()
+})
+
+test('정리', () => {
+  rmSync(root, { recursive: true, force: true })
 })
