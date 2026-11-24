@@ -1,0 +1,111 @@
+import { assert, test } from 'orca/testing'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parseSet } from '../domain/commandSet'
+import { Runner, type PollResult } from '../domain/runner'
+import { PsBridge } from './bridge'
+import { PsExecutor } from './psExecutor'
+
+const work = mkdtempSync(join(tmpdir(), 'renew-bridge-test-'))
+const logs: string[] = []
+const bridge = new PsBridge({ log: (line) => logs.push(line) })
+let runSeq = 0
+
+function command(script: string, extra: object = {}) {
+  const r = parseSet(JSON.stringify({ version: 1, name: 't', commands: [{ id: 'c1', name: 'c1', kind: 'ps', script, ...extra }] }))
+  if (!r.ok) throw new Error(r.errors.join('; '))
+  return r.set
+}
+
+async function runToEnd(script: string): Promise<PollResult> {
+  const set = command(script)
+  const exec = new PsExecutor(bridge, { runId: `r${++runSeq}`, workDir: work })
+  const h = await exec.start(set.commands[0], { index: 0 })
+  for (let i = 0; i < 300; i++) {
+    const r = await exec.poll(h)
+    if (r.state !== 'running') return r
+    await new Promise((res) => setTimeout(res, 100))
+  }
+  throw new Error('300회 폴링 안에 끝나지 않음')
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+test('브리지가 ping 에 응답한다', async () => {
+  const r = await bridge.request<{ pong: boolean; psVersion: string }>('ping', {})
+  assert.equal(r.pong, true)
+  assert.ok(r.psVersion.startsWith('5.'), r.psVersion)
+})
+
+test('exit 0 명령의 표준출력(한글 포함)을 돌려준다', async () => {
+  const r = await runToEnd("Write-Output '안녕 renew'")
+  assert.equal(r.state, 'done')
+  if (r.state !== 'done') return
+  assert.equal(r.exitCode, 0)
+  assert.ok(r.stdout.includes('안녕 renew'), JSON.stringify(r.stdout))
+})
+
+test('exit 3 은 종료코드 3', async () => {
+  const r = await runToEnd('exit 3')
+  assert.equal(r.state === 'done' && r.exitCode, 3)
+})
+
+test('Write-Error 와 exit 1 은 stderr 와 종료코드 1', async () => {
+  const r = await runToEnd("Write-Error '의도한 실패'; exit 1")
+  assert.equal(r.state, 'done')
+  if (r.state !== 'done') return
+  assert.equal(r.exitCode, 1)
+  assert.ok(r.stderr.includes('의도한 실패'), JSON.stringify(r.stderr))
+})
+
+test('명령은 작업 폴더에서 돈다', async () => {
+  const r = await runToEnd('(Get-Location).Path')
+  assert.ok(r.state === 'done' && r.stdout.trim().toLowerCase() === work.toLowerCase(), JSON.stringify(r))
+})
+
+test('취소하면 실행 중 프로세스 트리가 끝난다', async () => {
+  const set = command('Start-Sleep -Seconds 60')
+  const exec = new PsExecutor(bridge, { runId: `r${++runSeq}`, workDir: work })
+  const h = await exec.start(set.commands[0], { index: 0 })
+  await new Promise((res) => setTimeout(res, 1500))
+  assert.equal((await exec.poll(h)).state, 'running')
+  const pid = exec.pidOf(h)
+  assert.ok(pid !== undefined && alive(pid), '취소 전에는 래퍼 프로세스가 살아 있어야 한다')
+  await exec.cancel(h)
+  await new Promise((res) => setTimeout(res, 500))
+  assert.equal(alive(pid as number), false)
+})
+
+test('실행기와 묶으면 타임아웃이 지난 명령을 timeout 실패로 끝낸다', async () => {
+  const set = command('Start-Sleep -Seconds 30', { timeoutSec: 2 })
+  const exec = new PsExecutor(bridge, { runId: `r${++runSeq}`, workDir: work })
+  const runner = new Runner(set, exec, { now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), pollMs: 300 })
+  await runner.start()
+  assert.equal(runner.state.steps[0].status, 'failed')
+  assert.equal(runner.state.steps[0].reason, 'timeout')
+})
+
+test('요청에 든 비밀번호는 브리지 로그에 남지 않는다', async () => {
+  const before = logs.length
+  await bridge.request('ping', { user: 'tester', password: 'Sup3r-Secret-값' })
+  const added = logs.slice(before).join('\n')
+  assert.ok(added.includes('ping'), '요청이 로그에 남아야 마스킹을 잴 수 있다')
+  assert.ok(!logs.join('\n').includes('Sup3r-Secret-값'), added)
+})
+
+test('알 수 없는 연산은 unknown_op 오류', async () => {
+  await assert.rejects(bridge.request('no.such.op', {}), (e: Error & { code?: string }) => e.code === 'unknown_op')
+})
+
+test('정리', async () => {
+  await bridge.close()
+  rmSync(work, { recursive: true, force: true })
+})

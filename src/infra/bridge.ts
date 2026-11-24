@@ -1,0 +1,121 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+
+export interface BridgeOptions {
+  log?: (line: string) => void
+  scriptPath?: string
+}
+
+export class BridgeError extends Error {
+  constructor(
+    readonly code: string,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
+interface Pending {
+  resolve: (v: unknown) => void
+  reject: (e: Error) => void
+  timer?: ReturnType<typeof setTimeout>
+}
+
+const SECRET_KEY = /pass(word)?|secret|token|credential/i
+const DEFAULT_SCRIPT = fileURLToPath(new URL('../../ps/bridge.ps1', import.meta.url))
+
+export function redact(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redact)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, SECRET_KEY.test(k) ? '***' : redact(v)]))
+  }
+  return value
+}
+
+export class PsBridge {
+  private proc: ChildProcessWithoutNullStreams | null = null
+  private pending = new Map<number, Pending>()
+  private seq = 0
+  private readonly log: (line: string) => void
+  private readonly scriptPath: string
+
+  constructor(opts: BridgeOptions = {}) {
+    this.log = opts.log ?? (() => {})
+    this.scriptPath = opts.scriptPath ?? DEFAULT_SCRIPT
+  }
+
+  get alive(): boolean {
+    return this.proc !== null
+  }
+
+  private ensure(): ChildProcessWithoutNullStreams {
+    if (this.proc) return this.proc
+    const proc = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.scriptPath],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }
+    )
+    proc.stdout.setEncoding('utf8')
+    proc.stderr.setEncoding('utf8')
+    createInterface({ input: proc.stdout }).on('line', (line) => this.onLine(line))
+    createInterface({ input: proc.stderr }).on('line', (line) => this.log(`[bridge stderr] ${line}`))
+    proc.on('exit', (code) => {
+      this.log(`[bridge] exited ${code}`)
+      this.proc = null
+      for (const [id, p] of this.pending) {
+        if (p.timer) clearTimeout(p.timer)
+        p.reject(new BridgeError('bridge_exit', `브리지 프로세스가 끝났다(exit ${code})`))
+        this.pending.delete(id)
+      }
+    })
+    this.proc = proc
+    return proc
+  }
+
+  private onLine(line: string): void {
+    let msg: { id?: number; ok?: boolean; result?: unknown; error?: { code: string; message: string } }
+    try {
+      msg = JSON.parse(line)
+    } catch {
+      this.log(`[bridge stdout] ${line}`)
+      return
+    }
+    const p = msg.id === undefined || msg.id === null ? undefined : this.pending.get(msg.id)
+    if (!p) {
+      this.log(`[bridge] unmatched reply ${line.slice(0, 200)}`)
+      return
+    }
+    this.pending.delete(msg.id as number)
+    if (p.timer) clearTimeout(p.timer)
+    if (msg.ok) p.resolve(msg.result)
+    else p.reject(new BridgeError(msg.error?.code ?? 'error', msg.error?.message ?? 'unknown error'))
+  }
+
+  request<T = unknown>(op: string, args: object, timeoutMs = 120_000): Promise<T> {
+    const proc = this.ensure()
+    const id = ++this.seq
+    this.log(`[bridge] -> ${op} ${JSON.stringify(redact(args))}`)
+    return new Promise<T>((resolve, reject) => {
+      const entry: Pending = { resolve: resolve as (v: unknown) => void, reject }
+      entry.timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new BridgeError('timeout', `${op} 가 ${timeoutMs}ms 안에 응답하지 않았다`))
+      }, timeoutMs)
+      this.pending.set(id, entry)
+      proc.stdin.write(JSON.stringify({ id, op, args }) + '\n', 'utf8')
+    })
+  }
+
+  async close(): Promise<void> {
+    const proc = this.proc
+    if (!proc) return
+    await new Promise<void>((resolve) => {
+      proc.once('exit', () => resolve())
+      proc.stdin.end()
+      setTimeout(() => {
+        if (this.proc === proc) proc.kill()
+      }, 3000)
+    })
+  }
+}
