@@ -51,10 +51,12 @@ export class PsBridge {
 
   private ensure(): ChildProcessWithoutNullStreams {
     if (this.proc) return this.proc
+    const env = { ...process.env }
+    delete env.PSModulePath
     const proc = spawn(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.scriptPath],
-      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env }
     )
     proc.stdout.setEncoding('utf8')
     proc.stderr.setEncoding('utf8')

@@ -167,7 +167,109 @@ function Op-ExecCancel($a) {
     return @{ cancelled = $true }
 }
 
+$HashFileBlock = {
+    param($path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $fs = [System.IO.File]::OpenRead($path)
+    try { return [BitConverter]::ToString($sha.ComputeHash($fs)).Replace('-', '') } finally { $fs.Close(); $sha.Dispose() }
+}
+
+function Get-HashMap([string]$Root) {
+    $map = @{}
+    $prefix = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\') + '\'
+    Get-ChildItem -LiteralPath $Root -Recurse -File -Force | ForEach-Object {
+        $map[$_.FullName.Substring($prefix.Length)] = & $HashFileBlock $_.FullName
+    }
+    return $map
+}
+
+function Compare-Trees([string]$Source, [string]$Dest) {
+    $local = Get-HashMap $Source
+    $remote = Invoke-OnTarget {
+        param($dest, $paths, $hashText)
+        $hash = [scriptblock]::Create($hashText)
+        $r = @{}
+        foreach ($p in $paths) {
+            $full = Join-Path $dest $p
+            if (Test-Path -LiteralPath $full -PathType Leaf) { $r[$p] = & $hash $full } else { $r[$p] = $null }
+        }
+        return $r
+    } @($Dest, [string[]]@($local.Keys), $HashFileBlock.ToString())
+    $mismatches = @()
+    foreach ($p in ($local.Keys | Sort-Object)) {
+        $h = $remote[$p]
+        if ($null -eq $h) { $mismatches += @{ path = $p.Replace('\', '/'); reason = 'missing' } }
+        elseif ($h -ne $local[$p]) { $mismatches += @{ path = $p.Replace('\', '/'); reason = 'hash' } }
+    }
+    return @{ files = $local.Count; mismatches = @($mismatches) }
+}
+
+function Op-Copy($a) {
+    $src = [string]$a.source
+    $dest = [string]$a.dest
+    if (-not (Test-Path -LiteralPath $src -PathType Container)) { throw (New-BridgeError 'not_found' "source folder not found: $src") }
+    Invoke-OnTarget { param($d) if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } } @($dest) | Out-Null
+    $items = Get-ChildItem -LiteralPath $src -Force
+    foreach ($item in $items) {
+        if ($script:Target.Local) { Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force }
+        else { Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force -ToSession $script:Target.Session }
+    }
+    return Compare-Trees $src $dest
+}
+
+function Op-Verify($a) {
+    return Compare-Trees ([string]$a.source) ([string]$a.dest)
+}
+
+function Op-FilesList($a) {
+    $epoch = [DateTime]'1970-01-01Z'
+    return ,@(Invoke-OnTarget {
+        param($path)
+        if (-not (Test-Path -LiteralPath $path -PathType Container)) { return @{ __missing = $true } }
+        Get-ChildItem -LiteralPath $path -Force | ForEach-Object {
+            @{ name = $_.Name; dir = $_.PSIsContainer; size = $(if ($_.PSIsContainer) { 0 } else { $_.Length }); modified = $_.LastWriteTimeUtc }
+        }
+    } @([string]$a.path) | ForEach-Object {
+        if ($_.__missing) { throw (New-BridgeError 'not_found' "folder not found: $($a.path)") }
+        @{ name = $_.name; dir = [bool]$_.dir; size = [long]$_.size; modified = [long](([DateTime]$_.modified).ToUniversalTime() - $epoch).TotalMilliseconds }
+    })
+}
+
+function Op-FilesMkdir($a) {
+    Invoke-OnTarget { param($p) New-Item -ItemType Directory -Path $p -Force | Out-Null } @([string]$a.path) | Out-Null
+    return @{ ok = $true }
+}
+
+function Op-FilesRemove($a) {
+    Invoke-OnTarget { param($p) if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } } @([string]$a.path) | Out-Null
+    return @{ ok = $true }
+}
+
+function Op-FilesUpload($a) {
+    $remote = [string]$a.remote
+    Invoke-OnTarget { param($p) $d = Split-Path -Parent $p; if ($d -and -not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } } @($remote) | Out-Null
+    if ($script:Target.Local) { Copy-Item -LiteralPath ([string]$a.local) -Destination $remote -Recurse -Force }
+    else { Copy-Item -LiteralPath ([string]$a.local) -Destination $remote -Recurse -Force -ToSession $script:Target.Session }
+    return @{ ok = $true }
+}
+
+function Op-FilesDownload($a) {
+    $local = [string]$a.local
+    $dir = Split-Path -Parent $local
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    if ($script:Target.Local) { Copy-Item -LiteralPath ([string]$a.remote) -Destination $local -Recurse -Force }
+    else { Copy-Item -LiteralPath ([string]$a.remote) -Destination $local -Recurse -Force -FromSession $script:Target.Session }
+    return @{ ok = $true }
+}
+
 $Ops = @{
+    'copy'           = { param($a) Op-Copy $a }
+    'verify'         = { param($a) Op-Verify $a }
+    'files.list'     = { param($a) Op-FilesList $a }
+    'files.mkdir'    = { param($a) Op-FilesMkdir $a }
+    'files.remove'   = { param($a) Op-FilesRemove $a }
+    'files.upload'   = { param($a) Op-FilesUpload $a }
+    'files.download' = { param($a) Op-FilesDownload $a }
     'ping'        = { param($a) Op-Ping $a }
     'connect'     = { param($a) Op-Connect $a }
     'disconnect'  = { param($a) Op-Disconnect $a }
