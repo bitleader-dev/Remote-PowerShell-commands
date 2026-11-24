@@ -11,6 +11,15 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "panels": [
+      {
+        "id": "renew",
+        "title": "Renew 테스트",
+        "icon": "activity",
+        "entry": "ui/panel/panel.tsx",
+        "ui": "components"
+      }
+    ],
     "customEditors": [
       {
         "id": "renewtest",

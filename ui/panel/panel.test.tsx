@@ -1,0 +1,73 @@
+import { assert, mockHost, mount, test } from 'orca/testing'
+import * as panel from './panel'
+
+function hostWith(calls: { name: string; input: unknown }[]) {
+  let pcs = [
+    { id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false },
+    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false, connected: true, running: true }
+  ]
+  const record = (name: string) => (input: unknown) => {
+    calls.push({ name, input })
+    return { ok: true }
+  }
+  return mockHost({
+    requests: {
+      'pcs.list': () => pcs,
+      'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: ['samples/bios-regression.renewtest', 'samples/local-smoke.renewtest'] }),
+      'pcs.add': (input: { pc: { name: string; host: string; user: string; workDir: string } }) => {
+        calls.push({ name: 'pcs.add', input })
+        pcs = [...pcs, { ...input.pc, id: input.pc.host, local: false, connected: false, running: false }]
+        return { ...input.pc, id: input.pc.host, local: false }
+      },
+      'pcs.remove': record('pcs.remove'),
+      'pcs.test': (input: unknown) => {
+        calls.push({ name: 'pcs.test', input })
+        return { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }
+      },
+      'sets.open': record('sets.open')
+    }
+  })
+}
+
+test('PC 목록(localhost 포함)과 연결·실행 상태, 세트 목록이 보인다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  assert.ok(view.find({ text: '개발PC (localhost)' }))
+  assert.ok(view.find({ text: '테스트 1' }))
+  assert.ok(view.find({ text: '실행 중' }))
+  assert.ok(view.find({ text: 'samples/local-smoke.renewtest' }))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('PC 추가 폼을 채워 제출하면 pcs.add 요청을 보내고 목록에 나온다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ text: '＋ PC' })
+  await view.type({ label: '이름' }, '테스트 2')
+  await view.type({ label: '호스트' }, 'test-pc-02')
+  await view.type({ label: '사용자' }, 'tester')
+  await view.type({ label: '비밀번호' }, 'pw-panel-test')
+  await view.press({ text: '추가' })
+  const add = calls.find((c) => c.name === 'pcs.add')?.input as { pc: { host: string; workDir: string }; password: string }
+  assert.equal(add.pc.host, 'test-pc-02')
+  assert.equal(add.pc.workDir, 'C:\\RenewTest')
+  assert.equal(add.password, 'pw-panel-test')
+  assert.ok(view.find({ text: '테스트 2' }))
+  await view.unmount()
+})
+
+test('세트를 누르면 sets.open 요청을 보낸다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ text: 'samples/local-smoke.renewtest' })
+  assert.deepEqual(calls.filter((c) => c.name === 'sets.open').map((c) => c.input), [{ path: 'samples/local-smoke.renewtest' }])
+  await view.unmount()
+})
+
+test('연결 확인 실패는 안내 문장을 보인다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ label: '테스트 1 연결 확인' })
+  assert.ok(view.find({ text: /신뢰하지 않는다/ }))
+  await view.unmount()
+})

@@ -1,0 +1,176 @@
+import {
+  atom,
+  Badge,
+  Button,
+  Callout,
+  Card,
+  IconButton,
+  Input,
+  List,
+  ListItem,
+  plugin,
+  read,
+  Row,
+  set,
+  Stack,
+  Text,
+  type PanelContext
+} from 'orca'
+
+interface PcRow {
+  id: string
+  name: string
+  host: string
+  user: string
+  workDir: string
+  local: boolean
+  connected: boolean
+  running: boolean
+}
+
+interface SetList {
+  workspaceId: string | null
+  root: string | null
+  files: string[]
+}
+
+const EMPTY_FORM = { name: '', host: '', user: '', password: '', workDir: 'C:\\RenewTest' }
+
+const pcs = atom<PcRow[]>([])
+const sets = atom<SetList>({ workspaceId: null, root: null, files: [] })
+const formOpen = atom(false)
+const form = atom({ ...EMPTY_FORM })
+const message = atom<{ tone: 'success' | 'danger' | 'neutral'; text: string } | null>(null)
+
+const request = <T,>(name: string, input?: unknown) => plugin.request(name as never, input as never) as unknown as Promise<T>
+
+async function refresh(): Promise<void> {
+  set(pcs, await request<PcRow[]>('pcs.list'))
+  set(sets, await request<SetList>('sets.list'))
+}
+
+async function guarded(fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn()
+  } catch (e) {
+    set(message, { tone: 'danger', text: (e as Error).message })
+  }
+}
+
+function patchForm(key: keyof typeof EMPTY_FORM, value: string): void {
+  set(form, { ...read(form), [key]: value })
+}
+
+async function addPc(): Promise<void> {
+  const f = read(form)
+  if (!f.host.trim() || !f.user.trim()) {
+    set(message, { tone: 'danger', text: '호스트와 사용자를 적는다' })
+    return
+  }
+  await request('pcs.add', { pc: { name: f.name.trim() || f.host.trim(), host: f.host.trim(), user: f.user.trim(), workDir: f.workDir.trim() || 'C:\\RenewTest' }, password: f.password })
+  set(form, { ...EMPTY_FORM })
+  set(formOpen, false)
+  set(message, { tone: 'success', text: `${f.name.trim() || f.host.trim()} 를 추가했다. 「연결 확인」 으로 WinRM 연결을 시험한다.` })
+  await refresh()
+}
+
+async function testPc(pc: PcRow): Promise<void> {
+  set(message, { tone: 'neutral', text: `${pc.name} 연결 확인 중…` })
+  const r = await request<{ ok: boolean; message?: string }>('pcs.test', { id: pc.id })
+  set(message, r.ok ? { tone: 'success', text: `${pc.name}: 연결됨` } : { tone: 'danger', text: r.message ?? '연결 실패' })
+  await refresh()
+}
+
+async function removePc(pc: PcRow): Promise<void> {
+  await request('pcs.remove', { id: pc.id })
+  set(message, { tone: 'neutral', text: `${pc.name} 를 지웠다` })
+  await refresh()
+}
+
+export function setup(ctx: PanelContext): void {
+  const onRun = () => void refresh()
+  ctx.subscriptions.push(plugin.on('run.changed' as never, onRun as never), plugin.on('run.finished' as never, onRun as never))
+  void guarded(refresh)
+}
+
+function PcCard({ pc }: { pc: PcRow }) {
+  const status = pc.running ? <Badge tone="accent">실행 중</Badge> : pc.connected ? <Badge tone="success">연결됨</Badge> : <Badge>대기</Badge>
+  return (
+    <Row justify="between" align="center">
+      <Stack gap="xs">
+        <Row gap="xs" align="center">
+          <Text weight="semibold">{pc.name}</Text>
+          {status}
+        </Row>
+        <Text muted size="xs">
+          {pc.local ? '개발PC · 원격 세션 없이 실행' : `${pc.host} · ${pc.user} · ${pc.workDir}`}
+        </Text>
+      </Stack>
+      <Row gap="xs">
+        <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" onPress={() => guarded(() => testPc(pc))} />
+        {pc.local ? null : <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" onPress={() => guarded(() => removePc(pc))} />}
+      </Row>
+    </Row>
+  )
+}
+
+function AddForm() {
+  const f = read(form)
+  return (
+    <Card title="원격PC 추가" description="원격PC에서 setup\Enable-RenewRemote.ps1 을 먼저 실행한다. 비밀번호는 Orca 암호화 저장소에만 둔다.">
+      <Stack gap="sm">
+        <Input label="이름" value={f.name} placeholder="테스트 1" onChange={(v) => patchForm('name', v)} />
+        <Input label="호스트" value={f.host} placeholder="컴퓨터 이름" onChange={(v) => patchForm('host', v)} />
+        <Input label="사용자" value={f.user} placeholder="로컬 관리자 계정" onChange={(v) => patchForm('user', v)} />
+        <Input label="비밀번호" type="password" value={f.password} onChange={(v) => patchForm('password', v)} />
+        <Input label="원격 작업 폴더" value={f.workDir} onChange={(v) => patchForm('workDir', v)} />
+        <Row gap="xs" justify="end">
+          <Button variant="ghost" onPress={() => set(formOpen, false)}>
+            취소
+          </Button>
+          <Button onPress={() => guarded(addPc)}>추가</Button>
+        </Row>
+      </Stack>
+    </Card>
+  )
+}
+
+export default function Panel() {
+  const list = read(pcs)
+  const s = read(sets)
+  const msg = read(message)
+  return (
+    <Stack gap="md">
+      <Row justify="between" align="center">
+        <Text weight="semibold">원격PC</Text>
+        <Row gap="xs">
+          <Button size="sm" variant="ghost" onPress={() => guarded(refresh)}>
+            새로고침
+          </Button>
+          <Button size="sm" onPress={() => set(formOpen, !read(formOpen))}>
+            ＋ PC
+          </Button>
+        </Row>
+      </Row>
+      {msg ? <Callout tone={msg.tone === 'neutral' ? undefined : msg.tone}>{msg.text}</Callout> : null}
+      {read(formOpen) ? <AddForm /> : null}
+      <Stack gap="sm">
+        {list.map((pc) => (
+          <PcCard pc={pc} />
+        ))}
+      </Stack>
+      <Text weight="semibold">명령 세트</Text>
+      {s.workspaceId === null ? (
+        <Text muted>열린 작업 폴더가 없다. LG Update &amp; Renew 레포를 Orca 에서 연다.</Text>
+      ) : s.files.length === 0 ? (
+        <Text muted>작업 폴더에 .renewtest 가 없다. 탭 바 ＋ 메뉴의 「새 Renew 명령 세트」 로 만든다.</Text>
+      ) : (
+        <List label="명령 세트">
+          {s.files.map((f) => (
+            <ListItem title={f} icon="file" onPress={() => guarded(() => request('sets.open', { path: f }))} />
+          ))}
+        </List>
+      )}
+    </Stack>
+  )
+}
