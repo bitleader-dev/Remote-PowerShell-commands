@@ -536,10 +536,10 @@ async function runConsole(): Promise<void> {
   try {
     if (state.consoleMode === 'user') {
       term(`[사용자 세션] ${code}`, 'in')
-      const u = await request<{ output: string; error: string; exitCode: number }>('console.evalUser', { pcId: state.pcId, code }, 150_000)
+      const u = await request<{ output: string; error: string; exitCode: number; stopped: boolean }>('console.evalUser', { pcId: state.pcId, code }, 150_000)
       if (u.output.trim()) term(u.output.replace(/\s+$/, ''))
       if (u.error.trim()) term(u.error.replace(/\s+$/, ''), 'er')
-      term(`exit ${u.exitCode}`, u.exitCode === 0 ? 'sy' : 'er')
+      term(u.stopped ? '^C 중단함' : `exit ${u.exitCode}`, u.exitCode === 0 || u.stopped ? 'sy' : 'er')
       return
     }
     await ensureConsole()

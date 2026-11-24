@@ -80,6 +80,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const pcs = new PcStore(orca.storage as never, orca.secrets)
   const sessions = new Map<string, PcSession>()
   const runs = new Map<string, RunEntry>()
+  const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
 
   async function requirePc(pcId: string): Promise<PcInfo> {
     const pc = await pcs.get(pcId)
@@ -286,19 +287,31 @@ export default function activate(orca: OrcaWorkerApi): void {
       enabled: true
     }
     const handle = await exec.start(cmd, { index: 0 })
-    const deadline = deps.now() + cmd.timeoutSec * 1000
-    for (;;) {
-      const r = await exec.poll(handle)
-      if (r.state === 'done') return { output: r.stdout, error: r.stderr, exitCode: r.exitCode }
-      if (r.state === 'lost') throw new Error('원격PC 연결이 끊겼다')
-      if (deps.now() >= deadline) {
-        await exec.cancel(handle)
-        throw new Error(`사용자 세션 명령이 ${cmd.timeoutSec}초 안에 끝나지 않아 중단했다`)
+    const job = { cancel: () => exec.cancel(handle), stopped: false }
+    userConsoles.set(pcId, job)
+    try {
+      const deadline = deps.now() + cmd.timeoutSec * 1000
+      for (;;) {
+        const r = await exec.poll(handle)
+        if (r.state === 'done') return { output: r.stdout, error: r.stderr, exitCode: r.exitCode, stopped: job.stopped }
+        if (r.state === 'lost') throw new Error('원격PC 연결이 끊겼다')
+        if (deps.now() >= deadline) {
+          await exec.cancel(handle)
+          throw new Error(`사용자 세션 명령이 ${cmd.timeoutSec}초 안에 끝나지 않아 중단했다`)
+        }
+        await deps.sleep(500)
       }
-      await deps.sleep(500)
+    } finally {
+      if (userConsoles.get(pcId) === job) userConsoles.delete(pcId)
     }
   })
   orca.panels.handle('console.interrupt', async ({ pcId }: { pcId: string }) => {
+    const job = userConsoles.get(pcId)
+    if (job) {
+      job.stopped = true
+      await job.cancel()
+      return { ok: true }
+    }
     await (await session(pcId)).console.interrupt()
     return { ok: true }
   })

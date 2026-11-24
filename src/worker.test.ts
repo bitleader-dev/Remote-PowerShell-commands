@@ -214,6 +214,40 @@ test('console.evalUser 는 한 줄을 사용자 세션(runAs user) 명령으로 
   await worker.deactivate()
 })
 
+test('사용자 세션 콘솔 명령은 console.interrupt 로 취소된다', async () => {
+  let cancels = 0
+  let cancelled = false
+  main.configure({
+    now: () => (t += 1),
+    sleep: () => new Promise((r) => setTimeout(r, 5)),
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => ({
+      ...fakeSession({}),
+      console: { open: async () => ({ prompt: '' }), eval: async () => ({ output: '', error: '', prompt: '', stopped: false }), interrupt: async () => {}, close: async () => {} },
+      executor: () =>
+        ({
+          start: async (cmd: Command) => ({ id: cmd.id }),
+          poll: async () => (cancelled ? { state: 'done', exitCode: -1, stdout: '', stderr: '' } : { state: 'running' }),
+          cancel: async () => {
+            cancels++
+            cancelled = true
+          },
+          reboot: async () => {},
+          waitReboot: async () => true
+        }) as Executor
+    })
+  })
+  const worker = await mountWorker(main, { host: mockHost() })
+  const pending = worker.request('console.evalUser', { pcId: 'localhost', code: 'Start-Sleep 600' }) as Promise<{ stopped: boolean }>
+  await new Promise((r) => setTimeout(r, 30))
+  await worker.request('console.interrupt', { pcId: 'localhost' })
+  const r = await pending
+  assert.equal(cancels, 1)
+  assert.equal(r.stopped, true)
+  await worker.deactivate()
+})
+
 test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => {
   const host = mockHost()
   const worker = await mountWorker(main, { host })
