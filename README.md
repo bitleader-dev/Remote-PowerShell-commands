@@ -1,0 +1,97 @@
+# Renew 원격 테스트 (Orca 플러그인)
+
+LG Update & Renew 빌드 산출물을 원격PC(실기기)에 복사하고, 등록한 PowerShell 명령을 순서대로 실행·감시·판정하는 비공개 Orca 플러그인이다. 원격 연결은 WinRM(PSRemoting)이고 Windows 전용이다. 개발PC 자신(localhost)도 대상으로 고를 수 있다.
+
+## 기능
+
+- **명령 세트 편집기** — `*.renewtest` 파일을 열면 편집기 탭에 2단 화면이 열린다.
+  - 왼쪽: 명령 등록·설명·수정·삭제, 체크로 포함/제외, 끌어서 또는 ▲▼로 순서 변경, 순차 실행·중지, 오류 시 멈춤/건너뛰고 계속(세트·명령별), 재부팅 후 이어서, 명령별·전체 시작/종료/소요 시간, 실패 카드(이 명령부터 다시 / 건너뛰고 계속 / 로그 위치로), 원격 파일 탭(목록·새 폴더·삭제·올리기·내려받기·로그로 보기), 실행 이력 탭
+  - 오른쪽 위: 원격 PowerShell 콘솔(변수·현재 폴더 유지, ↑↓ 이전 명령, Ctrl+C, 새 세션)과 「터미널로 열기」(Orca 터미널에서 `Enter-PSSession`)
+  - 오른쪽 아래: 로그 — 실행 출력(실행 중 명령의 출력 실시간), 원격 로그 파일 따라가기, 이벤트 로그(Application·System), 레벨 필터·검색·따라가기·회수
+- **명령 종류** — PowerShell 명령, 빌드 산출물 복사(SHA-256 해시 검증), 장치 스냅샷(모델·BIOS·UUID·Secure Boot·OS·exe 파일 버전, 첫 스냅샷과 바뀐 항목 표시), 로그 회수(zip), 재부팅(재접속까지 대기)
+- **실행 위치** — 원격 세션(관리자) 또는 사용자 세션(로그온 사용자의 대화형 예약 작업 — 토스트 알림 확인용)
+- **판정** — 성공 종료코드 목록(기본 0), 출력에 들어 있어야 할 문자열, 타임아웃. 종료코드 3010·1641 이 성공 목록에 있으면 원격PC를 재부팅하고 다시 접속되면 다음 명령으로 간다
+- **사이드바 패널** — 원격PC 추가·연결 확인·삭제, 작업 폴더의 `*.renewtest` 목록과 열기
+- **상태바·알림** — 진행 상태(`<PC> · 통과/전체 상태`)와 세트 완료·멈춤 알림
+
+## 설치 (개발 폴더로 로드)
+
+카탈로그에 올리지 않는다. 이 폴더를 Orca 개발 폴더로 로드한다.
+
+```powershell
+orca plugin dev load .            # 승인이 필요하면 지문(approvalFingerprint)을 출력한다
+orca plugin dev load . --approve <지문>
+```
+
+또는 Orca 설정 → 플러그인 → 「Development folders…」 에 이 폴더를 추가한다. 이 플러그인은 trusted-worker(전체 접근)라 처음 로드할 때 승인한다. 지우려면 `orca plugin dev unload .`.
+
+요구: Orca `1.4.259` 이상, Windows PowerShell 5.1.
+
+## 원격PC 준비
+
+같은 공유기의 워크그룹 실기기를 기준으로 한다. 두 스크립트 모두 관리자 PowerShell 에서 실행하고, 원래 값을 `%ProgramData%\RenewTest\` 에 기록한 뒤 `-Undo` 로 되돌린다.
+
+1. **원격PC** — `setup\Enable-RenewRemote.ps1`
+   - `Enable-PSRemoting`(WinRM 서비스·방화벽 5985), `LocalAccountTokenFilterPolicy=1`(로컬 관리자 계정의 원격 관리자 권한), 실행 정책이 Restricted·AllSigned·Undefined 면 `RemoteSigned`
+   - 되돌리기: `setup\Enable-RenewRemote.ps1 -Undo`
+2. **개발PC** — `setup\Add-DevTrustedHost.ps1 -Hosts <원격PC 이름>`
+   - 워크그룹에서는 개발PC가 원격PC를 TrustedHosts 에 올려야 접속된다(WinRM 서비스가 꺼져 있으면 켠다)
+   - 되돌리기: `setup\Add-DevTrustedHost.ps1 -Undo`
+3. 사이드바 패널 「＋ PC」 로 이름·호스트·사용자·비밀번호·원격 작업 폴더를 넣고 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / WinRM 꺼짐 / TrustedHosts / 계정)을 안내한다.
+
+비밀번호는 Orca 암호화 저장소(`secrets`)에만 두고, PowerShell 브리지에는 표준 입력으로만 넘긴다. 「터미널로 열기」 는 비밀번호를 넘기지 않고 `Get-Credential` 로 다시 묻는다.
+
+## 명령 세트 파일(`.renewtest`)
+
+탭 바 ＋ 메뉴의 「새 Renew 명령 세트」 로 만들거나, `samples/` 의 예제를 복사한다. 형식은 JSON 이다.
+
+```json
+{
+  "version": 1,
+  "name": "BIOS 업데이트 회귀",
+  "description": "",
+  "onError": "stop",
+  "resumeAfterReboot": true,
+  "remoteDir": "C:\\RenewTest",
+  "commands": [
+    { "id": "c1", "name": "장치 정보 스냅샷", "kind": "snapshot", "exePath": "C:\\RenewTest\\LGUpdateCli.exe" },
+    { "id": "c2", "name": "빌드 산출물 복사", "kind": "copy", "source": "D:\\...\\bin\\Release", "dest": "C:\\RenewTest" },
+    { "id": "c3", "name": "BIOS 업데이트 적용", "kind": "ps", "script": ".\\Test-BiosUpdate.ps1 -Apply", "successExitCodes": [0, 3010], "timeoutSec": 1800 },
+    { "id": "c4", "name": "BIOS 버전 검증", "kind": "snapshot", "expectOutput": "[변경] biosVersion" },
+    { "id": "c5", "name": "토스트 알림 표시", "kind": "ps", "script": ".\\Test-Toast.ps1", "runAs": "user" },
+    { "id": "c6", "name": "로그 회수", "kind": "collect", "source": "C:\\RenewTest\\log" }
+  ]
+}
+```
+
+| 필드 | 뜻 | 기본값 |
+|---|---|---|
+| `onError` | 세트의 실패 처리 — `stop`(멈춤) · `continue`(건너뛰고 계속) | `stop` |
+| `resumeAfterReboot` | 재부팅 뒤 다음 명령으로 이어 갈지 | `true` |
+| `remoteDir` | 원격 작업 폴더 — 명령이 여기서 돌고, 출력은 `.runs\<runId>\<n>\` 에 남는다 | `C:\RenewTest` |
+| `kind` | `ps` · `copy` · `snapshot` · `collect` · `reboot` | — |
+| `runAs` | `remote`(원격 세션·관리자) · `user`(로그온 사용자 세션) | `remote` |
+| `successExitCodes` | 통과로 볼 종료코드 | `[0]` |
+| `timeoutSec` | 넘으면 프로세스 트리를 끝내고 실패 | `600` |
+| `onError`(명령) | `inherit` · `stop` · `continue` | `inherit` |
+| `expectOutput` | 출력에 이 문자열이 있어야 통과 | 없음 |
+| `enabled` | 실행에 포함할지 | `true` |
+
+## 결과 폴더
+
+실행이 끝나면 `%LOCALAPPDATA%\RenewTest\results\<PC>\<yyyyMMdd-HHmmss>\` 에 `run.json`(명령별 상태·시작/종료·종료코드)과 명령별 출력(`<n>-<id>.out.txt`·`.err.txt`), 회수한 zip 을 남긴다. 로그 창의 「회수」 는 `...\results\<PC>\fetched\` 로 받는다. Orca 설정의 「결과 폴더」(`resultsDir`)로 바꿀 수 있다.
+
+## 알려진 제약
+
+- 패널 안 PowerShell 콘솔은 한 줄씩 실행한다. `Read-Host`·Y/N 확인 같은 대화형 입력, 탭 자동완성은 되지 않는다 — 그런 작업은 「터미널로 열기」 를 쓴다.
+- 개발PC(localhost)는 재부팅하지 않는다. localhost 에서 3010 이 나오면 실패로 멈춘다.
+- 사용자 세션 실행은 원격PC에 로그온한 사용자가 있어야 한다(없으면 `no-user` 실패).
+- 실행 상태는 워커가 다시 시작되면(플러그인 파일 저장·Orca 재시작) 사라진다. 끝난 실행은 결과 폴더와 「이력」 탭에 남는다.
+
+## 개발
+
+```powershell
+orca plugin validate . ; orca plugin test . ; orca plugin check .
+```
+
+구조는 3계층이다 — `src/domain`(세트 모델·실행기·판정) ← `src/infra`(PowerShell 브리지 `ps/bridge.ps1`, WinRM, 파일·로그·저장소) ← `src/worker.ts`·`ui/`(Orca 배선·화면).
