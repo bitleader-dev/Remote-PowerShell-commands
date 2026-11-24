@@ -67,6 +67,50 @@ function Op-Ping($a) {
     return @{ pong = $true; psVersion = $PSVersionTable.PSVersion.ToString(); target = $script:Target.Host }
 }
 
+function Test-WinRmPort([string]$HostName) {
+    try { [void][System.Net.Dns]::GetHostAddresses($HostName) } catch { throw (New-BridgeError 'unreachable' "name resolution failed: $HostName") }
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $task = $client.ConnectAsync($HostName, 5985)
+        if (-not $task.Wait(4000)) { throw (New-BridgeError 'unreachable' "tcp 5985 timeout: $HostName") }
+    } catch [System.AggregateException] {
+        throw (New-BridgeError 'winrm-off' "tcp 5985 refused: $HostName")
+    } finally { $client.Close() }
+}
+
+function Close-Target {
+    if ($script:Target.Session) { Remove-PSSession -Session $script:Target.Session -ErrorAction SilentlyContinue }
+    if ($script:Target.CimSession) { Remove-CimSession -CimSession $script:Target.CimSession -ErrorAction SilentlyContinue }
+    $script:Target = @{ Local = $true; Session = $null; CimSession = $null; Host = 'localhost' }
+}
+
+function Open-RemoteSessions {
+    $c = $script:Credential
+    $opt = New-PSSessionOption -OpenTimeout 15000 -OperationTimeout 120000
+    try {
+        $s = New-PSSession -ComputerName $c.Host -Credential $c.Cred -SessionOption $opt
+        $cim = New-CimSession -ComputerName $c.Host -Credential $c.Cred -SessionOption (New-CimSessionOption -Protocol Wsman)
+    } catch { throw (New-BridgeError 'session' $_.Exception.Message) }
+    $script:Target = @{ Local = $false; Session = $s; CimSession = $cim; Host = $c.Host }
+}
+
+function Op-Connect($a) {
+    Close-Target
+    $script:Credential = $null
+    if ($a.local) { return @{ local = $true } }
+    Test-WinRmPort ([string]$a.host)
+    $sec = ConvertTo-SecureString ([string]$a.password) -AsPlainText -Force
+    $script:Credential = @{ Host = [string]$a.host; Cred = (New-Object System.Management.Automation.PSCredential ([string]$a.user, $sec)) }
+    Open-RemoteSessions
+    return @{ local = $false }
+}
+
+function Op-Disconnect($a) {
+    Close-Target
+    $script:Credential = $null
+    return @{ local = $true }
+}
+
 function Op-ExecStart($a) {
     $dir = Join-Path (Join-Path (Join-Path $a.workDir '.runs') $a.runId) ([string]$a.index)
     $wrapper = $WrapperTemplate.Replace('__DIR__', $dir.Replace("'", "''")).Replace('__CWD__', ([string]$a.workDir).Replace("'", "''"))
@@ -125,6 +169,8 @@ function Op-ExecCancel($a) {
 
 $Ops = @{
     'ping'        = { param($a) Op-Ping $a }
+    'connect'     = { param($a) Op-Connect $a }
+    'disconnect'  = { param($a) Op-Disconnect $a }
     'exec.start'  = { param($a) Op-ExecStart $a }
     'exec.poll'   = { param($a) Op-ExecPoll $a }
     'exec.cancel' = { param($a) Op-ExecCancel $a }
