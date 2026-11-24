@@ -171,6 +171,18 @@ test('kind reboot 명령은 재부팅을 걸고 기다린다. 돌아오지 않�
   assert.equal(lost.runner.state.state, 'stopped')
 })
 
+test('재부팅 요청이 거부되면(개발PC) 예외 없이 error 실패로 멈춘다', async () => {
+  const { runner, exec } = setup(makeSet({}, [ps('a', { successExitCodes: [0, 3010] }), ps('b')]), { a: [done(3010)] })
+  exec.reboot = async () => {
+    throw new Error('개발PC는 재부팅하지 않는다')
+  }
+  await runner.start()
+  assert.equal(runner.state.steps[0].status, 'failed')
+  assert.equal(runner.state.steps[0].reason, 'error')
+  assert.ok(runner.state.steps[0].stderr.includes('재부팅'))
+  assert.equal(runner.state.state, 'stopped')
+})
+
 test('실행 중 연결이 끊기면 재접속을 기다린 뒤 결과를 다시 읽는다', async () => {
   const { runner } = setup(makeSet({}, [ps('a'), ps('b')]), { a: [running, { state: 'lost' }, done(0)] })
   await runner.start()

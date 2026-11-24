@@ -111,7 +111,7 @@ function Op-Disconnect($a) {
     return @{ local = $true }
 }
 
-function Op-ExecStart($a) {
+function Write-RunFiles($a) {
     $dir = Join-Path (Join-Path (Join-Path $a.workDir '.runs') $a.runId) ([string]$a.index)
     $wrapper = $WrapperTemplate.Replace('__DIR__', $dir.Replace("'", "''")).Replace('__CWD__', ([string]$a.workDir).Replace("'", "''"))
     $cmd = $CmdPrelude + [string]$a.script
@@ -124,14 +124,41 @@ function Op-ExecStart($a) {
         [System.IO.File]::WriteAllText((Join-Path $dir 'wrap.ps1'), $wrapper, $bom)
         [System.IO.File]::WriteAllText((Join-Path $dir 'cmd.ps1'), $cmd, $bom)
     } @($dir, $wrapper, $cmd, [string]$a.workDir) | Out-Null
+    return $dir
+}
+
+function Op-ExecStart($a) {
+    $dir = Write-RunFiles $a
     $procId = New-TargetProcess ('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + (Join-Path $dir 'wrap.ps1') + '"')
-    return @{ dir = $dir; pid = $procId }
+    return @{ dir = $dir; pid = $procId; task = '' }
+}
+
+function Op-ExecStartUser($a) {
+    $dir = Write-RunFiles $a
+    $task = 'RenewTest-' + [string]$a.runId + '-' + [string]$a.index
+    $r = Invoke-OnTarget {
+        param($dir, $task)
+        $user = [string](Get-CimInstance Win32_ComputerSystem).UserName
+        if (-not $user) { return @{ noUser = $true } }
+        $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $dir 'wrap.ps1') + '"'
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg -WorkingDirectory $dir
+        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 12)
+        Register-ScheduledTask -TaskName $task -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+        Start-ScheduledTask -TaskName $task
+        return @{ noUser = $false; user = $user }
+    } @($dir, $task)
+    if ($r.noUser) { throw (New-BridgeError 'no-user' 'no interactive user is logged on') }
+    return @{ dir = $dir; pid = 0; task = $task }
 }
 
 function Op-ExecPoll($a) {
     $max = 65536
     return Invoke-OnTarget {
-        param($dir, $procId, $max)
+        param($dir, $procId, $max, $task)
+        function Remove-RunTask($task) {
+            if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
+        }
         function Read-Tail($path, $max) {
             if (-not (Test-Path -LiteralPath $path)) { return '' }
             $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
@@ -146,6 +173,7 @@ function Op-ExecPoll($a) {
         }
         $exitFile = Join-Path $dir 'exit.txt'
         if (Test-Path -LiteralPath $exitFile) {
+            Remove-RunTask $task
             return @{ state = 'done'; exitCode = [int]([System.IO.File]::ReadAllText($exitFile).Trim()); stdout = (Read-Tail (Join-Path $dir 'out.txt') $max); stderr = (Read-Tail (Join-Path $dir 'err.txt') $max) }
         }
         if ($procId -and -not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) {
@@ -156,15 +184,89 @@ function Op-ExecPoll($a) {
             return @{ state = 'done'; exitCode = -1; stdout = (Read-Tail (Join-Path $dir 'out.txt') $max); stderr = 'wrapper process exited without exit code' }
         }
         return @{ state = 'running' }
-    } @([string]$a.dir, [int]$a.pid, $max)
+    } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task)
 }
 
 function Op-ExecCancel($a) {
     Invoke-OnTarget {
-        param($procId)
-        & taskkill.exe /PID $procId /T /F 2>&1 | Out-Null
-    } @([int]$a.pid) | Out-Null
+        param($procId, $task, $dir)
+        if ($task) {
+            Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+            $childFile = Join-Path $dir 'child.pid'
+            if (Test-Path -LiteralPath $childFile) { & taskkill.exe /PID ([int](Get-Content -LiteralPath $childFile)) /T /F 2>&1 | Out-Null }
+            Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+        }
+        if ($procId) { & taskkill.exe /PID $procId /T /F 2>&1 | Out-Null }
+    } @([int]$a.pid, [string]$a.task, [string]$a.dir) | Out-Null
     return @{ cancelled = $true }
+}
+
+function Op-BootTime($a) {
+    $boot = Invoke-OnTarget { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime() }
+    return @{ ms = [long](([DateTime]$boot).ToUniversalTime() - [DateTime]'1970-01-01Z').TotalMilliseconds }
+}
+
+function Op-Reboot($a) {
+    if ($script:Target.Local) { throw (New-BridgeError 'local_reboot' 'refusing to reboot the development PC') }
+    Invoke-OnTarget { & shutdown.exe /r /t 5 /c 'Renew remote test reboot' 2>&1 | Out-Null } | Out-Null
+    return @{ rebooting = $true }
+}
+
+function Op-Reconnect($a) {
+    if (-not $script:Credential) { throw (New-BridgeError 'not_connected' 'no remote credential to reconnect with') }
+    Close-Target
+    Test-WinRmPort $script:Credential.Host
+    Open-RemoteSessions
+    return @{ local = $false }
+}
+
+function Op-Snapshot($a) {
+    return Invoke-OnTarget {
+        param($exe)
+        $cs = Get-CimInstance Win32_ComputerSystem
+        $bios = Get-CimInstance Win32_BIOS
+        $prod = Get-CimInstance Win32_ComputerSystemProduct
+        $os = Get-CimInstance Win32_OperatingSystem
+        try {
+            $v = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' -ErrorAction Stop).UEFISecureBootEnabled
+            $sb = if ($v -eq 1) { 'On' } else { 'Off' }
+        } catch { $sb = 'Unsupported' }
+        $r = [ordered]@{
+            manufacturer = [string]$cs.Manufacturer
+            model        = [string]$cs.Model
+            serial       = [string]$bios.SerialNumber
+            biosVersion  = [string]$bios.SMBIOSBIOSVersion
+            uuid         = [string]$prod.UUID
+            secureBoot   = $sb
+            osName       = [string]$os.Caption
+            osBuild      = [string]$os.Version
+        }
+        if ($exe -and (Test-Path -LiteralPath $exe -PathType Leaf)) { $r.fileVersion = [string](Get-Item -LiteralPath $exe).VersionInfo.FileVersion }
+        return $r
+    } @([string]$a.exePath)
+}
+
+function Op-Collect($a) {
+    $remoteZip = Invoke-OnTarget {
+        param($source)
+        if (-not (Test-Path -LiteralPath $source)) { return @{ missing = $true } }
+        $tmp = Join-Path $env:TEMP ('renew-collect-' + [guid]::NewGuid().ToString('N'))
+        $data = Join-Path $tmp 'data'
+        New-Item -ItemType Directory -Path $data -Force | Out-Null
+        Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $data -Recurse -Force
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = Join-Path $tmp 'out.zip'
+        [System.IO.Compression.ZipFile]::CreateFromDirectory($data, $zip)
+        return @{ missing = $false; zip = $zip; tmp = $tmp; files = @(Get-ChildItem -LiteralPath $data -Recurse -File).Count }
+    } @([string]$a.source)
+    if ($remoteZip.missing) { throw (New-BridgeError 'not_found' "collect source not found: $($a.source)") }
+    $localDir = [string]$a.localDir
+    if (-not (Test-Path -LiteralPath $localDir)) { New-Item -ItemType Directory -Path $localDir -Force | Out-Null }
+    $local = Join-Path $localDir ([string]$a.name)
+    if ($script:Target.Local) { Copy-Item -LiteralPath $remoteZip.zip -Destination $local -Force }
+    else { Copy-Item -LiteralPath $remoteZip.zip -Destination $local -Force -FromSession $script:Target.Session }
+    Invoke-OnTarget { param($tmp) Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue } @($remoteZip.tmp) | Out-Null
+    return @{ zip = $local; files = $remoteZip.files }
 }
 
 $HashFileBlock = {
@@ -392,6 +494,12 @@ function Op-ConsoleClose($a) {
 }
 
 $Ops = @{
+    'exec.startUser' = { param($a) Op-ExecStartUser $a }
+    'boot.time'      = { param($a) Op-BootTime $a }
+    'reboot'         = { param($a) Op-Reboot $a }
+    'reconnect'      = { param($a) Op-Reconnect $a }
+    'snapshot'       = { param($a) Op-Snapshot $a }
+    'collect'        = { param($a) Op-Collect $a }
     'logs.tail'      = { param($a) Op-LogsTail $a }
     'logs.events'    = { param($a) Op-LogsEvents $a }
     'console.open'   = { param($a) Op-ConsoleOpen $a }

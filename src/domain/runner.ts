@@ -139,7 +139,12 @@ export class Runner {
   private async afterReboot(step: StepState, cmd: Command): Promise<StepOutcome> {
     step.status = 'rebooting'
     this.emit()
-    await this.executor.reboot()
+    try {
+      await this.executor.reboot()
+    } catch (e) {
+      step.stderr = [step.stderr, (e as Error).message].filter(Boolean).join('\n')
+      return this.fail(step, cmd, 'error')
+    }
     const back = await this.executor.waitReboot()
     if (!back) return this.fail(step, cmd, 'lost')
     step.rebooted = true
