@@ -1,0 +1,910 @@
+import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
+import { css } from './style'
+import { editSet, startSync, type SetSession } from './sync'
+import { buildModel, formatClock, formatDuration, type RunSnapshot } from './view'
+
+interface PcRow {
+  id: string
+  name: string
+  host: string
+  user: string
+  local: boolean
+  connected: boolean
+  running: boolean
+}
+
+interface FileRow {
+  name: string
+  dir: boolean
+  size: number
+  modified: number
+}
+
+interface HistoryRow {
+  runId: string
+  pcId: string
+  pcName: string
+  setName: string
+  state: string
+  startedAt?: number
+  endedAt?: number
+  dir: string
+  steps: { id: string; name: string; status: string; startedAt?: number; endedAt?: number; exitCode?: number; reason?: string; stdout: string; stderr: string }[]
+}
+
+type Tab = 'commands' | 'files' | 'history'
+type LogSource = 'run' | 'file' | 'Application' | 'System'
+
+const plugin = orca.plugin
+const request = <T>(name: string, input?: unknown, timeoutMs?: number) =>
+  plugin.request(name as never, input as never, (timeoutMs ? { timeoutMs } : undefined) as never) as unknown as Promise<T>
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T
+
+const state = {
+  doc: null as unknown as SetSession,
+  pcs: [] as PcRow[],
+  pcId: localStorage.getItem('renew.pc') ?? 'localhost',
+  run: null as RunSnapshot | null,
+  tab: 'commands' as Tab,
+  editing: null as Command | 'new' | null,
+  notice: '',
+  dropTarget: '',
+  confirmDelete: '',
+  filesPath: '',
+  files: [] as FileRow[],
+  filesError: '',
+  localPath: '',
+  history: [] as HistoryRow[],
+  historyDetail: null as HistoryRow | null,
+  consoleOpenFor: '',
+  consoleBusy: false,
+  consoleHistory: [] as string[],
+  consoleIndex: -1,
+  logSource: 'run' as LogSource,
+  logPath: '',
+  logLines: [] as { text: string; cls: string }[],
+  runLines: [] as { text: string; cls: string }[],
+  logLevel: 'all',
+  logSearch: '',
+  follow: true,
+  lastSteps: new Map<string, string>(),
+  liveTail: '',
+  eventsSince: 0
+}
+
+function set(): CommandSet | null {
+  return state.doc.value.set
+}
+
+function pc(): PcRow | undefined {
+  return state.pcs.find((p) => p.id === state.pcId)
+}
+
+function running(): boolean {
+  return state.run?.state === 'running'
+}
+
+function notify(text: string): void {
+  state.notice = text
+  renderTop()
+}
+
+async function guarded(fn: () => Promise<unknown>): Promise<void> {
+  try {
+    await fn()
+  } catch (e) {
+    notify((e as Error).message)
+  }
+}
+
+function mount(): void {
+  const style = document.createElement('style')
+  style.textContent = css
+  document.head.append(style)
+  document.body.innerHTML = `
+  <div class="app">
+    <div class="top" id="top"></div>
+    <div class="notice" id="notice" hidden></div>
+    <div class="main">
+      <div class="left">
+        <div class="tabs" id="tabs"></div>
+        <div class="body" id="leftBody"></div>
+      </div>
+      <div class="vsplit" id="vsplit"></div>
+      <div class="right">
+        <div class="pane">
+          <div class="ph">
+            <b>PowerShell</b><span class="mono mute" id="conTarget"></span><span class="sp"></span>
+            <button class="s" data-act="con-interrupt">Ctrl+C</button>
+            <button class="s" data-act="con-clear">지우기</button>
+            <button class="s" data-act="con-new">새 세션</button>
+            <button class="s p" data-act="terminal">⧉ 터미널로 열기</button>
+          </div>
+          <div class="term" id="term"></div>
+          <div class="cmdline"><span class="mono" style="color:#9fb4cc" id="conPrompt">PS&gt;</span><input id="conInput" placeholder="명령 입력 후 Enter (↑↓ 이전 명령)" autocomplete="off"><button class="s" data-act="con-run">실행</button></div>
+        </div>
+        <div class="hsplit" id="hsplit"></div>
+        <div class="pane">
+          <div class="ph">
+            <b>로그</b>
+            <select id="logSource">
+              <option value="run">실행 출력</option>
+              <option value="file">로그 파일</option>
+              <option value="Application">이벤트 로그 (Application)</option>
+              <option value="System">이벤트 로그 (System)</option>
+            </select>
+            <input id="logPath" class="mono" placeholder="원격 로그 파일 경로" style="flex:1;min-width:140px" hidden>
+            <select id="logLevel"><option value="all">전체</option><option value="warn">WARN 이상</option><option value="error">ERROR</option></select>
+            <input id="logSearch" placeholder="검색" style="width:100px">
+            <label><input type="checkbox" id="follow" checked> 따라가기</label>
+            <button class="s" data-act="log-clear">지우기</button>
+            <button class="s" data-act="log-fetch">회수</button>
+          </div>
+          <div class="log" id="log"></div>
+        </div>
+      </div>
+    </div>
+  </div>`
+  wireSplitters()
+  wireRight()
+  document.body.addEventListener('click', onClick)
+  document.body.addEventListener('change', onChange)
+  wireDrag()
+}
+
+function renderTop(): void {
+  const s = set()
+  const p = pc()
+  const options = state.pcs
+    .map((x) => `<option value="${esc(x.id)}" ${x.id === state.pcId ? 'selected' : ''}>${esc(x.name)}${x.local ? '' : ` (${esc(x.host)})`}</option>`)
+    .join('')
+  $('#top').innerHTML = `
+    <b>${esc(s?.name ?? 'Renew 명령 세트')}</b><span class="mute">${esc(s?.description ?? '')}</span><span class="sp"></span>
+    <span class="dot ${p?.running ? 'busy' : p?.connected ? 'on' : ''}"></span>
+    <select data-change="pc" ${running() ? 'disabled' : ''}>${options}</select>
+    <button class="s" data-act="pc-test">연결 확인</button>`
+  const notice = $('#notice')
+  notice.hidden = !state.notice
+  notice.innerHTML = state.notice ? `<span class="warn">${esc(state.notice)}</span> <button class="s" data-act="notice-close">닫기</button>` : ''
+  $('#conTarget').textContent = p ? `${p.local ? '개발PC' : p.host} · 원격 세션(관리자)` : ''
+}
+
+function renderTabs(): void {
+  const tabs: [Tab, string][] = [
+    ['commands', '명령'],
+    ['files', '파일'],
+    ['history', '이력']
+  ]
+  $('#tabs').innerHTML = tabs.map(([id, label]) => `<button data-tab="${id}" class="${state.tab === id ? 'on' : ''}">${label}</button>`).join('')
+}
+
+function renderLeft(): void {
+  renderTabs()
+  if (state.tab === 'commands') renderCommands()
+  else if (state.tab === 'files') renderFiles()
+  else renderHistory()
+}
+
+function renderCommands(): void {
+  const s = set()
+  const body = $('#leftBody')
+  if (!s) {
+    body.innerHTML = `<div class="card errors"><b class="err">세트 파일을 읽을 수 없다</b><ul>${state.doc.value.errors.map((e) => `<li class="mono">${esc(e)}</li>`).join('')}</ul><div class="mute">편집기 위 「Source」 로 전환해 JSON 을 고친다.</div></div>`
+    return
+  }
+  const m = buildModel(s, state.run, Date.now())
+  const busy = running()
+  const ro = state.doc.readOnly || busy
+  const h = m.header
+  const items = m.items
+    .map((it) => {
+      const cmd = s.commands.find((c) => c.id === it.id) as Command
+      const statusLabel: Record<string, string> = { pending: '대기', disabled: '제외', running: '실행 중', rebooting: '재부팅 대기', passed: '완료', failed: '실패', skipped: '건너뜀', cancelled: '중지' }
+      const times = it.start !== '—' ? `<div class="sub times mono"><span>시작 <b>${it.start}</b></span><span>종료 <b>${it.end}</b></span><span>${it.duration}</span><span class="${it.status === 'failed' ? 'err' : 'ok'}">${esc(it.exit)}</span></div>` : ''
+      const fail = it.failCard
+        ? `<div class="fail"><div class="mono">${esc(it.failCard.detail)}</div><div class="row"><span class="sp"></span>
+            <button class="s" data-act="show-log" data-id="${it.id}">로그 위치로</button>
+            <button class="s" data-act="retry" data-id="${it.id}" ${busy ? 'disabled' : ''}>이 명령부터 다시</button>
+            <button class="s" data-act="skip" data-id="${it.id}" ${busy ? 'disabled' : ''}>건너뛰고 계속</button></div></div>`
+        : ''
+      const del = state.confirmDelete === it.id ? `<button class="s d" data-act="del-confirm" data-id="${it.id}">삭제 확인</button>` : `<button class="s" data-act="del" data-id="${it.id}" ${ro ? 'disabled' : ''} title="삭제">✕</button>`
+      return `<li class="${it.status}" draggable="${!ro}" data-id="${it.id}">
+        <div class="head"><span class="grip">⠿</span><input type="checkbox" data-change="enabled" data-id="${it.id}" ${cmd.enabled ? 'checked' : ''} ${ro ? 'disabled' : ''}>
+          <span class="no">${it.no ?? '–'}</span><span class="name" title="${esc(it.name)}">${esc(it.name)}</span>
+          <span class="pill ${it.status}">${statusLabel[it.status] ?? it.status}</span>
+          <button class="s" data-act="up" data-id="${it.id}" ${ro ? 'disabled' : ''} title="위로">▲</button>
+          <button class="s" data-act="down" data-id="${it.id}" ${ro ? 'disabled' : ''} title="아래로">▼</button>
+          <button class="s" data-act="edit" data-id="${it.id}" ${ro ? 'disabled' : ''} title="수정">✎</button>${del}</div>
+        ${it.description ? `<div class="sub mute">${esc(it.description)}</div>` : ''}
+        <div class="sub mono" style="color:#b9c2cc">${esc(it.command)}${cmd.runAs === 'user' ? ' <span class="pill">사용자 세션</span>' : ''}</div>
+        ${times}${fail}</li>`
+    })
+    .join('')
+  body.innerHTML = `
+    <div class="card">
+      <div class="row"><b>명령 세트</b><span class="mute">원격 작업 폴더</span><input class="mono" data-change="remoteDir" value="${esc(s.remoteDir)}" ${ro ? 'disabled' : ''} style="flex:1"><button data-act="new" ${ro ? 'disabled' : ''}>＋ 명령</button></div>
+      <div class="row"><span class="mute">오류 시</span>
+        <select data-change="onError" ${ro ? 'disabled' : ''}><option value="stop" ${s.onError === 'stop' ? 'selected' : ''}>멈춤</option><option value="continue" ${s.onError === 'continue' ? 'selected' : ''}>건너뛰고 계속</option></select>
+        <label><input type="checkbox" data-change="resume" ${s.resumeAfterReboot ? 'checked' : ''} ${ro ? 'disabled' : ''}> 재부팅 후 이어서</label>
+        <span class="sp"></span>
+        <button class="d" data-act="stop" ${busy ? '' : 'disabled'}>■ 중지</button>
+        <button class="p" data-act="start" ${busy || h.runnable === 0 ? 'disabled' : ''}>▶ 실행 (${h.runnable})</button></div>
+      <div class="row"><div class="bar ${esc(state.run?.state ?? '')}"><i style="width:${h.percent}%"></i></div><span>${h.progress} · ${h.stateLabel}</span></div>
+      <div class="row mono"><span class="mute">전체</span> 시작 <b>${h.start}</b> · 종료 <b>${h.end}</b> · 소요 <b>${h.elapsed || '—'}</b></div>
+    </div>
+    <div id="form"></div>
+    <ul class="q" id="list">${items || '<li class="mute">명령이 없다. 「＋ 명령」 으로 등록한다.</li>'}</ul>`
+  renderForm()
+}
+
+const KIND_LABEL: Record<CommandKind, string> = { ps: 'PowerShell 명령', copy: '빌드 산출물 복사(해시 검증)', snapshot: '장치 스냅샷', collect: '로그 회수(zip)', reboot: '재부팅' }
+
+function renderForm(): void {
+  const host = document.getElementById('form')
+  if (!host) return
+  const e = state.editing
+  if (!e) {
+    host.innerHTML = ''
+    return
+  }
+  const c: Partial<Command> = e === 'new' ? { kind: 'ps', runAs: 'remote', successExitCodes: [0], timeoutSec: 600, onError: 'inherit' } : e
+  const kind = (c.kind ?? 'ps') as CommandKind
+  const field = (label: string, name: string, value: unknown, mono = false, placeholder = '') =>
+    `<label>${label}</label><input name="${name}" class="${mono ? 'mono' : ''}" value="${esc(value ?? '')}" placeholder="${esc(placeholder)}">`
+  const kindFields: Record<CommandKind, string> = {
+    ps: `<label>PowerShell 명령</label><textarea name="script" class="mono" rows="3">${esc(c.script ?? '')}</textarea>`,
+    copy: field('개발PC 원본 폴더', 'source', c.source, true, 'D:\\...\\bin\\Release') + field('대상 폴더(비우면 원격 작업 폴더)', 'dest', c.dest, true),
+    collect: field('회수할 원격 폴더', 'source', c.source, true, 'C:\\RenewTest\\log'),
+    snapshot: field('파일 버전을 볼 exe(선택)', 'exePath', c.exePath, true, 'C:\\RenewTest\\LGUpdateCli.exe'),
+    reboot: '<div class="mute">원격PC를 재부팅하고 다시 접속될 때까지 기다린다.</div>'
+  }
+  host.innerHTML = `<div class="card form" style="border-color:var(--pri)">
+    <div class="row"><b>${e === 'new' ? '명령 등록' : '명령 수정'}</b><span class="sp"></span><button data-act="form-cancel">취소</button><button class="p" data-act="form-save">${e === 'new' ? '추가' : '저장'}</button></div>
+    ${field('이름', 'name', c.name)}
+    <label>설명</label><textarea name="description" rows="2">${esc(c.description ?? '')}</textarea>
+    <label>종류</label><select name="kind" data-change="form-kind">${(Object.keys(KIND_LABEL) as CommandKind[]).map((k) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${KIND_LABEL[k]}</option>`).join('')}</select>
+    ${kindFields[kind]}
+    <div class="grid2">
+      <div>${field('성공 종료코드', 'successExitCodes', (c.successExitCodes ?? [0]).join(', '), true)}</div>
+      <div>${field('타임아웃(초)', 'timeoutSec', c.timeoutSec ?? 600, true)}</div>
+      <div><label>실행 위치</label><select name="runAs"><option value="remote" ${c.runAs !== 'user' ? 'selected' : ''}>원격 세션(관리자)</option><option value="user" ${c.runAs === 'user' ? 'selected' : ''}>사용자 세션(토스트 확인용)</option></select></div>
+      <div><label>오류 시</label><select name="onError"><option value="inherit" ${c.onError === 'inherit' ? 'selected' : ''}>세트 설정 따름</option><option value="stop" ${c.onError === 'stop' ? 'selected' : ''}>멈춤</option><option value="continue" ${c.onError === 'continue' ? 'selected' : ''}>계속</option></select></div>
+    </div>
+    ${field('출력 검증(선택 — 이 문자열이 출력에 있어야 통과)', 'expectOutput', c.expectOutput, true)}
+  </div>`
+}
+
+function readForm(): Partial<Command> & { name: string; kind: CommandKind } {
+  const form = $('#form')
+  const v = (n: string) => ((form.querySelector(`[name="${n}"]`) as HTMLInputElement | null)?.value ?? '').trim()
+  const kind = v('kind') as CommandKind
+  const codes = v('successExitCodes')
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .map((x) => Number(x))
+  if (!v('name')) throw new Error('이름을 적는다')
+  if (codes.length === 0 || codes.some((n) => !Number.isInteger(n))) throw new Error('성공 종료코드는 정수 목록이다(예: 0, 3010)')
+  const timeout = Number(v('timeoutSec'))
+  if (!Number.isInteger(timeout) || timeout <= 0) throw new Error('타임아웃은 양의 정수(초)다')
+  const out: Partial<Command> & { name: string; kind: CommandKind } = {
+    name: v('name'),
+    description: v('description'),
+    kind,
+    successExitCodes: codes,
+    timeoutSec: timeout,
+    runAs: v('runAs') === 'user' ? 'user' : 'remote',
+    onError: v('onError') as Command['onError'],
+    expectOutput: v('expectOutput') || undefined,
+    script: undefined,
+    source: undefined,
+    dest: undefined,
+    exePath: undefined
+  }
+  if (kind === 'ps') {
+    if (!v('script')) throw new Error('PowerShell 명령을 적는다')
+    out.script = v('script')
+  }
+  if (kind === 'copy' || kind === 'collect') {
+    if (!v('source')) throw new Error(kind === 'copy' ? '원본 폴더를 적는다' : '회수할 폴더를 적는다')
+    out.source = v('source')
+  }
+  if (kind === 'copy' && v('dest')) out.dest = v('dest')
+  if (kind === 'snapshot' && v('exePath')) out.exePath = v('exePath')
+  return out
+}
+
+function stripUndefined<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
+}
+
+function renderFiles(): void {
+  const s = set()
+  if (!state.filesPath) state.filesPath = s?.remoteDir ?? 'C:\\RenewTest'
+  const rows = state.files
+    .slice()
+    .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
+    .map((f) => {
+      const del = state.confirmDelete === `f:${f.name}` ? `<button class="s d" data-act="file-del-confirm" data-name="${esc(f.name)}">삭제 확인</button>` : `<button class="s" data-act="file-del" data-name="${esc(f.name)}">삭제</button>`
+      return `<tr><td>${f.dir ? `📁 <a href="#" data-act="file-open" data-name="${esc(f.name)}">${esc(f.name)}</a>` : esc(f.name)}</td>
+        <td class="mono mute">${f.dir ? '' : f.size.toLocaleString()}</td><td class="mono mute">${f.modified ? new Date(f.modified).toLocaleString() : ''}</td>
+        <td>${f.dir ? '' : `<button class="s" data-act="file-down" data-name="${esc(f.name)}">내려받기</button> <button class="s" data-act="file-tail" data-name="${esc(f.name)}">로그로 보기</button>`} ${del}</td></tr>`
+    })
+    .join('')
+  $('#leftBody').innerHTML = `
+    <div class="card">
+      <div class="row"><span class="mute">원격 경로</span><input class="mono" data-change="filesPath" value="${esc(state.filesPath)}" style="flex:1"><button data-act="file-up-dir">상위</button><button class="p" data-act="file-list">목록</button></div>
+      <div class="row"><span class="mute">개발PC 경로</span><input class="mono" data-change="localPath" value="${esc(state.localPath)}" placeholder="올릴 파일·폴더, 또는 내려받을 폴더" style="flex:1"><button data-act="file-upload">올리기</button></div>
+      <div class="row"><input data-change="newDir" id="newDir" placeholder="새 폴더 이름" style="flex:1"><button data-act="file-mkdir">새 폴더</button></div>
+      ${state.filesError ? `<div class="err mono">${esc(state.filesError)}</div>` : ''}
+    </div>
+    <table class="files">${rows || '<tr><td class="mute">「목록」 을 누른다</td></tr>'}</table>`
+}
+
+function renderHistory(): void {
+  const d = state.historyDetail
+  if (d) {
+    const steps = d.steps
+      .map(
+        (s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td><span class="pill ${s.status}">${esc(s.status)}</span></td>
+        <td class="mono">${formatClock(s.startedAt)}</td><td class="mono">${formatClock(s.endedAt)}</td>
+        <td class="mono">${s.startedAt && s.endedAt ? formatDuration(s.endedAt - s.startedAt) : ''}</td><td class="mono">${s.exitCode ?? ''}</td></tr>
+        ${s.stdout || s.stderr ? `<tr><td></td><td colspan="6"><pre class="mono" style="margin:0;max-height:120px;overflow:auto">${esc(s.stdout)}${s.stderr ? `\n<span class="err">${esc(s.stderr)}</span>` : ''}</pre></td></tr>` : ''}`
+      )
+      .join('')
+    $('#leftBody').innerHTML = `<div class="row"><button data-act="hist-back">← 목록</button><b>${esc(d.setName)}</b><span class="mute">${esc(d.pcName)} · ${esc(d.state)}</span></div>
+      <div class="mono mute">${esc(d.dir)}</div>
+      <table class="hist"><tr class="mute"><td>#</td><td>명령</td><td>상태</td><td>시작</td><td>종료</td><td>소요</td><td>exit</td></tr>${steps}</table>`
+    return
+  }
+  const rows = state.history
+    .map((h) => {
+      const passed = h.steps.filter((s) => s.status === 'passed').length
+      const failed = h.steps.filter((s) => s.status === 'failed').length
+      return `<tr data-act="hist-open" data-pc="${esc(h.pcId)}" data-run="${esc(h.runId)}"><td class="mono">${h.startedAt ? new Date(h.startedAt).toLocaleString() : ''}</td>
+        <td>${esc(h.pcName)}</td><td>${esc(h.setName)}</td><td>${esc(h.state)}</td><td class="ok">${passed}</td><td class="err">${failed}</td>
+        <td class="mono">${h.startedAt && h.endedAt ? formatDuration(h.endedAt - h.startedAt) : ''}</td></tr>`
+    })
+    .join('')
+  $('#leftBody').innerHTML = `<div class="row"><b>실행 이력</b><span class="sp"></span><button data-act="hist-refresh">새로고침</button></div>
+    <table class="hist"><tr class="mute"><td>시작</td><td>PC</td><td>세트</td><td>결과</td><td>통과</td><td>실패</td><td>소요</td></tr>${rows || '<tr><td class="mute" colspan="7">기록이 없다</td></tr>'}</table>`
+}
+
+function joinRemote(dir: string, name: string): string {
+  return dir.replace(/[\\/]+$/, '') + '\\' + name
+}
+
+async function listFiles(): Promise<void> {
+  state.filesError = ''
+  try {
+    state.files = await request<FileRow[]>('files.list', { pcId: state.pcId, path: state.filesPath })
+  } catch (e) {
+    state.files = []
+    state.filesError = (e as Error).message
+  }
+  renderFiles()
+}
+
+function onRunUpdate(run: RunSnapshot | null): void {
+  state.run = run
+  const s = set()
+  if (run && s) {
+    for (const [i, step] of run.steps.entries()) {
+      const prev = state.lastSteps.get(`${run.runId}:${step.id}`)
+      if (prev === step.status) continue
+      state.lastSteps.set(`${run.runId}:${step.id}`, step.status)
+      const name = s.commands[i]?.name ?? step.id
+      const at = formatClock(step.endedAt ?? step.startedAt ?? Date.now())
+      if (step.status === 'running') {
+        pushRun(`${at} [${i + 1}] 시작 ${name}`, 'mute')
+        state.liveTail = s.commands[i]?.kind === 'ps' ? joinRemote(joinRemote(joinRemote(s.remoteDir, '.runs'), run.runId), String(i)) : ''
+      } else if (['passed', 'failed', 'skipped', 'cancelled'].includes(step.status)) {
+        const dur = step.startedAt && step.endedAt ? formatDuration(step.endedAt - step.startedAt) : ''
+        const summary = `${at} [${i + 1}] ${step.status} ${step.exitCode !== undefined ? `exit ${step.exitCode} ` : ''}(${dur})${step.reason ? ` ${step.reason}` : ''}`
+        const live = state.liveTail
+        state.liveTail = ''
+        if (live) {
+          void flushLive(live, i + 1).then(() => pushRun(summary, step.status === 'passed' ? 'ok' : 'err'))
+        } else {
+          if (step.status !== 'skipped') for (const line of step.stdout.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, classify(line))
+          for (const line of step.stderr.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, 'err')
+          pushRun(summary, step.status === 'passed' ? 'ok' : 'err')
+        }
+      } else if (step.status === 'rebooting') pushRun(`${at} [${i + 1}] 재부팅 — 재접속 대기`, 'run')
+    }
+    if (run.state !== 'running') pushRun(`${formatClock(run.endedAt)} 세트 ${run.state}`, run.state === 'completed' ? 'ok' : 'warn')
+  }
+  renderTop()
+  if (state.tab === 'commands' && !state.editing) renderCommands()
+}
+
+function pushRun(text: string, cls: string): void {
+  const last = state.runLines[state.runLines.length - 1]
+  if (last?.text === text) return
+  state.runLines.push({ text, cls })
+  if (state.runLines.length > 5000) state.runLines.splice(0, 1000)
+  if (state.logSource === 'run') renderLog()
+}
+
+function levelMatch(text: string): boolean {
+  if (state.logLevel === 'error') return /error|fail|exception|실패|오류/i.test(text)
+  if (state.logLevel === 'warn') return /warn|error|fail|exception|실패|오류|경고/i.test(text)
+  return true
+}
+
+function classify(text: string): string {
+  if (/error|fail|exception|실패|오류/i.test(text)) return 'err'
+  if (/warn|경고/i.test(text)) return 'warn'
+  return ''
+}
+
+function renderLog(): void {
+  const lines = state.logSource === 'run' ? state.runLines : state.logLines
+  const q = state.logSearch.toLowerCase()
+  const el = $('#log')
+  el.innerHTML = lines
+    .filter((l) => levelMatch(l.text) && (!q || l.text.toLowerCase().includes(q)))
+    .slice(-3000)
+    .map((l) => `<div class="${l.cls}">${esc(l.text)}</div>`)
+    .join('')
+  if (state.follow) el.scrollTop = el.scrollHeight
+}
+
+let logTimer: ReturnType<typeof setInterval> | undefined
+
+function restartLogPolling(): void {
+  if (logTimer) clearInterval(logTimer)
+  logTimer = setInterval(() => void pollLog(), 1500)
+}
+
+async function readLive(dir: string, no: number): Promise<void> {
+  for (const [file, cls] of [
+    ['out.txt', ''],
+    ['err.txt', 'err']
+  ] as const) {
+    const r = await request<{ lines: string[] }>('logs.read', { pcId: state.pcId, path: joinRemote(dir, file) })
+    for (const line of r.lines) pushRun(`${formatClock(Date.now())} [${no}] ${line}`, cls || classify(line))
+  }
+}
+
+async function flushLive(dir: string, no: number): Promise<void> {
+  await readLive(dir, no).catch((e: Error) => notify(`로그 읽기 실패: ${e.message}`))
+}
+
+async function pollLog(): Promise<void> {
+  try {
+    if (state.liveTail && running()) {
+      const s = set()
+      const no = (state.run?.current ?? 0) + 1
+      if (s) await readLive(state.liveTail, no)
+    }
+    if (state.logSource === 'file' && state.logPath) {
+      const r = await request<{ lines: string[] }>('logs.read', { pcId: state.pcId, path: state.logPath })
+      if (r.lines.length) {
+        for (const line of r.lines) state.logLines.push({ text: line, cls: classify(line) })
+        renderLog()
+      }
+    }
+    if (state.logSource === 'Application' || state.logSource === 'System') {
+      const since = state.eventsSince || Date.now() - 3600_000
+      const events = await request<{ time: number; level: string; id: number; provider: string; message: string }[]>('logs.events', {
+        pcId: state.pcId,
+        logName: state.logSource,
+        sinceMs: since,
+        max: 200
+      })
+      const fresh = events.filter((e) => e.time > state.eventsSince).sort((a, b) => a.time - b.time)
+      if (fresh.length) {
+        state.eventsSince = fresh[fresh.length - 1].time
+        for (const e of fresh) state.logLines.push({ text: `${formatClock(e.time)} [${e.level}] ${e.provider} ${e.id}: ${e.message.split(/\r?\n/)[0]}`, cls: classify(e.level) })
+        renderLog()
+      }
+    }
+  } catch (e) {
+    notify(`로그 읽기 실패: ${(e as Error).message}`)
+  }
+}
+
+function term(text: string, cls = ''): void {
+  const el = $('#term')
+  const span = document.createElement('span')
+  if (cls) span.className = cls
+  span.textContent = text.endsWith('\n') ? text : text + '\n'
+  el.append(span)
+  el.scrollTop = el.scrollHeight
+}
+
+async function ensureConsole(): Promise<void> {
+  if (state.consoleOpenFor === state.pcId) return
+  term(`${pc()?.name ?? state.pcId} 에 콘솔을 여는 중…`, 'sy')
+  const r = await request<{ prompt: string }>('console.open', { pcId: state.pcId }, 60_000)
+  state.consoleOpenFor = state.pcId
+  $('#conPrompt').textContent = r.prompt.trim()
+}
+
+async function runConsole(): Promise<void> {
+  const input = $<HTMLInputElement>('#conInput')
+  const code = input.value
+  if (!code.trim() || state.consoleBusy) return
+  state.consoleBusy = true
+  input.value = ''
+  state.consoleHistory.push(code)
+  state.consoleIndex = state.consoleHistory.length
+  try {
+    await ensureConsole()
+    term(`${$('#conPrompt').textContent} ${code}`, 'in')
+    const r = await request<{ output: string; error: string; prompt: string; stopped: boolean }>('console.eval', { pcId: state.pcId, code }, 120_000)
+    if (r.output.trim()) term(r.output.replace(/\s+$/, ''))
+    if (r.error) term(r.error, 'er')
+    if (r.stopped) term('^C 중단함', 'sy')
+    $('#conPrompt').textContent = r.prompt.trim()
+  } catch (e) {
+    term((e as Error).message, 'er')
+  } finally {
+    state.consoleBusy = false
+  }
+}
+
+function wireRight(): void {
+  const input = $<HTMLInputElement>('#conInput')
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') void runConsole()
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      const n = state.consoleHistory.length
+      state.consoleIndex = Math.max(0, Math.min(n, state.consoleIndex + (e.key === 'ArrowUp' ? -1 : 1)))
+      input.value = state.consoleHistory[state.consoleIndex] ?? ''
+    } else if (e.key === 'c' && e.ctrlKey && state.consoleBusy) void guarded(() => request('console.interrupt', { pcId: state.pcId }))
+  })
+  $<HTMLSelectElement>('#logSource').addEventListener('change', (e) => {
+    state.logSource = (e.target as HTMLSelectElement).value as LogSource
+    $('#logPath').hidden = state.logSource !== 'file'
+    state.logLines = []
+    state.eventsSince = 0
+    renderLog()
+  })
+  $<HTMLInputElement>('#logPath').addEventListener('change', (e) => {
+    state.logPath = (e.target as HTMLInputElement).value.trim()
+    state.logLines = []
+    renderLog()
+  })
+  $<HTMLSelectElement>('#logLevel').addEventListener('change', (e) => {
+    state.logLevel = (e.target as HTMLSelectElement).value
+    renderLog()
+  })
+  $<HTMLInputElement>('#logSearch').addEventListener('input', (e) => {
+    state.logSearch = (e.target as HTMLInputElement).value
+    renderLog()
+  })
+  $<HTMLInputElement>('#follow').addEventListener('change', (e) => {
+    state.follow = (e.target as HTMLInputElement).checked
+  })
+}
+
+function wireSplitters(): void {
+  const drag = (id: string, onMove: (e: MouseEvent) => void) => {
+    $(id).addEventListener('mousedown', (down) => {
+      down.preventDefault()
+      const move = (e: MouseEvent) => onMove(e)
+      const up = () => {
+        window.removeEventListener('mousemove', move)
+        window.removeEventListener('mouseup', up)
+      }
+      window.addEventListener('mousemove', move)
+      window.addEventListener('mouseup', up)
+    })
+  }
+  drag('#vsplit', (e) => {
+    const pct = Math.max(25, Math.min(75, (e.clientX / window.innerWidth) * 100))
+    document.documentElement.style.setProperty('--left', `${pct}%`)
+  })
+  drag('#hsplit', (e) => {
+    const rect = $('.right').getBoundingClientRect()
+    const pct = Math.max(15, Math.min(85, ((e.clientY - rect.top) / rect.height) * 100))
+    document.documentElement.style.setProperty('--top', `${pct}%`)
+  })
+}
+
+function wireDrag(): void {
+  document.body.addEventListener('dragstart', (e) => {
+    const li = (e.target as HTMLElement).closest('li[data-id]') as HTMLElement | null
+    if (!li) return
+    e.dataTransfer?.setData('text/plain', li.dataset.id ?? '')
+  })
+  document.body.addEventListener('dragover', (e) => {
+    const li = (e.target as HTMLElement).closest('li[data-id]') as HTMLElement | null
+    if (!li) return
+    e.preventDefault()
+    document.querySelectorAll('li.drop').forEach((x) => x.classList.remove('drop'))
+    li.classList.add('drop')
+  })
+  document.body.addEventListener('drop', (e) => {
+    const li = (e.target as HTMLElement).closest('li[data-id]') as HTMLElement | null
+    const id = e.dataTransfer?.getData('text/plain')
+    if (!li || !id) return
+    e.preventDefault()
+    const s = set()
+    if (!s) return
+    const to = s.commands.findIndex((c) => c.id === li.dataset.id)
+    editSet(state.doc, (x) => moveCommand(x, id, to))
+    renderCommands()
+  })
+}
+
+async function refreshPcs(): Promise<void> {
+  state.pcs = await request<PcRow[]>('pcs.list')
+  if (!state.pcs.some((p) => p.id === state.pcId)) state.pcId = 'localhost'
+  renderTop()
+}
+
+async function selectPc(id: string): Promise<void> {
+  state.pcId = id
+  localStorage.setItem('renew.pc', id)
+  state.files = []
+  state.filesPath = ''
+  state.logLines = []
+  $('#term').textContent = ''
+  state.consoleOpenFor = ''
+  const run = await request<RunSnapshot | null>('run.status', { pcId: id })
+  onRunUpdate(run)
+  renderLeft()
+}
+
+async function onClick(e: MouseEvent): Promise<void> {
+  const target = (e.target as HTMLElement).closest('[data-act],[data-tab]') as HTMLElement | null
+  if (!target) return
+  if (target.tagName === 'A') e.preventDefault()
+  if (target.dataset.tab) {
+    state.tab = target.dataset.tab as Tab
+    state.confirmDelete = ''
+    renderLeft()
+    if (state.tab === 'history') await guarded(loadHistory)
+    return
+  }
+  const id = target.dataset.id ?? ''
+  const s = set()
+  const act = target.dataset.act
+  await guarded(async () => {
+    switch (act) {
+      case 'notice-close':
+        notify('')
+        return
+      case 'pc-test': {
+        const r = await request<{ ok: boolean; message?: string }>('pcs.test', { id: state.pcId }, 90_000)
+        notify(r.ok ? `${pc()?.name}: 연결됨` : r.message ?? '연결 실패')
+        await refreshPcs()
+        return
+      }
+      case 'start': {
+        state.runLines = []
+        const r = await request<{ ok: boolean; errors?: string[] }>('run.start', { pcId: state.pcId, setText: state.doc.value.text }, 90_000)
+        if (!r.ok) notify((r.errors ?? []).join(' / '))
+        return
+      }
+      case 'stop':
+        await request('run.stop', { pcId: state.pcId })
+        return
+      case 'retry':
+        await request('run.retryFrom', { pcId: state.pcId, id })
+        return
+      case 'skip':
+        await request('run.skip', { pcId: state.pcId, id })
+        return
+      case 'show-log': {
+        state.logSource = 'run'
+        $<HTMLSelectElement>('#logSource').value = 'run'
+        $('#logPath').hidden = true
+        state.logSearch = `[${(s?.commands.findIndex((c) => c.id === id) ?? 0) + 1}]`
+        $<HTMLInputElement>('#logSearch').value = state.logSearch
+        renderLog()
+        return
+      }
+      case 'up':
+      case 'down': {
+        if (!s) return
+        const i = s.commands.findIndex((c) => c.id === id)
+        editSet(state.doc, (x) => moveCommand(x, id, act === 'up' ? i - 1 : i + 1))
+        renderCommands()
+        return
+      }
+      case 'edit':
+        state.editing = s?.commands.find((c) => c.id === id) ?? null
+        renderCommands()
+        return
+      case 'new':
+        state.editing = 'new'
+        renderCommands()
+        return
+      case 'del':
+        state.confirmDelete = id
+        renderCommands()
+        return
+      case 'del-confirm':
+        editSet(state.doc, (x) => removeCommand(x, id))
+        state.confirmDelete = ''
+        renderCommands()
+        return
+      case 'form-cancel':
+        state.editing = null
+        renderCommands()
+        return
+      case 'form-save': {
+        const data = readForm()
+        const editing = state.editing
+        if (editing === 'new') editSet(state.doc, (x) => addCommand(x, stripUndefined(data)))
+        else if (editing) editSet(state.doc, (x) => updateCommand(x, editing.id, data))
+        state.editing = null
+        renderCommands()
+        return
+      }
+      case 'file-list':
+        await listFiles()
+        return
+      case 'file-up-dir':
+        state.filesPath = state.filesPath.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || state.filesPath
+        await listFiles()
+        return
+      case 'file-open':
+        state.filesPath = joinRemote(state.filesPath, target.dataset.name ?? '')
+        await listFiles()
+        return
+      case 'file-mkdir': {
+        const name = ($('#newDir') as HTMLInputElement).value.trim()
+        if (!name) throw new Error('새 폴더 이름을 적는다')
+        await request('files.mkdir', { pcId: state.pcId, path: joinRemote(state.filesPath, name) })
+        await listFiles()
+        return
+      }
+      case 'file-del':
+        state.confirmDelete = `f:${target.dataset.name}`
+        renderFiles()
+        return
+      case 'file-del-confirm':
+        await request('files.remove', { pcId: state.pcId, path: joinRemote(state.filesPath, target.dataset.name ?? '') })
+        state.confirmDelete = ''
+        await listFiles()
+        return
+      case 'file-upload': {
+        if (!state.localPath) throw new Error('올릴 개발PC 경로를 적는다')
+        const name = state.localPath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+        await request('files.upload', { pcId: state.pcId, local: state.localPath, remote: joinRemote(state.filesPath, name) }, 120_000)
+        notify(`올림: ${state.localPath} → ${joinRemote(state.filesPath, name)}`)
+        await listFiles()
+        return
+      }
+      case 'file-down': {
+        if (!state.localPath) throw new Error('내려받을 개발PC 폴더를 「개발PC 경로」 에 적는다')
+        const name = target.dataset.name ?? ''
+        await request('files.download', { pcId: state.pcId, remote: joinRemote(state.filesPath, name), local: joinRemote(state.localPath, name) }, 120_000)
+        notify(`내려받음: ${joinRemote(state.localPath, name)}`)
+        return
+      }
+      case 'file-tail':
+        state.logSource = 'file'
+        state.logPath = joinRemote(state.filesPath, target.dataset.name ?? '')
+        state.logLines = []
+        $<HTMLSelectElement>('#logSource').value = 'file'
+        $<HTMLInputElement>('#logPath').hidden = false
+        $<HTMLInputElement>('#logPath').value = state.logPath
+        renderLog()
+        return
+      case 'hist-refresh':
+        await loadHistory()
+        return
+      case 'hist-open':
+        state.historyDetail = await request<HistoryRow | null>('history.get', { pcId: target.dataset.pc, runId: target.dataset.run })
+        renderHistory()
+        return
+      case 'hist-back':
+        state.historyDetail = null
+        renderHistory()
+        return
+      case 'con-run':
+        await runConsole()
+        return
+      case 'con-interrupt':
+        await request('console.interrupt', { pcId: state.pcId })
+        return
+      case 'con-clear':
+        $('#term').textContent = ''
+        return
+      case 'con-new':
+        await request('console.close', { pcId: state.pcId })
+        state.consoleOpenFor = ''
+        $('#term').textContent = ''
+        await ensureConsole()
+        return
+      case 'terminal':
+        await request('terminal.open', { pcId: state.pcId })
+        return
+      case 'log-clear':
+        if (state.logSource === 'run') state.runLines = []
+        else state.logLines = []
+        renderLog()
+        return
+      case 'log-fetch': {
+        if (state.logSource !== 'file' || !state.logPath) throw new Error('「로그 파일」 을 고르고 경로를 적은 뒤 회수한다')
+        const r = await request<{ local: string }>('logs.fetch', { pcId: state.pcId, path: state.logPath }, 120_000)
+        notify(`회수함: ${r.local}`)
+        return
+      }
+    }
+  })
+}
+
+async function onChange(e: Event): Promise<void> {
+  const el = e.target as HTMLInputElement
+  const kind = el.dataset.change
+  if (!kind) return
+  await guarded(async () => {
+    switch (kind) {
+      case 'pc':
+        await selectPc(el.value)
+        return
+      case 'enabled':
+        editSet(state.doc, (x) => updateCommand(x, el.dataset.id ?? '', { enabled: el.checked }))
+        renderCommands()
+        return
+      case 'onError':
+        editSet(state.doc, (x) => ({ ...x, onError: el.value === 'continue' ? 'continue' : 'stop' }))
+        return
+      case 'resume':
+        editSet(state.doc, (x) => ({ ...x, resumeAfterReboot: el.checked }))
+        return
+      case 'remoteDir':
+        editSet(state.doc, (x) => ({ ...x, remoteDir: el.value.trim() || x.remoteDir }))
+        return
+      case 'form-kind': {
+        const current = state.editing === 'new' || !state.editing ? {} : state.editing
+        state.editing = { ...(current as Command), kind: el.value as CommandKind }
+        renderForm()
+        return
+      }
+      case 'filesPath':
+        state.filesPath = el.value.trim()
+        return
+      case 'localPath':
+        state.localPath = el.value.trim()
+        return
+    }
+  })
+}
+
+async function loadHistory(): Promise<void> {
+  state.history = await request<HistoryRow[]>('history.list')
+  state.historyDetail = null
+  renderHistory()
+}
+
+async function main(): Promise<void> {
+  mount()
+  state.doc = await startSync()
+  state.doc.onReplace(() => {
+    renderTop()
+    if (!state.editing) renderLeft()
+  })
+  renderTop()
+  renderLeft()
+  plugin.on('run.changed' as never, ((p: { pcId: string; run: RunSnapshot }) => {
+    if (p.pcId === state.pcId) onRunUpdate(p.run)
+  }) as never)
+  plugin.on('run.finished' as never, ((p: { pcId: string; run: RunSnapshot; dir: string }) => {
+    if (p.pcId !== state.pcId) return
+    onRunUpdate(p.run)
+    pushRun(`결과 폴더: ${p.dir}`, 'mute')
+  }) as never)
+  plugin.on('run.error' as never, ((p: { pcId: string; message: string }) => {
+    if (p.pcId === state.pcId) notify(p.message)
+  }) as never)
+  restartLogPolling()
+  setInterval(() => {
+    if (running() && state.tab === 'commands' && !state.editing) renderCommands()
+  }, 1000)
+  await guarded(async () => {
+    await refreshPcs()
+    await selectPc(state.pcId)
+  })
+}
+
+void main()

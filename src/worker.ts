@@ -257,6 +257,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('logs.read', async ({ pcId, path }: { pcId: string; path: string }) => ({ lines: await (await session(pcId)).tail(path).read() }))
+  orca.panels.handle('logs.fetch', async ({ pcId, path }: { pcId: string; path: string }) => {
+    const name = path.split(/[\\/]/).pop() || 'log'
+    const local = join(new ResultStore(await deps.resultsRoot()).runDir(pcId, 'fetched'), `${makeRunId(deps.now())}-${name}`)
+    await (await session(pcId)).files.download(path, local)
+    return { local }
+  })
   orca.panels.handle('logs.events', async ({ pcId, logName, sinceMs, max }: { pcId: string; logName: string; sinceMs: number; max: number }) =>
     (await session(pcId)).events({ logName, sinceMs, max })
   )

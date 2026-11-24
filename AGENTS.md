@@ -29,4 +29,4 @@
 - PC 의 실행 정책을 영구 변경 — `setup/` 스크립트만 한다. 브리지·래퍼 프로세스 기동 인자 `-ExecutionPolicy Bypass` 는 허용(그 프로세스에만 적용)
 
 ## OS/플랫폼
-- Windows 전용 · Orca `>=1.4.248` · 원격 연결 WinRM(PSRemoting)
+- Windows 전용 · Orca `>=1.4.259` · 원격 연결 WinRM(PSRemoting)

@@ -1,0 +1,112 @@
+import type { Command, CommandSet } from '../../src/domain/commandSet'
+import type { FailReason, RunState, StepState } from '../../src/domain/runner'
+
+export type RunSnapshot = RunState & { runId: string }
+
+export interface ItemModel {
+  id: string
+  no: number | null
+  name: string
+  description: string
+  command: string
+  status: string
+  start: string
+  end: string
+  duration: string
+  exit: string
+  failCard?: { detail: string; actions: ('retryFrom' | 'skip' | 'showLog')[] }
+}
+
+export interface ViewModel {
+  header: { runnable: number; stateLabel: string; progress: string; start: string; end: string; elapsed: string; running: boolean; percent: number }
+  items: ItemModel[]
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+export function formatClock(ms: number | undefined): string {
+  if (ms === undefined) return '—'
+  const d = new Date(ms)
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
+}
+
+const STATE_LABEL: Record<RunState['state'], string> = { idle: '대기', running: '실행 중', stopped: '멈춤', completed: '완료', cancelled: '중지' }
+
+const REASON_LABEL: Record<FailReason, string> = {
+  exit: '종료코드 불일치',
+  output: '출력 검증 실패',
+  timeout: '타임아웃',
+  lost: '연결 끊김(재접속 실패)',
+  error: '실행 오류'
+}
+
+function describeCommand(c: Command): string {
+  if (c.kind === 'ps') return c.script ?? ''
+  if (c.kind === 'copy') return `${c.source ?? ''} → ${c.dest || '(원격 작업 폴더)'}`
+  if (c.kind === 'collect') return `${c.source ?? ''} → 결과 폴더 zip`
+  if (c.kind === 'snapshot') return c.exePath ? `장치 스냅샷 · ${c.exePath}` : '장치 스냅샷'
+  return '원격PC 재부팅 후 재접속'
+}
+
+function firstLine(text: string): string {
+  return text.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '' && !l.startsWith('+')) ?? ''
+}
+
+function failDetail(c: Command, s: StepState): string {
+  const parts = [REASON_LABEL[s.reason ?? 'error']]
+  if (s.exitCode !== undefined) parts.push(`exit ${s.exitCode} · 기대 ${c.successExitCodes.join(', ')}`)
+  if (s.reason === 'output' && c.expectOutput) parts.push(`출력에 "${c.expectOutput}" 없음`)
+  const err = firstLine(s.stderr)
+  if (err) parts.push(`stderr: ${err}`)
+  return parts.join(' · ')
+}
+
+export function buildModel(set: CommandSet, run: RunSnapshot | null, now: number): ViewModel {
+  let no = 0
+  const steps = run?.steps ?? []
+  const items: ItemModel[] = set.commands.map((c, i) => {
+    const s = steps[i]?.id === c.id ? steps[i] : undefined
+    const status = s?.status ?? (c.enabled ? 'pending' : 'disabled')
+    const started = s?.startedAt
+    const ended = s?.endedAt ?? (status === 'running' || status === 'rebooting' ? now : undefined)
+    const item: ItemModel = {
+      id: c.id,
+      no: c.enabled ? ++no : null,
+      name: c.name,
+      description: c.description,
+      command: describeCommand(c),
+      status,
+      start: formatClock(started),
+      end: formatClock(s?.endedAt),
+      duration: started !== undefined && ended !== undefined ? formatDuration(ended - started) : '',
+      exit: s?.exitCode !== undefined ? `exit ${s.exitCode}` : ''
+    }
+    if (s && status === 'failed') item.failCard = { detail: failDetail(c, s), actions: ['retryFrom', 'skip', 'showLog'] }
+    return item
+  })
+  const runnable = set.commands.filter((c) => c.enabled).length
+  const finished = steps.filter((s) => s.status === 'passed' || s.status === 'skipped').length
+  const running = run?.state === 'running'
+  const end = run?.endedAt ?? (running ? now : undefined)
+  return {
+    header: {
+      runnable,
+      stateLabel: run ? STATE_LABEL[run.state] : '대기',
+      progress: `${finished}/${runnable}`,
+      start: formatClock(run?.startedAt),
+      end: formatClock(run?.endedAt),
+      elapsed: run?.startedAt !== undefined && end !== undefined ? formatDuration(end - run.startedAt) : '',
+      running,
+      percent: runnable ? Math.round((finished / runnable) * 100) : 0
+    },
+    items
+  }
+}

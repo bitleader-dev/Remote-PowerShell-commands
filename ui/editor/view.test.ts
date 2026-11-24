@@ -1,0 +1,90 @@
+import { assert, test } from 'orca/testing'
+import { parseSet } from '../../src/domain/commandSet'
+import { buildModel, formatClock, formatDuration, type RunSnapshot } from './view'
+
+const r = parseSet(
+  JSON.stringify({
+    version: 1,
+    name: '스모크',
+    commands: [
+      { id: 'a', name: '첫째', kind: 'ps', script: 'exit 0', description: '설명 a' },
+      { id: 'b', name: '둘째', kind: 'ps', script: 'exit 1', successExitCodes: [0, 3010] },
+      { id: 'c', name: '셋째', kind: 'reboot', enabled: false },
+      { id: 'd', name: '넷째', kind: 'copy', source: 'D:\\out', dest: 'C:\\RenewTest' }
+    ]
+  })
+)
+if (!r.ok) throw new Error(r.errors.join('; '))
+const set = r.set
+const t0 = new Date(2026, 10, 24, 11, 30, 2).getTime()
+
+const run: RunSnapshot = {
+  state: 'stopped',
+  startedAt: t0,
+  endedAt: t0 + 193_000,
+  runId: 'r1',
+  steps: [
+    { id: 'a', status: 'passed', startedAt: t0, endedAt: t0 + 4000, exitCode: 0, stdout: 'ok', stderr: '' },
+    { id: 'b', status: 'failed', startedAt: t0 + 4000, endedAt: t0 + 193_000, exitCode: 1, reason: 'exit', stdout: '', stderr: 'Battery below 30%' },
+    { id: 'c', status: 'disabled', stdout: '', stderr: '' },
+    { id: 'd', status: 'pending', stdout: '', stderr: '' }
+  ]
+}
+
+test('시각은 HH:mm:ss, 소요는 mm:ss(한 시간 넘으면 h:mm:ss)', () => {
+  assert.equal(formatClock(t0), '11:30:02')
+  assert.equal(formatClock(undefined), '—')
+  assert.equal(formatDuration(4000), '00:04')
+  assert.equal(formatDuration(193_000), '03:13')
+  assert.equal(formatDuration(3_725_000), '1:02:05')
+})
+
+test('실행 전 모델: 체크된 명령 수·번호(비활성은 번호 없음)·대기 상태', () => {
+  const m = buildModel(set, null, 0)
+  assert.equal(m.header.runnable, 3)
+  assert.deepEqual(m.items.map((i) => i.no), [1, 2, null, 3])
+  assert.deepEqual(m.items.map((i) => i.status), ['pending', 'pending', 'disabled', 'pending'])
+  assert.equal(m.items[0].description, '설명 a')
+  assert.equal(m.items[3].command, 'D:\\out → C:\\RenewTest')
+  assert.equal(m.items.some((i) => i.failCard), false)
+})
+
+test('실행 후 모델: 전체·명령별 시간, 진행률, 실패 카드', () => {
+  const m = buildModel(set, run, t0 + 200_000)
+  assert.equal(m.header.stateLabel, '멈춤')
+  assert.equal(m.header.progress, '1/3')
+  assert.deepEqual([m.header.start, m.header.end, m.header.elapsed], ['11:30:02', '11:33:15', '03:13'])
+  assert.deepEqual([m.items[0].start, m.items[0].end, m.items[0].duration], ['11:30:02', '11:30:06', '00:04'])
+  const card = m.items[1].failCard
+  assert.ok(card)
+  assert.ok(card?.detail.includes('exit 1') && card.detail.includes('0, 3010') && card.detail.includes('Battery below 30%'), card?.detail)
+  assert.deepEqual(card?.actions, ['retryFrom', 'skip', 'showLog'])
+  assert.equal(m.items[0].failCard, undefined)
+})
+
+test('실행 중이면 진행 중 명령의 소요를 지금 시각까지로 잰다', () => {
+  const running: RunSnapshot = {
+    ...run,
+    state: 'running',
+    endedAt: undefined,
+    steps: [run.steps[0], { id: 'b', status: 'running', startedAt: t0 + 4000, stdout: '', stderr: '' }, run.steps[2], run.steps[3]]
+  }
+  const m = buildModel(set, running, t0 + 64_000)
+  assert.equal(m.items[1].duration, '01:00')
+  assert.equal(m.header.end, '—')
+  assert.equal(m.header.elapsed, '01:04')
+  assert.equal(m.header.running, true)
+})
+
+test('여러 줄 stderr 는 첫 의미 있는 줄을 카드에 싣는다(PowerShell 오류 꼬리 줄이 아니라)', () => {
+  const stderr = "C:\\RenewTest\\cmd.ps1 : 의도한 실패\r\n    + CategoryInfo          : NotSpecified\r\n    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException,cmd.ps1\r\n"
+  const multi: RunSnapshot = { ...run, steps: [run.steps[0], { ...run.steps[1], stderr }, run.steps[2], run.steps[3]] }
+  const detail = buildModel(set, multi, t0).items[1].failCard?.detail ?? ''
+  assert.ok(detail.includes('의도한 실패'), detail)
+  assert.ok(!detail.includes('FullyQualifiedErrorId'), detail)
+})
+
+test('실패 사유가 timeout·output 이면 그 사유를 카드에 적는다', () => {
+  const timed: RunSnapshot = { ...run, steps: [run.steps[0], { ...run.steps[1], reason: 'timeout', exitCode: undefined }, run.steps[2], run.steps[3]] }
+  assert.ok(buildModel(set, timed, t0).items[1].failCard?.detail.includes('타임아웃'))
+})

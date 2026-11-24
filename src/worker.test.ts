@@ -165,6 +165,24 @@ test('history.list 는 저장된 실행을 최신순으로 돌려준다', async 
   await worker.deactivate()
 })
 
+test('logs.fetch 는 원격 로그 파일을 결과 폴더의 fetched 아래로 내려받는다', async () => {
+  const downloads: { remote: string; local: string }[] = []
+  main.configure({
+    now: () => (t += 1000),
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => ({ ...fakeSession({}), files: { download: async (remote: string, local: string) => void downloads.push({ remote, local }) } as never })
+  })
+  const worker = await mountWorker(main, { host: mockHost() })
+  const r = (await worker.request('logs.fetch', { pcId: 'localhost', path: 'C:\\RenewTest\\log\\app.log' })) as { local: string }
+  assert.equal(downloads.length, 1)
+  assert.equal(downloads[0].remote, 'C:\\RenewTest\\log\\app.log')
+  assert.equal(downloads[0].local, r.local)
+  assert.ok(r.local.startsWith(join(results, 'localhost', 'fetched')) && r.local.endsWith('app.log'), r.local)
+  await worker.deactivate()
+})
+
 test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => {
   const host = mockHost()
   const worker = await mountWorker(main, { host })
