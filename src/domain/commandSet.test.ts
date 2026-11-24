@@ -1,0 +1,117 @@
+import { assert, test } from 'orca/testing'
+import { readFileSync } from 'node:fs'
+import {
+  addCommand,
+  moveCommand,
+  parseSet,
+  removeCommand,
+  serializeSet,
+  updateCommand,
+  type CommandSet
+} from './commandSet'
+
+const minimal = JSON.stringify({
+  version: 1,
+  name: '스모크',
+  commands: [
+    { id: 'a', name: '첫째', kind: 'ps', script: 'exit 0' },
+    { id: 'b', name: '둘째', kind: 'ps', script: 'exit 1', successExitCodes: [0, 3010], onError: 'continue' },
+    { id: 'c', name: '셋째', kind: 'reboot', enabled: false }
+  ]
+})
+
+function parsed(text: string): CommandSet {
+  const r = parseSet(text)
+  if (!r.ok) throw new Error('parse failed: ' + r.errors.join('; '))
+  return r.set
+}
+
+test('빠진 선택 필드에 기본값을 채운다', () => {
+  const set = parsed(minimal)
+  assert.equal(set.onError, 'stop')
+  assert.equal(set.resumeAfterReboot, true)
+  assert.equal(set.remoteDir, 'C:\\RenewTest')
+  const a = set.commands[0]
+  assert.deepEqual(
+    { runAs: a.runAs, codes: a.successExitCodes, timeout: a.timeoutSec, onError: a.onError, enabled: a.enabled, desc: a.description },
+    { runAs: 'remote', codes: [0], timeout: 600, onError: 'inherit', enabled: true, desc: '' }
+  )
+  assert.deepEqual(set.commands[1].successExitCodes, [0, 3010])
+  assert.equal(set.commands[1].onError, 'continue')
+  assert.equal(set.commands[2].enabled, false)
+})
+
+test('JSON 이 아니면 오류를 돌려준다', () => {
+  const r = parseSet('{ not json')
+  assert.equal(r.ok, false)
+})
+
+test('필수 필드 누락·중복 id·알 수 없는 kind·kind 별 필수값을 모두 오류로 모은다', () => {
+  const r = parseSet(
+    JSON.stringify({
+      version: 1,
+      name: '',
+      commands: [
+        { id: 'x', name: 'ps 인데 script 없음', kind: 'ps' },
+        { id: 'x', name: '중복', kind: 'ps', script: 'exit 0' },
+        { id: 'y', name: '모름', kind: 'teleport' },
+        { id: 'z', name: '복사 원본 없음', kind: 'copy' },
+        { name: 'id 없음', kind: 'reboot' },
+        { id: 'w', name: '코드 틀림', kind: 'ps', script: 'x', successExitCodes: ['0'] }
+      ]
+    })
+  )
+  assert.equal(r.ok, false)
+  if (r.ok) return
+  const joined = r.errors.join('\n')
+  for (const needle of ['name', 'script', '중복', 'teleport', 'source', 'id', 'successExitCodes']) {
+    assert.ok(joined.includes(needle), `오류 목록에 ${needle} 이(가) 없음:\n${joined}`)
+  }
+  assert.ok(r.errors.length >= 7, `오류 ${r.errors.length}개:\n${joined}`)
+})
+
+test('직렬화 후 다시 파싱하면 같은 세트가 된다', () => {
+  const set = parsed(minimal)
+  assert.deepEqual(parsed(serializeSet(set)), set)
+})
+
+test('명령을 추가하면 끝에 붙고 새 id 는 기존과 겹치지 않는다', () => {
+  const set = parsed(minimal)
+  const next = addCommand(set, { name: '넷째', kind: 'ps', script: 'Get-Date' })
+  assert.equal(next.commands.length, 4)
+  const added = next.commands[3]
+  assert.equal(added.name, '넷째')
+  assert.ok(!['a', 'b', 'c'].includes(added.id))
+  assert.equal(set.commands.length, 3, '원본 세트는 바뀌지 않는다')
+})
+
+test('명령 수정은 그 명령만 바꾸고 id 는 유지한다', () => {
+  const set = parsed(minimal)
+  const next = updateCommand(set, 'b', { name: '바뀐 둘째', description: '설명', timeoutSec: 30 })
+  assert.equal(next.commands[1].id, 'b')
+  assert.equal(next.commands[1].name, '바뀐 둘째')
+  assert.equal(next.commands[1].description, '설명')
+  assert.equal(next.commands[1].timeoutSec, 30)
+  assert.deepEqual(next.commands[0], set.commands[0])
+})
+
+test('명령 삭제', () => {
+  const next = removeCommand(parsed(minimal), 'b')
+  assert.deepEqual(next.commands.map((c) => c.id), ['a', 'c'])
+})
+
+test('순서 이동 — 위·아래·임의 위치, 범위 밖은 끝으로 고정', () => {
+  const set = parsed(minimal)
+  assert.deepEqual(moveCommand(set, 'c', 0).commands.map((c) => c.id), ['c', 'a', 'b'])
+  assert.deepEqual(moveCommand(set, 'a', 1).commands.map((c) => c.id), ['b', 'a', 'c'])
+  assert.deepEqual(moveCommand(set, 'a', 99).commands.map((c) => c.id), ['b', 'c', 'a'])
+  assert.deepEqual(moveCommand(set, 'b', -5).commands.map((c) => c.id), ['b', 'a', 'c'])
+})
+
+test('samples 의 세트 파일은 모두 파싱된다', () => {
+  for (const name of ['local-smoke', 'bios-regression', 'new']) {
+    const text = readFileSync(new URL(`../../samples/${name}.renewtest`, import.meta.url), 'utf8')
+    const r = parseSet(text)
+    assert.ok(r.ok, `${name}: ${r.ok ? '' : r.errors.join('; ')}`)
+  }
+})

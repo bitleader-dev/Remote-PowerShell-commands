@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "새 명령 세트",
+  "description": "",
+  "onError": "stop",
+  "resumeAfterReboot": true,
+  "remoteDir": "C:\\RenewTest",
+  "commands": []
+}

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "로컬 스모크",
+  "description": "개발PC(localhost)에서 실행기 동작을 확인한다. 3번 명령이 일부러 실패한다.",
+  "onError": "stop",
+  "resumeAfterReboot": true,
+  "remoteDir": "C:\\RenewTest",
+  "commands": [
+    {
+      "id": "c1",
+      "name": "PowerShell 판 확인",
+      "description": "Windows PowerShell 5.1 인지 확인",
+      "kind": "ps",
+      "script": "$PSVersionTable.PSVersion.ToString()",
+      "expectOutput": "5.1",
+      "timeoutSec": 60
+    },
+    {
+      "id": "c2",
+      "name": "작업 폴더 목록",
+      "description": "원격 작업 폴더가 있는지 확인",
+      "kind": "ps",
+      "script": "Get-ChildItem -Force | Select-Object -First 5 | Out-String",
+      "timeoutSec": 60
+    },
+    {
+      "id": "c3",
+      "name": "일부러 실패",
+      "description": "exit 1 — 오류 시 멈춤 확인용",
+      "kind": "ps",
+      "script": "Write-Error '의도한 실패'; exit 1",
+      "timeoutSec": 60
+    },
+    {
+      "id": "c4",
+      "name": "마무리",
+      "description": "3번이 통과하면 실행된다",
+      "kind": "ps",
+      "script": "'done'",
+      "timeoutSec": 60
+    }
+  ]
+}

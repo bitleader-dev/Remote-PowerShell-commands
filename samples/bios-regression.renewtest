@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "name": "BIOS 업데이트 회귀",
+  "description": "원격PC에 빌드 산출물을 복사하고 BIOS 업데이트 스크립트를 실행한 뒤 버전 변경을 확인한다.",
+  "onError": "stop",
+  "resumeAfterReboot": true,
+  "remoteDir": "C:\\RenewTest",
+  "commands": [
+    {
+      "id": "c1",
+      "name": "장치 정보 스냅샷",
+      "description": "R01 · 모델·BIOS·Secure Boot 기록",
+      "kind": "snapshot",
+      "exePath": "C:\\RenewTest\\LGUpdateCli.exe"
+    },
+    {
+      "id": "c2",
+      "name": "빌드 산출물 복사",
+      "description": "bin\\Release → 원격 작업 폴더 · 해시 검증",
+      "kind": "copy",
+      "source": "D:\\Source\\LG Update & Renew\\LGUpdateAndRenew\\Source\\Tools\\LGUpdateCli\\bin\\Release",
+      "dest": "C:\\RenewTest"
+    },
+    {
+      "id": "c3",
+      "name": "BIOS 업데이트 적용",
+      "description": "R03·F23 · 3010이면 재부팅 후 다음 단계",
+      "kind": "ps",
+      "script": ".\\Test-BiosUpdate.ps1 -Apply",
+      "successExitCodes": [0, 3010],
+      "timeoutSec": 1800
+    },
+    {
+      "id": "c4",
+      "name": "BIOS 버전 검증",
+      "description": "스냅샷 before/after 비교 · 기대: 버전 변경",
+      "kind": "snapshot",
+      "exePath": "C:\\RenewTest\\LGUpdateCli.exe"
+    },
+    {
+      "id": "c5",
+      "name": "토스트 알림 표시",
+      "description": "F19 · 사용자 세션 실행",
+      "kind": "ps",
+      "script": ".\\Test-Toast.ps1",
+      "runAs": "user",
+      "enabled": false
+    },
+    {
+      "id": "c6",
+      "name": "로그 회수",
+      "description": "C:\\RenewTest\\log → 개발PC zip",
+      "kind": "collect",
+      "source": "C:\\RenewTest\\log"
+    }
+  ]
+}
