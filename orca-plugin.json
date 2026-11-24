@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 2,
+  "id": "renew-remote-test",
+  "name": "Renew 원격 테스트",
+  "version": "0.1.0",
+  "description": "LG Update & Renew 빌드 산출물을 원격PC(WinRM)에 복사하고 PowerShell 명령을 순서대로 실행·감시·판정한다.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "settings": [
+      {
+        "key": "resultsDir",
+        "title": "결과 폴더",
+        "description": "실행 결과(run.json·명령별 출력·회수 zip)를 저장할 개발PC 폴더. 비우면 %LOCALAPPDATA%\\RenewTest\\results",
+        "type": "string",
+        "default": ""
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "secrets:own" },
+    { "kind": "settings:own" },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "terminal:send" },
+    { "kind": "notifications:show" }
+  ]
+}
