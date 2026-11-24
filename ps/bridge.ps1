@@ -262,7 +262,143 @@ function Op-FilesDownload($a) {
     return @{ ok = $true }
 }
 
+function Op-LogsTail($a) {
+    return Invoke-OnTarget {
+        param($path, $offset, $cap)
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return @{ exists = $false; offset = 0; text = ''; reset = $false } }
+        $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+        try {
+            $len = $fs.Length
+            $head = New-Object byte[] ([Math]::Min(3, $len))
+            [void]$fs.Read($head, 0, $head.Length)
+            $utf16 = $head.Length -ge 2 -and $head[0] -eq 0xFF -and $head[1] -eq 0xFE
+            $bom = if ($utf16) { 2 } elseif ($head.Length -ge 3 -and $head[0] -eq 0xEF -and $head[1] -eq 0xBB -and $head[2] -eq 0xBF) { 3 } else { 0 }
+            $reset = $false
+            if ($offset -gt $len) { $offset = 0; $reset = $true }
+            if ($offset -lt $bom) { $offset = $bom }
+            $count = [Math]::Min($cap, $len - $offset)
+            $buf = New-Object byte[] $count
+            $fs.Seek($offset, 'Begin') | Out-Null
+            $read = 0
+            while ($read -lt $count) { $n = $fs.Read($buf, $read, $count - $read); if ($n -le 0) { break }; $read += $n }
+            $last = -1
+            if ($utf16) {
+                for ($i = $read - 2; $i -ge 0; $i--) { if ($buf[$i] -eq 0x0A -and $buf[$i + 1] -eq 0 -and ($i % 2) -eq 0) { $last = $i + 1; break } }
+                $enc = [System.Text.Encoding]::Unicode
+            } else {
+                for ($i = $read - 1; $i -ge 0; $i--) { if ($buf[$i] -eq 0x0A) { $last = $i; break } }
+                $enc = New-Object System.Text.UTF8Encoding $false, $true
+            }
+            if ($last -lt 0) { return @{ exists = $true; offset = $offset; text = ''; reset = $reset } }
+            try { $text = $enc.GetString($buf, 0, $last + 1) } catch { $text = [System.Text.Encoding]::Default.GetString($buf, 0, $last + 1) }
+            return @{ exists = $true; offset = $offset + $last + 1; text = $text; reset = $reset }
+        } finally { $fs.Close() }
+    } @([string]$a.path, [long]$a.offset, 262144)
+}
+
+function Op-LogsEvents($a) {
+    $epoch = [DateTime]'1970-01-01Z'
+    $since = $epoch.AddMilliseconds([double]$a.sinceMs).ToLocalTime()
+    $rows = Invoke-OnTarget {
+        param($logName, $since, $max)
+        try {
+            Get-WinEvent -FilterHashtable @{ LogName = $logName; StartTime = $since } -MaxEvents $max -ErrorAction Stop |
+                ForEach-Object { @{ time = $_.TimeCreated.ToUniversalTime(); level = [string]$_.LevelDisplayName; id = $_.Id; provider = [string]$_.ProviderName; message = [string]$_.Message } }
+        } catch {
+            if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { return }
+            throw
+        }
+    } @([string]$a.logName, $since, [int]$a.max)
+    return ,@($rows | ForEach-Object {
+        @{ time = [long](([DateTime]$_.time).ToUniversalTime() - $epoch).TotalMilliseconds; level = $_.level; id = [int]$_.id; provider = $_.provider; message = $_.message }
+    })
+}
+
+$script:Console = $null
+
+function Close-Console {
+    if ($script:Console) {
+        try { $script:Console.Pipe.Dispose() } catch {}
+        try { $script:Console.Runspace.Dispose() } catch {}
+    }
+    $script:Console = $null
+}
+
+function Get-ConsolePrompt {
+    $c = $script:Console
+    $ps = [PowerShell]::Create()
+    $ps.Runspace = $c.Runspace
+    $cwd = [string]($ps.AddScript('(Get-Location).Path').Invoke() | Select-Object -First 1)
+    $ps.Dispose()
+    $prefix = if ($c.Host -ne 'localhost') { "[$($c.Host)]: " } else { '' }
+    return "${prefix}PS $cwd> "
+}
+
+function Op-ConsoleOpen($a) {
+    Close-Console
+    if ($a.local) {
+        $rs = [runspacefactory]::CreateRunspace()
+        $hostName = 'localhost'
+    } else {
+        $sec = ConvertTo-SecureString ([string]$a.password) -AsPlainText -Force
+        $cred = New-Object System.Management.Automation.PSCredential ([string]$a.user, $sec)
+        $uri = [uri]('http://' + [string]$a.host + ':5985/wsman')
+        $info = New-Object System.Management.Automation.Runspaces.WSManConnectionInfo $uri, 'http://schemas.microsoft.com/powershell/Microsoft.PowerShell', $cred
+        $rs = [runspacefactory]::CreateRunspace($info)
+        $hostName = [string]$a.host
+    }
+    try { $rs.Open() } catch { throw (New-BridgeError 'session' $_.Exception.Message) }
+    $script:Console = @{ Runspace = $rs; Pipe = $null; Async = $null; Host = $hostName; Stopped = $false }
+    return @{ prompt = (Get-ConsolePrompt) }
+}
+
+function Op-ConsoleStart($a) {
+    $c = $script:Console
+    if (-not $c) { throw (New-BridgeError 'no_console' 'console is not open') }
+    if ($c.Async -and -not $c.Async.IsCompleted) { throw (New-BridgeError 'busy' 'a command is still running') }
+    if ($c.Pipe) { $c.Pipe.Dispose() }
+    $ps = [PowerShell]::Create()
+    $ps.Runspace = $c.Runspace
+    [void]$ps.AddScript([string]$a.code).AddCommand('Out-String').AddParameter('Width', 220)
+    $c.Pipe = $ps
+    $c.Stopped = $false
+    $c.Async = $ps.BeginInvoke()
+    return @{ started = $true }
+}
+
+function Op-ConsolePoll($a) {
+    $c = $script:Console
+    if (-not $c -or -not $c.Pipe) { throw (New-BridgeError 'no_console' 'console is not open') }
+    if (-not $c.Async.IsCompleted) { return @{ state = 'running' } }
+    $output = ''
+    try { $output = (@($c.Pipe.EndInvoke($c.Async)) -join '') } catch { if (-not $c.Stopped) { $c.Pipe.Streams.Error.Add((New-Object System.Management.Automation.ErrorRecord $_.Exception, 'Invoke', 'NotSpecified', $null)) } }
+    $errors = @($c.Pipe.Streams.Error | ForEach-Object { ($_ | Out-String).Trim() }) -join "`n"
+    $c.Async = $null
+    return @{ state = 'done'; output = $output; error = $errors; stopped = $c.Stopped; prompt = (Get-ConsolePrompt) }
+}
+
+function Op-ConsoleStop($a) {
+    $c = $script:Console
+    if ($c -and $c.Pipe -and $c.Async -and -not $c.Async.IsCompleted) {
+        $c.Stopped = $true
+        $null = $c.Pipe.BeginStop($null, $null)
+    }
+    return @{ stopping = $true }
+}
+
+function Op-ConsoleClose($a) {
+    Close-Console
+    return @{ closed = $true }
+}
+
 $Ops = @{
+    'logs.tail'      = { param($a) Op-LogsTail $a }
+    'logs.events'    = { param($a) Op-LogsEvents $a }
+    'console.open'   = { param($a) Op-ConsoleOpen $a }
+    'console.start'  = { param($a) Op-ConsoleStart $a }
+    'console.poll'   = { param($a) Op-ConsolePoll $a }
+    'console.stop'   = { param($a) Op-ConsoleStop $a }
+    'console.close'  = { param($a) Op-ConsoleClose $a }
     'copy'           = { param($a) Op-Copy $a }
     'verify'         = { param($a) Op-Verify $a }
     'files.list'     = { param($a) Op-FilesList $a }

@@ -1,0 +1,49 @@
+import { assert, test } from 'orca/testing'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PsConsole } from './console'
+
+const root = mkdtempSync(join(tmpdir(), 'renew-console-test-'))
+const con = new PsConsole()
+
+test('로컬 콘솔을 열면 프롬프트에 현재 폴더가 나온다', async () => {
+  const r = await con.open({ host: 'localhost', user: '', password: '' })
+  assert.ok(r.prompt.includes('PS '), r.prompt)
+})
+
+test('변수는 명령 사이에 유지된다', async () => {
+  await con.eval('$renewA = 41 + 1')
+  const r = await con.eval('$renewA')
+  assert.equal(r.output.trim(), '42')
+})
+
+test('현재 폴더도 유지되고 프롬프트에 반영된다', async () => {
+  await con.eval(`Set-Location -LiteralPath '${root}'`)
+  const r = await con.eval('(Get-Location).Path')
+  assert.equal(r.output.trim().toLowerCase(), root.toLowerCase())
+  assert.ok(r.prompt.toLowerCase().includes(root.toLowerCase()), r.prompt)
+})
+
+test('오류는 error 로 돌려준다', async () => {
+  const r = await con.eval("Get-Item -LiteralPath 'Z:\\renew-no-such'")
+  assert.ok(r.error.length > 0)
+})
+
+test('긴 명령은 중단하면 몇 초 안에 끝난다', async () => {
+  const started = Date.now()
+  const pending = con.eval('Start-Sleep -Seconds 60; "끝"')
+  await new Promise((res) => setTimeout(res, 800))
+  await con.interrupt()
+  const r = await pending
+  assert.ok(Date.now() - started < 10_000, `${Date.now() - started}ms`)
+  assert.equal(r.stopped, true)
+  assert.ok(!r.output.includes('끝'))
+  const after = await con.eval('$renewA')
+  assert.equal(after.output.trim(), '42', '중단 뒤에도 세션 상태가 남는다')
+})
+
+test('정리', async () => {
+  await con.close()
+  rmSync(root, { recursive: true, force: true })
+})
