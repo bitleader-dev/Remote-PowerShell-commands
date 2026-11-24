@@ -183,6 +183,37 @@ test('logs.fetch 는 원격 로그 파일을 결과 폴더의 fetched 아래로 
   await worker.deactivate()
 })
 
+test('console.evalUser 는 한 줄을 사용자 세션(runAs user) 명령으로 실행해 출력과 종료코드를 돌려준다', async () => {
+  const started: Command[] = []
+  main.configure({
+    now: () => (t += 1000),
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => ({
+      ...fakeSession({}),
+      executor: () =>
+        ({
+          start: async (cmd: Command) => {
+            started.push(cmd)
+            return { id: cmd.id }
+          },
+          poll: async () => ({ state: 'done', exitCode: 0, stdout: 'toast shown', stderr: '' }),
+          cancel: async () => {},
+          reboot: async () => {},
+          waitReboot: async () => true
+        }) as Executor
+    })
+  })
+  const worker = await mountWorker(main, { host: mockHost() })
+  const r = (await worker.request('console.evalUser', { pcId: 'localhost', code: '.\\Test-Toast.ps1' })) as { output: string; exitCode: number }
+  assert.equal(started.length, 1)
+  assert.equal(started[0].runAs, 'user')
+  assert.equal(started[0].script, '.\\Test-Toast.ps1')
+  assert.deepEqual([r.output, r.exitCode], ['toast shown', 0])
+  await worker.deactivate()
+})
+
 test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => {
   const host = mockHost()
   const worker = await mountWorker(main, { host })

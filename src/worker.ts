@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
-import { parseSet, type CommandSet } from './domain/commandSet'
+import { parseSet, type Command, type CommandSet } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
@@ -269,6 +269,35 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('console.open', async ({ pcId }: { pcId: string }) => (await session(pcId)).console.open())
   orca.panels.handle('console.eval', async ({ pcId, code }: { pcId: string; code: string }) => (await session(pcId)).console.eval(code))
+  orca.panels.handle('console.evalUser', async ({ pcId, code }: { pcId: string; code: string }) => {
+    const pc = await requirePc(pcId)
+    const s = await session(pcId)
+    const exec = s.executor(`console-${makeRunId(deps.now())}`, pc.workDir, '')
+    const cmd: Command = {
+      id: 'console',
+      name: 'console',
+      description: '',
+      kind: 'ps',
+      script: code,
+      runAs: 'user',
+      successExitCodes: [0],
+      timeoutSec: 120,
+      onError: 'stop',
+      enabled: true
+    }
+    const handle = await exec.start(cmd, { index: 0 })
+    const deadline = deps.now() + cmd.timeoutSec * 1000
+    for (;;) {
+      const r = await exec.poll(handle)
+      if (r.state === 'done') return { output: r.stdout, error: r.stderr, exitCode: r.exitCode }
+      if (r.state === 'lost') throw new Error('원격PC 연결이 끊겼다')
+      if (deps.now() >= deadline) {
+        await exec.cancel(handle)
+        throw new Error(`사용자 세션 명령이 ${cmd.timeoutSec}초 안에 끝나지 않아 중단했다`)
+      }
+      await deps.sleep(500)
+    }
+  })
   orca.panels.handle('console.interrupt', async ({ pcId }: { pcId: string }) => {
     await (await session(pcId)).console.interrupt()
     return { ok: true }

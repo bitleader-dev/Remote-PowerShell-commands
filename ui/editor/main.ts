@@ -60,6 +60,7 @@ const state = {
   historyDetail: null as HistoryRow | null,
   consoleOpenFor: '',
   consoleBusy: false,
+  consoleMode: 'remote' as 'remote' | 'user',
   consoleHistory: [] as string[],
   consoleIndex: -1,
   logSource: 'run' as LogSource,
@@ -117,6 +118,7 @@ function mount(): void {
         <div class="pane">
           <div class="ph">
             <b>PowerShell</b><span class="mono mute" id="conTarget"></span><span class="sp"></span>
+            <select id="conMode" title="사용자 세션은 로그온 사용자의 예약 작업으로 한 줄씩 실행한다(변수·현재 폴더 유지 안 됨)"><option value="remote">원격 세션(관리자)</option><option value="user">사용자 세션</option></select>
             <button class="s" data-act="con-interrupt">Ctrl+C</button>
             <button class="s" data-act="con-clear">지우기</button>
             <button class="s" data-act="con-new">새 세션</button>
@@ -168,7 +170,7 @@ function renderTop(): void {
   const notice = $('#notice')
   notice.hidden = !state.notice
   notice.innerHTML = state.notice ? `<span class="warn">${esc(state.notice)}</span> <button class="s" data-act="notice-close">닫기</button>` : ''
-  $('#conTarget').textContent = p ? `${p.local ? '개발PC' : p.host} · 원격 세션(관리자)` : ''
+  $('#conTarget').textContent = p ? (p.local ? '개발PC' : p.host) : ''
 }
 
 function renderTabs(): void {
@@ -532,6 +534,14 @@ async function runConsole(): Promise<void> {
   state.consoleHistory.push(code)
   state.consoleIndex = state.consoleHistory.length
   try {
+    if (state.consoleMode === 'user') {
+      term(`[사용자 세션] ${code}`, 'in')
+      const u = await request<{ output: string; error: string; exitCode: number }>('console.evalUser', { pcId: state.pcId, code }, 150_000)
+      if (u.output.trim()) term(u.output.replace(/\s+$/, ''))
+      if (u.error.trim()) term(u.error.replace(/\s+$/, ''), 'er')
+      term(`exit ${u.exitCode}`, u.exitCode === 0 ? 'sy' : 'er')
+      return
+    }
     await ensureConsole()
     term(`${$('#conPrompt').textContent} ${code}`, 'in')
     const r = await request<{ output: string; error: string; prompt: string; stopped: boolean }>('console.eval', { pcId: state.pcId, code }, 120_000)
@@ -556,6 +566,15 @@ function wireRight(): void {
       state.consoleIndex = Math.max(0, Math.min(n, state.consoleIndex + (e.key === 'ArrowUp' ? -1 : 1)))
       input.value = state.consoleHistory[state.consoleIndex] ?? ''
     } else if (e.key === 'c' && e.ctrlKey && state.consoleBusy) void guarded(() => request('console.interrupt', { pcId: state.pcId }))
+  })
+  $<HTMLSelectElement>('#conMode').addEventListener('change', (e) => {
+    state.consoleMode = (e.target as HTMLSelectElement).value === 'user' ? 'user' : 'remote'
+    term(
+      state.consoleMode === 'user'
+        ? '사용자 세션: 로그온 사용자의 예약 작업으로 한 줄씩 실행한다. 변수·현재 폴더는 유지되지 않는다(작업 폴더에서 시작).'
+        : '원격 세션(관리자): 변수·현재 폴더가 명령 사이에 유지된다.',
+      'sy'
+    )
   })
   $<HTMLSelectElement>('#logSource').addEventListener('change', (e) => {
     state.logSource = (e.target as HTMLSelectElement).value as LogSource

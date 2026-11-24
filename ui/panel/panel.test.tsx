@@ -20,6 +20,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
         return { ...input.pc, id: input.pc.host, local: false }
       },
       'pcs.remove': record('pcs.remove'),
+      'pcs.update': record('pcs.update'),
       'pcs.test': (input: unknown) => {
         calls.push({ name: 'pcs.test', input })
         return { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }
@@ -53,6 +54,20 @@ test('PC 추가 폼을 채워 제출하면 pcs.add 요청을 보내고 목록에
   assert.equal(add.pc.workDir, 'C:\\RenewTest')
   assert.equal(add.password, 'pw-panel-test')
   assert.ok(view.find({ text: '테스트 2' }))
+  await view.unmount()
+})
+
+test('PC 수정 폼은 현재 값을 채워 열고, 비밀번호를 비워 두면 바꾸지 않는다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ label: '테스트 1 수정' })
+  assert.equal(view.valueOf({ label: '호스트' }), 'test-pc-01')
+  await view.type({ label: '호스트' }, 'test-pc-09', { replace: true })
+  await view.press({ text: '저장' })
+  const upd = calls.find((c) => c.name === 'pcs.update')?.input as { id: string; patch: { host: string }; password?: string }
+  assert.equal(upd.id, 'test-pc-01')
+  assert.equal(upd.patch.host, 'test-pc-09')
+  assert.equal(upd.password, undefined)
   await view.unmount()
 })
 

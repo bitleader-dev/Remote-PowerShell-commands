@@ -39,6 +39,7 @@ const EMPTY_FORM = { name: '', host: '', user: '', password: '', workDir: 'C:\\R
 const pcs = atom<PcRow[]>([])
 const sets = atom<SetList>({ workspaceId: null, root: null, files: [] })
 const formOpen = atom(false)
+const editingId = atom<string | null>(null)
 const form = atom({ ...EMPTY_FORM })
 const message = atom<{ tone: 'success' | 'danger' | 'neutral'; text: string } | null>(null)
 
@@ -61,16 +62,32 @@ function patchForm(key: keyof typeof EMPTY_FORM, value: string): void {
   set(form, { ...read(form), [key]: value })
 }
 
-async function addPc(): Promise<void> {
+function openAdd(): void {
+  set(editingId, null)
+  set(form, { ...EMPTY_FORM })
+  set(formOpen, !read(formOpen) || read(editingId) !== null)
+}
+
+function openEdit(pc: PcRow): void {
+  set(editingId, pc.id)
+  set(form, { name: pc.name, host: pc.host, user: pc.user, password: '', workDir: pc.workDir })
+  set(formOpen, true)
+}
+
+async function savePc(): Promise<void> {
   const f = read(form)
   if (!f.host.trim() || !f.user.trim()) {
     set(message, { tone: 'danger', text: '호스트와 사용자를 적는다' })
     return
   }
-  await request('pcs.add', { pc: { name: f.name.trim() || f.host.trim(), host: f.host.trim(), user: f.user.trim(), workDir: f.workDir.trim() || 'C:\\RenewTest' }, password: f.password })
+  const pc = { name: f.name.trim() || f.host.trim(), host: f.host.trim(), user: f.user.trim(), workDir: f.workDir.trim() || 'C:\\RenewTest' }
+  const id = read(editingId)
+  if (id) await request('pcs.update', f.password ? { id, patch: pc, password: f.password } : { id, patch: pc })
+  else await request('pcs.add', { pc, password: f.password })
   set(form, { ...EMPTY_FORM })
   set(formOpen, false)
-  set(message, { tone: 'success', text: `${f.name.trim() || f.host.trim()} 를 추가했다. 「연결 확인」 으로 WinRM 연결을 시험한다.` })
+  set(editingId, null)
+  set(message, { tone: 'success', text: `${pc.name} 를 ${id ? '저장' : '추가'}했다. 「연결 확인」 으로 WinRM 연결을 시험한다.` })
   await refresh()
 }
 
@@ -108,27 +125,36 @@ function PcCard({ pc }: { pc: PcRow }) {
       </Stack>
       <Row gap="xs">
         <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" onPress={() => guarded(() => testPc(pc))} />
+        {pc.local ? null : <IconButton icon="edit" label={`${pc.name} 수정`} variant="ghost" onPress={() => openEdit(pc)} />}
         {pc.local ? null : <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" onPress={() => guarded(() => removePc(pc))} />}
       </Row>
     </Row>
   )
 }
 
-function AddForm() {
+function PcForm() {
   const f = read(form)
+  const editing = read(editingId) !== null
   return (
-    <Card title="원격PC 추가" description="원격PC에서 setup\Enable-RenewRemote.ps1 을 먼저 실행한다. 비밀번호는 Orca 암호화 저장소에만 둔다.">
+    <Card
+      title={editing ? '원격PC 수정' : '원격PC 추가'}
+      description={
+        editing
+          ? '비밀번호를 비워 두면 저장된 비밀번호를 그대로 쓴다.'
+          : '원격PC에서 setup\\Enable-RenewRemote.ps1 을 먼저 실행한다. 비밀번호는 Orca 암호화 저장소에만 둔다.'
+      }
+    >
       <Stack gap="sm">
         <Input label="이름" value={f.name} placeholder="테스트 1" onChange={(v) => patchForm('name', v)} />
         <Input label="호스트" value={f.host} placeholder="컴퓨터 이름" onChange={(v) => patchForm('host', v)} />
         <Input label="사용자" value={f.user} placeholder="로컬 관리자 계정" onChange={(v) => patchForm('user', v)} />
-        <Input label="비밀번호" type="password" value={f.password} onChange={(v) => patchForm('password', v)} />
+        <Input label="비밀번호" type="password" value={f.password} placeholder={editing ? '바꿀 때만 입력' : ''} onChange={(v) => patchForm('password', v)} />
         <Input label="원격 작업 폴더" value={f.workDir} onChange={(v) => patchForm('workDir', v)} />
         <Row gap="xs" justify="end">
           <Button variant="ghost" onPress={() => set(formOpen, false)}>
             취소
           </Button>
-          <Button onPress={() => guarded(addPc)}>추가</Button>
+          <Button onPress={() => guarded(savePc)}>{editing ? '저장' : '추가'}</Button>
         </Row>
       </Stack>
     </Card>
@@ -147,13 +173,13 @@ export default function Panel() {
           <Button size="sm" variant="ghost" onPress={() => guarded(refresh)}>
             새로고침
           </Button>
-          <Button size="sm" onPress={() => set(formOpen, !read(formOpen))}>
+          <Button size="sm" onPress={openAdd}>
             ＋ PC
           </Button>
         </Row>
       </Row>
       {msg ? <Callout tone={msg.tone === 'neutral' ? undefined : msg.tone}>{msg.text}</Callout> : null}
-      {read(formOpen) ? <AddForm /> : null}
+      {read(formOpen) ? <PcForm /> : null}
       <Stack gap="sm">
         {list.map((pc) => (
           <PcCard pc={pc} />
