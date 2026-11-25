@@ -38,7 +38,7 @@ orca plugin dev load . --approve <지문>
 
 ### WinRM
 
-1. **원격PC** — `setup\Enable-RenewRemote.ps1`
+1. **원격PC** — 복사한 폴더에서 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1` (바로 실행하면 실행 정책·다른 PC에서 받은 파일 표시로 「파일을 로드할 수 없습니다」 가 날 수 있다. `Bypass` 는 그 실행에만 적용)
    - `Enable-PSRemoting`(WinRM 서비스·방화벽 5985), `LocalAccountTokenFilterPolicy=1`(로컬 관리자 계정의 원격 관리자 권한), 실행 정책이 Restricted·AllSigned·Undefined 면 `RemoteSigned`
    - 되돌리기: `setup\Enable-RenewRemote.ps1 -Undo`
 2. 사이드바 패널 「＋ PC」 에서 연결 방식 `WinRM` 을 고르고 이름·호스트·사용자·비밀번호·원격 작업 폴더를 넣어 추가한다.
@@ -56,7 +56,7 @@ orca plugin dev load . --approve <지문>
 1. 사이드바 패널 「＋ PC」 에서 연결 방식 `SSH` 를 고르고 이름·호스트·사용자(원격PC 관리자 계정)·개인키 파일(키를 둘 경로 — SSH 를 고르면 개발PC 의 `%USERPROFILE%\.ssh\renew_ed25519` 실제 경로가 기본으로 들어간다. 아직 키가 없어도 되고, 환경변수를 적으면 저장할 때 풀어서 전체 경로로 바꾼다)·원격 작업 폴더를 넣어 추가한다.
 2. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: …」 가 보이면 「설정」 을 누른다. PowerShell 7 이 없으면 `winget` 으로 설치하고, 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 을 만든다(관리자 불필요). 직접 하려면 `setup\New-RenewSshKey.ps1`
    - 스크립트는 `%USERPROFILE%\.ssh\renew_ed25519`(암호 없음)를 만들고 공개키 한 줄을 출력한다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. `-Path` 로 위치를 바꿀 수 있다.
-3. **원격PC** — `.pub` 파일을 복사해 `setup\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>` (또는 `-PublicKey '<공개키 한 줄>'`)
+3. **원격PC** — `.pub` 파일을 복사해 스크립트 폴더에서 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>` (또는 `-PublicKey '<공개키 한 줄>'`)
    - OpenSSH 서버 설치·sshd 자동 시작, 방화벽 22, PowerShell 7 이 없으면 `winget` 으로 설치, `sshd_config` 에 PowerShell 서브시스템 줄, `administrators_authorized_keys` 에 공개키(권한은 Administrators·SYSTEM 만)
    - 되돌리기: `setup\Enable-RenewSsh.ps1 -Undo` — 이 스크립트가 넣은 줄·규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌리며, 이 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다
 4. 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / SSH 꺼짐 / 키 거부 / 호스트 키 바뀜 / 서브시스템 없음 / 개발PC pwsh 없음 / 키 파일 없음)을 안내한다.

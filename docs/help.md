@@ -17,7 +17,7 @@
 - 스크립트는 바꾼 것을 `%ProgramData%\RenewTest\` 에 기록하고, `-Undo` 로 그것만 되돌린다.
 - 스크립트는 이 플러그인 폴더의 `setup\` 에 있다. 사이드바 패널의 「setup 폴더」 버튼을 누르면 탐색기로 그 폴더가 열린다.
 - 원격PC용 스크립트는 원격PC로 복사해서 실행한다(USB·공유 폴더 등). WinRM 은 `Enable-RenewRemote.ps1` 하나, SSH 는 `Enable-RenewSsh.ps1` 과 `RenewSsh.Text.ps1` 둘을 **같은 폴더**에 복사한다(`Enable-RenewSsh.ps1` 이 옆의 `RenewSsh.Text.ps1` 을 불러 쓴다).
-- 복사한 폴더에서 실행할 때는 경로 없이 `.\Enable-RenewRemote.ps1` 처럼 실행한다(아래 `.\setup\…` 표기는 플러그인 폴더에서 실행할 때 기준이다). 예: `cd C:\Temp` 뒤 `.\Enable-RenewRemote.ps1`.
+- 원격PC에서는 실행 정책이나 「다른 PC에서 받은 파일」 표시 때문에 `.\Enable-RenewRemote.ps1` 처럼 바로 실행하면 「파일을 로드할 수 없습니다」 가 날 수 있다. 복사한 폴더로 `cd` 한 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1` 처럼 실행한다 — `Bypass` 는 이 실행에만 적용되고 PC 의 실행 정책은 바꾸지 않는다. 예: `cd C:\Temp` 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1`.
 - **개발PC 쪽 준비는 PC 를 추가한 뒤 PC 카드의 「설정」 버튼으로 한다.** 카드에 「개발PC 설정 필요: …」 가 보이면 누른다 — TrustedHosts 등록은 관리자 확인(UAC) 창에서 「예」를 눌러야 하고, PowerShell 7 이 없으면 winget 으로 설치하며, SSH 키가 없으면 그 PC 의 개인키 경로에 만든다. 버튼이 실패할 때만 각 절의 「직접 하려면」 명령을 쓴다.
 
 ## 개발PC (localhost) — 로컬 실행
@@ -54,8 +54,10 @@ Get-LocalGroupMember -SID S-1-5-32-544
 
 ### 1. 원격PC 준비 (원격PC 관리자 PowerShell)
 
+스크립트를 복사한 폴더에서:
+
 ```powershell
-.\setup\Enable-RenewRemote.ps1
+powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1
 ```
 
 - PSRemoting 을 켠다(WinRM 서비스 자동 시작, 방화벽 TCP 5985 허용).
@@ -117,10 +119,10 @@ winget install --id Microsoft.PowerShell -e
 
 ### 3. 원격PC 준비 (원격PC 관리자 PowerShell)
 
-공개키 파일(`.pub`)을 원격PC로 복사한 뒤 실행한다.
+공개키 파일(`.pub`)을 원격PC로 복사한 뒤, 스크립트를 복사한 폴더에서 실행한다.
 
 ```powershell
-.\setup\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>
+powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>
 ```
 
 공개키 문자열을 그대로 넘기려면 `-PublicKey 'ssh-ed25519 AAAA… renew-test'` 로 쓴다.
@@ -158,9 +160,9 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 
 | 무엇을 | 어디서 | 명령 |
 |---|---|---|
-| WinRM 원격PC 설정 | 원격PC 관리자 PowerShell | `.\setup\Enable-RenewRemote.ps1 -Undo` |
+| WinRM 원격PC 설정 | 원격PC 관리자 PowerShell | `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1 -Undo` |
 | 개발PC TrustedHosts | 개발PC 관리자 PowerShell | `.\setup\Add-DevTrustedHost.ps1 -Undo` |
-| SSH 원격PC 설정 | 원격PC 관리자 PowerShell | `.\setup\Enable-RenewSsh.ps1 -Undo` |
+| SSH 원격PC 설정 | 원격PC 관리자 PowerShell | `powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -Undo` |
 | 개발PC SSH 키 | 개발PC | `%USERPROFILE%\.ssh\renew_ed25519`·`.pub` 파일을 지운다 |
 
 - `Enable-RenewSsh.ps1 -Undo` 는 스크립트가 넣은 서브시스템 줄·공개키·방화벽 규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌린다. 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다.
