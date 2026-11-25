@@ -156,6 +156,51 @@ test('sets.list 는 작업 폴더의 .renewtest 만 돌려주고 node_modules �
   await worker.deactivate()
 })
 
+function helpHost(hostId: string, workspaceId: string | null = 'ws1') {
+  return mockHost({
+    results: {
+      'workspace.readContext': workspaceId ? { workspaceId, branch: 'main', displayName: 'ws', terminals: [] } : null,
+      'workspace.list': { workspaces: [{ id: 'ws1', kind: 'folder', name: 'ws', path: workspace, branch: null, hostId }], truncated: false },
+      'editor.open': { opened: true }
+    }
+  })
+}
+
+const helpSource = readFileSync(new URL('../docs/help.md', import.meta.url), 'utf8')
+
+test('help.open 은 도움말을 작업 폴더 .renew-help 에 복사하고 탭으로 연다', async () => {
+  const host = helpHost('local')
+  const worker = await mountWorker(main, { host })
+  const r = (await worker.request('help.open')) as { ok: boolean; path: string }
+  assert.deepEqual(r, { ok: true, path: '.renew-help/help.md' })
+  assert.equal(readFileSync(join(workspace, '.renew-help', 'help.md'), 'utf8'), helpSource)
+  assert.equal(readFileSync(join(workspace, '.renew-help', '.gitignore'), 'utf8').trim(), '*')
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: '.renew-help/help.md' }])
+  await worker.deactivate()
+})
+
+test('help.open 은 사본을 다시 열 때 원본으로 덮어쓴다', async () => {
+  writeFileSync(join(workspace, '.renew-help', 'help.md'), '사용자가 고친 사본')
+  const worker = await mountWorker(main, { host: helpHost('local') })
+  await worker.request('help.open')
+  assert.equal(readFileSync(join(workspace, '.renew-help', 'help.md'), 'utf8'), helpSource)
+  await worker.deactivate()
+})
+
+test('help.open 은 열린 작업 폴더가 없으면 안내 오류를 낸다', async () => {
+  const worker = await mountWorker(main, { host: helpHost('local', null) })
+  await assert.rejects(worker.request('help.open'), /열린 작업 폴더가 없다/)
+  await worker.deactivate()
+})
+
+test('help.open 은 원격 작업 폴더에는 사본을 만들지 않는다', async () => {
+  const host = helpHost('ssh:remote-1')
+  const worker = await mountWorker(main, { host })
+  await assert.rejects(worker.request('help.open'), /원격 작업 폴더/)
+  assert.equal(host.callsOf('editor.open').length, 0)
+  await worker.deactivate()
+})
+
 test('history.list 는 저장된 실행을 최신순으로 돌려준다', async () => {
   const worker = await mountWorker(main, { host: mockHost() })
   const list = (await worker.request('history.list')) as { runId: string }[]

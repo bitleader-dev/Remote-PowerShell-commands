@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { parseSet, type Command, type CommandSet } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
+import { writeHelpCopy } from './infra/helpDoc'
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
 import { ConnectFailure } from './infra/remote'
@@ -343,6 +344,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없다')
     await orca.host.call('editor.open', { workspaceId: ctx.workspaceId, path })
     return { ok: true }
+  })
+
+  orca.panels.handle('help.open', async () => {
+    const ctx = await orca.host.call('workspace.readContext', {})
+    if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없다. Orca 에서 작업 폴더를 연 뒤 다시 누른다.')
+    const { workspaces } = await orca.host.call('workspace.list', {})
+    const ws = workspaces.find((w) => w.id === ctx.workspaceId)
+    if (!ws) throw new Error('열린 작업 폴더가 없다. Orca 에서 작업 폴더를 연 뒤 다시 누른다.')
+    if (ws.hostId !== 'local') throw new Error('원격 작업 폴더에는 도움말 사본을 만들 수 없다. 개발PC의 작업 폴더를 연 뒤 다시 누른다.')
+    const path = await writeHelpCopy(ws.path)
+    await orca.host.call('editor.open', { workspaceId: ws.id, path })
+    return { ok: true, path }
   })
 
   orca.panels.handle('history.list', async () => new ResultStore(await deps.resultsRoot()).list())
