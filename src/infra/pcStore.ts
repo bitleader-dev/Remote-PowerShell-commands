@@ -32,8 +32,17 @@ const LOCALHOST: PcInfo = { id: LOCALHOST_ID, name: '개발PC (localhost)', host
 
 const secretKey = (id: string) => `pc:${id}:password`
 
-function normalize(p: Partial<PcInfo> & Pick<PcInfo, 'id'>): PcInfo {
-  return { ...p, transport: p.transport === 'ssh' ? 'ssh' : 'winrm', keyPath: (p.keyPath ?? '').trim() } as PcInfo
+type Env = Record<string, string | undefined>
+
+function expandEnv(path: string, env: Env): string {
+  return path.replace(/%([^%]+)%/g, (whole, name: string) => {
+    const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase())
+    return key !== undefined && env[key] !== undefined ? (env[key] as string) : whole
+  })
+}
+
+function normalize(p: Partial<PcInfo> & Pick<PcInfo, 'id'>, env: Env = {}): PcInfo {
+  return { ...p, transport: p.transport === 'ssh' ? 'ssh' : 'winrm', keyPath: expandEnv((p.keyPath ?? '').trim(), env) } as PcInfo
 }
 
 function validate(pc: PcInfo): void {
@@ -45,12 +54,13 @@ function validate(pc: PcInfo): void {
 export class PcStore {
   constructor(
     private readonly kv: KeyValue,
-    private readonly secrets: SecretStore
+    private readonly secrets: SecretStore,
+    private readonly env: Env = process.env
   ) {}
 
   private async saved(): Promise<PcInfo[]> {
     const raw = await this.kv.get(PCS_KEY)
-    return Array.isArray(raw) ? (raw as PcInfo[]).map(normalize) : []
+    return Array.isArray(raw) ? (raw as PcInfo[]).map((p) => normalize(p)) : []
   }
 
   private async save(list: PcInfo[]): Promise<void> {
@@ -73,7 +83,7 @@ export class PcStore {
     const base = input.host.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'pc'
     let id = base
     for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
-    const pc = normalize({ ...input, host: input.host.trim(), user: input.user.trim(), workDir: input.workDir || DEFAULT_WORK_DIR, id, local: false })
+    const pc = normalize({ ...input, host: input.host.trim(), user: input.user.trim(), workDir: input.workDir || DEFAULT_WORK_DIR, id, local: false }, this.env)
     validate(pc)
     if (pc.transport === 'winrm') await this.secrets.set(secretKey(id), password)
     await this.save([...saved, pc])
@@ -84,7 +94,7 @@ export class PcStore {
     const list = await this.list()
     const current = list.find((p) => p.id === id)
     if (!current) throw new Error(`PC ${id} 가 없다`)
-    const next = normalize({ ...current, ...patch, id, local: current.local })
+    const next = normalize({ ...current, ...patch, id, local: current.local }, this.env)
     if (!next.local) {
       validate(next)
       if (next.transport === 'ssh') await this.secrets.delete(secretKey(id))

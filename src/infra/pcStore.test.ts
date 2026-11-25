@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { LOCALHOST_ID, PcStore, type KeyValue, type SecretStore } from './pcStore'
 
-function memory() {
+function memory(env: Record<string, string | undefined> = {}) {
   const storage = new Map<string, unknown>()
   const secrets = new Map<string, string>()
   const kv: KeyValue = {
@@ -13,8 +13,25 @@ function memory() {
     set: async (k, v) => void secrets.set(k, v),
     delete: async (k) => void secrets.delete(k)
   }
-  return { storage, secrets, store: new PcStore(kv, sec) }
+  return { storage, secrets, store: new PcStore(kv, sec, env) }
 }
+
+const ENV = { USERPROFILE: 'C:\\Users\\tester' }
+
+test('SSH 키 경로의 환경변수는 풀어서 저장한다(이름은 대소문자 무관)', async () => {
+  const { store, storage } = memory(ENV)
+  const pc = await store.add({ name: 's', host: 'h', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: '%USERPROFILE%\\.ssh\\renew_ed25519' }, '')
+  assert.equal(pc.keyPath, 'C:\\Users\\tester\\.ssh\\renew_ed25519')
+  assert.ok(JSON.stringify(storage.get('pcs')).includes('C:\\\\Users\\\\tester\\\\.ssh'), JSON.stringify(storage.get('pcs')))
+  const next = await store.update(pc.id, { keyPath: '%userprofile%\\.ssh\\other' })
+  assert.equal(next.keyPath, 'C:\\Users\\tester\\.ssh\\other')
+})
+
+test('정의되지 않은 환경변수는 그대로 둔다', async () => {
+  const { store } = memory(ENV)
+  const pc = await store.add({ name: 's', host: 'h', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: '%RENEW_NO_SUCH%\\k' }, '')
+  assert.equal(pc.keyPath, '%RENEW_NO_SUCH%\\k')
+})
 
 test('처음에는 localhost 하나만 있다', async () => {
   const { store } = memory()

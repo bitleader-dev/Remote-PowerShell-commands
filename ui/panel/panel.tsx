@@ -236,7 +236,7 @@ function PcForm() {
         <Input label="호스트" value={f.host} placeholder="컴퓨터 이름" onChange={(v) => patchForm('host', v)} />
         <Input label="사용자" value={f.user} placeholder="로컬 관리자 계정" onChange={(v) => patchForm('user', v)} />
         {ssh ? (
-          <Input label="개인키 파일" value={f.keyPath} placeholder="%USERPROFILE%\.ssh\renew_ed25519 (전체 경로)" onChange={(v) => patchForm('keyPath', v)} />
+          <Input label="개인키 파일" value={f.keyPath} placeholder="%USERPROFILE%\.ssh\renew_ed25519" onChange={(v) => patchForm('keyPath', v)} />
         ) : (
           <Input label="비밀번호" type="password" value={f.password} placeholder={editing ? '바꿀 때만 입력' : ''} onChange={(v) => patchForm('password', v)} />
         )}
