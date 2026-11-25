@@ -4,6 +4,15 @@ const workspace = { workspaceId: 'ws1', branch: 'main', displayName: 'LG Update 
 
 export default defineCheck({
   empty: {},
+  sshForm: {
+    storage: {
+      pcs: [
+        { id: 'test-pc-01', name: '테스트 1 (WinRM)', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'winrm', keyPath: '', local: false },
+        { id: 'ssh-pc-01', name: '테스트 2 (SSH)', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\renew_ed25519', local: false }
+      ]
+    },
+    results: { 'workspace.readContext': workspace, 'workspace.list': { workspaces: [], truncated: false } }
+  },
   withSets: {
     storage: {
       pcs: [

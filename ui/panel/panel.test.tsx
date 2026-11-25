@@ -57,6 +57,33 @@ test('PC 추가 폼을 채워 제출하면 pcs.add 요청을 보내고 목록에
   await view.unmount()
 })
 
+test('연결 방식을 SSH 로 고르면 비밀번호 대신 개인키 파일을 받고 pcs.add 에 transport·keyPath 를 보낸다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ text: '＋ PC' })
+  assert.ok(view.find({ label: '비밀번호' }))
+  await view.select({ label: '연결 방식' }, 'ssh')
+  assert.equal(view.find({ label: '비밀번호' }), null)
+  assert.ok(view.find({ label: '개인키 파일' }))
+  await view.type({ label: '호스트' }, 'ssh-pc-01')
+  await view.type({ label: '사용자' }, 'tester')
+  await view.press({ text: '추가' })
+  assert.equal(calls.filter((c) => c.name === 'pcs.add').length, 0, '키 경로가 비면 보내지 않는다')
+  await view.type({ label: '개인키 파일' }, 'C:\\keys\\renew_ed25519')
+  await view.press({ text: '추가' })
+  const add = calls.find((c) => c.name === 'pcs.add')?.input as { pc: { transport: string; keyPath: string }; password?: string }
+  assert.equal(add.pc.transport, 'ssh')
+  assert.equal(add.pc.keyPath, 'C:\\keys\\renew_ed25519')
+  assert.equal(add.password, undefined)
+  await view.unmount()
+})
+
+test('PC 카드 설명은 연결 방식으로 시작한다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  assert.ok(view.find({ text: /^WinRM · test-pc-01/ }))
+  await view.unmount()
+})
+
 test('PC 수정 폼은 현재 값을 채워 열고, 비밀번호를 비워 두면 바꾸지 않는다', async () => {
   const calls: { name: string; input: unknown }[] = []
   const view = await mount(panel, { host: hostWith(calls) })

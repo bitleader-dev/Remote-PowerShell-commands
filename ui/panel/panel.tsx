@@ -9,6 +9,7 @@ import {
   List,
   ListItem,
   plugin,
+  RadioGroup,
   read,
   Row,
   set,
@@ -23,6 +24,8 @@ interface PcRow {
   host: string
   user: string
   workDir: string
+  transport?: 'winrm' | 'ssh'
+  keyPath?: string
   local: boolean
   connected: boolean
   running: boolean
@@ -34,7 +37,7 @@ interface SetList {
   files: string[]
 }
 
-const EMPTY_FORM = { name: '', host: '', user: '', password: '', workDir: 'C:\\RenewTest' }
+const EMPTY_FORM = { name: '', host: '', user: '', password: '', workDir: 'C:\\RenewTest', transport: 'winrm', keyPath: '' }
 
 const pcs = atom<PcRow[]>([])
 const sets = atom<SetList>({ workspaceId: null, root: null, files: [] })
@@ -70,7 +73,7 @@ function openAdd(): void {
 
 function openEdit(pc: PcRow): void {
   set(editingId, pc.id)
-  set(form, { name: pc.name, host: pc.host, user: pc.user, password: '', workDir: pc.workDir })
+  set(form, { name: pc.name, host: pc.host, user: pc.user, password: '', workDir: pc.workDir, transport: pc.transport ?? 'winrm', keyPath: pc.keyPath ?? '' })
   set(formOpen, true)
 }
 
@@ -80,14 +83,27 @@ async function savePc(): Promise<void> {
     set(message, { tone: 'danger', text: '호스트와 사용자를 적는다' })
     return
   }
-  const pc = { name: f.name.trim() || f.host.trim(), host: f.host.trim(), user: f.user.trim(), workDir: f.workDir.trim() || 'C:\\RenewTest' }
+  const ssh = f.transport === 'ssh'
+  if (ssh && !f.keyPath.trim()) {
+    set(message, { tone: 'danger', text: 'SSH 는 개인키 파일 경로를 적는다' })
+    return
+  }
+  const pc = {
+    name: f.name.trim() || f.host.trim(),
+    host: f.host.trim(),
+    user: f.user.trim(),
+    workDir: f.workDir.trim() || 'C:\\RenewTest',
+    transport: ssh ? 'ssh' : 'winrm',
+    keyPath: ssh ? f.keyPath.trim() : ''
+  }
+  const password = !ssh && f.password ? { password: f.password } : {}
   const id = read(editingId)
-  if (id) await request('pcs.update', f.password ? { id, patch: pc, password: f.password } : { id, patch: pc })
-  else await request('pcs.add', { pc, password: f.password })
+  if (id) await request('pcs.update', { id, patch: pc, ...password })
+  else await request('pcs.add', { pc, ...password })
   set(form, { ...EMPTY_FORM })
   set(formOpen, false)
   set(editingId, null)
-  set(message, { tone: 'success', text: `${pc.name} 를 ${id ? '저장' : '추가'}했다. 「연결 확인」 으로 WinRM 연결을 시험한다.` })
+  set(message, { tone: 'success', text: `${pc.name} 를 ${id ? '저장' : '추가'}했다. 「연결 확인」 으로 연결을 시험한다.` })
   await refresh()
 }
 
@@ -120,7 +136,7 @@ function PcCard({ pc }: { pc: PcRow }) {
           {status}
         </Row>
         <Text muted size="xs">
-          {pc.local ? '개발PC · 원격 세션 없이 실행' : `${pc.host} · ${pc.user} · ${pc.workDir}`}
+          {pc.local ? '개발PC · 원격 세션 없이 실행' : `${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}
         </Text>
       </Stack>
       <Row gap="xs">
@@ -135,20 +151,33 @@ function PcCard({ pc }: { pc: PcRow }) {
 function PcForm() {
   const f = read(form)
   const editing = read(editingId) !== null
+  const ssh = f.transport === 'ssh'
+  const description = ssh
+    ? '개발PC에서 setup\\New-RenewSshKey.ps1 로 키를 만들고, 원격PC에서 setup\\Enable-RenewSsh.ps1 로 공개키를 등록한다. 개발PC에 PowerShell 7 이 필요하다.'
+    : editing
+      ? '비밀번호를 비워 두면 저장된 비밀번호를 그대로 쓴다.'
+      : '원격PC에서 setup\\Enable-RenewRemote.ps1 을 먼저 실행한다. 비밀번호는 Orca 암호화 저장소에만 둔다.'
   return (
-    <Card
-      title={editing ? '원격PC 수정' : '원격PC 추가'}
-      description={
-        editing
-          ? '비밀번호를 비워 두면 저장된 비밀번호를 그대로 쓴다.'
-          : '원격PC에서 setup\\Enable-RenewRemote.ps1 을 먼저 실행한다. 비밀번호는 Orca 암호화 저장소에만 둔다.'
-      }
-    >
+    <Card title={editing ? '원격PC 수정' : '원격PC 추가'} description={description}>
       <Stack gap="sm">
+        <RadioGroup
+          label="연결 방식"
+          orientation="horizontal"
+          value={f.transport}
+          options={[
+            { value: 'winrm', label: 'WinRM' },
+            { value: 'ssh', label: 'SSH' }
+          ]}
+          onChange={(v) => patchForm('transport', v)}
+        />
         <Input label="이름" value={f.name} placeholder="테스트 1" onChange={(v) => patchForm('name', v)} />
         <Input label="호스트" value={f.host} placeholder="컴퓨터 이름" onChange={(v) => patchForm('host', v)} />
         <Input label="사용자" value={f.user} placeholder="로컬 관리자 계정" onChange={(v) => patchForm('user', v)} />
-        <Input label="비밀번호" type="password" value={f.password} placeholder={editing ? '바꿀 때만 입력' : ''} onChange={(v) => patchForm('password', v)} />
+        {ssh ? (
+          <Input label="개인키 파일" value={f.keyPath} placeholder="%USERPROFILE%\.ssh\renew_ed25519 (전체 경로)" onChange={(v) => patchForm('keyPath', v)} />
+        ) : (
+          <Input label="비밀번호" type="password" value={f.password} placeholder={editing ? '바꿀 때만 입력' : ''} onChange={(v) => patchForm('password', v)} />
+        )}
         <Input label="원격 작업 폴더" value={f.workDir} onChange={(v) => patchForm('workDir', v)} />
         <Row gap="xs" justify="end">
           <Button variant="ghost" onPress={() => set(formOpen, false)}>
