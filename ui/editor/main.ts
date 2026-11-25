@@ -166,7 +166,8 @@ function renderTop(): void {
     <b>${esc(s?.name ?? 'Renew 명령 세트')}</b><span class="mute">${esc(s?.description ?? '')}</span><span class="sp"></span>
     <span class="dot ${p?.running ? 'busy' : p?.connected ? 'on' : ''}"></span>
     <select data-change="pc" ${running() ? 'disabled' : ''}>${options}</select>
-    <button class="s" data-act="pc-test">연결 확인</button>`
+    <button class="s" data-act="pc-test">연결 확인</button>
+    <button class="s" data-act="help" title="연결 설정 도움말을 탭으로 연다">도움말</button>`
   const notice = $('#notice')
   notice.hidden = !state.notice
   notice.innerHTML = state.notice ? `<span class="warn">${esc(state.notice)}</span> <button class="s" data-act="notice-close">닫기</button>` : ''
@@ -688,6 +689,9 @@ async function onClick(e: MouseEvent): Promise<void> {
     switch (act) {
       case 'notice-close':
         notify('')
+        return
+      case 'help':
+        await request('help.open')
         return
       case 'pc-test': {
         const r = await request<{ ok: boolean; message?: string }>('pcs.test', { id: state.pcId }, 90_000)
