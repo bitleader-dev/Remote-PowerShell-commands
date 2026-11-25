@@ -1,8 +1,9 @@
 import { assert, test } from 'orca/testing'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PsConsole } from './console'
+import { ConnectFailure } from './remote'
 
 const root = mkdtempSync(join(tmpdir(), 'renew-console-test-'))
 const con = new PsConsole()
@@ -41,6 +42,20 @@ test('긴 명령은 중단하면 몇 초 안에 끝난다', async () => {
   assert.ok(!r.output.includes('끝'))
   const after = await con.eval('$renewA')
   assert.equal(after.output.trim(), '42', '중단 뒤에도 세션 상태가 남는다')
+})
+
+test('SSH 콘솔을 22번 포트가 닫힌 localhost 로 열면 ssh-off', async () => {
+  const keyPath = join(root, 'renew_ed25519')
+  writeFileSync(keyPath, 'not-a-real-key')
+  const ssh = new PsConsole({ exe: 'pwsh' })
+  try {
+    await assert.rejects(
+      ssh.open({ host: 'localhost', user: 'tester', password: '', transport: 'ssh', keyPath }),
+      (e: unknown) => e instanceof ConnectFailure && e.kind === 'ssh-off'
+    )
+  } finally {
+    await ssh.close()
+  }
 })
 
 test('정리', async () => {

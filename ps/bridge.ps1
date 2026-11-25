@@ -471,6 +471,11 @@ function Op-ConsoleOpen($a) {
     if ($a.local) {
         $rs = [runspacefactory]::CreateRunspace()
         $hostName = 'localhost'
+    } elseif ([string]$a.transport -eq 'ssh') {
+        Test-TargetPort ([string]$a.host) 'ssh'
+        $info = New-Object System.Management.Automation.Runspaces.SSHConnectionInfo ([string]$a.user), ([string]$a.host), ([string]$a.keyPath), 22, 'powershell', 15000, $SshOptions
+        $rs = [runspacefactory]::CreateRunspace($info)
+        $hostName = [string]$a.host
     } else {
         $sec = ConvertTo-SecureString ([string]$a.password) -AsPlainText -Force
         $cred = New-Object System.Management.Automation.PSCredential ([string]$a.user, $sec)

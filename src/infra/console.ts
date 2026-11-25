@@ -1,6 +1,5 @@
-import { BridgeError, PsBridge, type BridgeOptions } from './bridge'
-import { ConnectFailure, isLocalTarget, type TargetSpec } from './remote'
-import { classifyConnectError } from './connectError'
+import { PsBridge, type BridgeOptions } from './bridge'
+import { connectArgs, toConnectFailure, type TargetSpec } from './remote'
 
 export interface ConsoleResult {
   output: string
@@ -23,17 +22,13 @@ export class PsConsole {
   private readonly pollMs: number
 
   async open(t: TargetSpec): Promise<{ prompt: string }> {
+    const args = connectArgs(t)
     try {
-      const r = await this.bridge.request<{ prompt: string }>(
-        'console.open',
-        { host: t.host.trim(), user: t.user.trim(), password: t.password, local: isLocalTarget(t) },
-        60_000
-      )
+      const r = await this.bridge.request<{ prompt: string }>('console.open', args, 60_000)
       this.prompt = r.prompt
       return r
     } catch (e) {
-      if (e instanceof BridgeError) throw new ConnectFailure(classifyConnectError(e.code, e.message), e.message)
-      throw e
+      throw toConnectFailure(e)
     }
   }
 
