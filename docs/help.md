@@ -1,0 +1,135 @@
+# Renew 원격 테스트 — 연결 도움말
+
+> 이 문서는 플러그인 폴더 `docs/help.md` 의 사본이다. 「도움말」 버튼을 누를 때마다 작업 폴더의 `.renew-help\help.md` 로 다시 복사되므로, 여기서 고친 내용은 다음에 열 때 사라진다.
+
+테스트할 PC를 고르는 방법은 셋이다. 개발PC 자신에서 바로 돌리거나, 원격PC에 WinRM 또는 SSH 로 연결한다. 원격PC는 같은 공유기에 연결된 워크그룹 실기기를 기준으로 한다.
+
+## 연결 방식 고르기
+
+| 대상 | 언제 쓰나 | 원격PC에 필요한 것 | 개발PC에 필요한 것 | 인증 |
+|---|---|---|---|---|
+| 개발PC (localhost) | 간단한 확인, 스크립트 동작 확인 | 없음 | 없음 | 없음 |
+| 원격PC — WinRM | Windows PowerShell 5.1 만 있는 PC, 설정을 가장 적게 하고 싶을 때 | WinRM(PSRemoting) 켜기 | TrustedHosts 등록 | 로컬 관리자 계정·비밀번호 |
+| 원격PC — SSH | 비밀번호를 저장하고 싶지 않을 때, WinRM 을 켤 수 없을 때 | OpenSSH 서버·PowerShell 7 | PowerShell 7(`pwsh`)·SSH 키 | 개인키 파일 |
+
+- 패널 「＋ PC」 폼의 **연결 방식** 에서 WinRM 또는 SSH 를 고른다. 개발PC(localhost)는 처음부터 목록에 있다.
+- 원격PC 쪽 스크립트는 모두 **원격PC의 관리자 PowerShell** 에서 실행한다. 관리자가 아니면 아무것도 바꾸지 않고 종료코드 2 로 끝난다.
+- 스크립트는 바꾼 것을 `%ProgramData%\RenewTest\` 에 기록하고, `-Undo` 로 그것만 되돌린다.
+- 스크립트는 이 플러그인 폴더의 `setup\` 에 있다. 원격PC에서 실행하려면 그 파일을 원격PC로 복사한다(USB·공유 폴더 등).
+
+## 개발PC (localhost) — 로컬 실행
+
+설정할 것이 없다.
+
+1. 사이드바 패널에서 「개발PC (localhost)」 를 확인한다.
+2. 명령 세트 편집기 상단의 PC 선택에서 개발PC 를 고르고 실행한다.
+
+- 원격 세션 없이 개발PC에서 바로 실행한다. 명령은 원격과 같은 방식(별도 프로세스·결과 파일)으로 돈다.
+- 개발PC는 재부팅하지 않는다. 종료코드 3010·1641 이나 「재부팅」 명령이 나오면 실패로 멈춘다.
+- 「터미널로 열기」 는 개발PC의 PowerShell 을 연다.
+
+## 원격PC — WinRM 연결
+
+### 1. 원격PC 준비 (원격PC 관리자 PowerShell)
+
+```powershell
+.\setup\Enable-RenewRemote.ps1
+```
+
+- PSRemoting 을 켠다(WinRM 서비스 자동 시작, 방화벽 TCP 5985 허용).
+- 로컬 관리자 계정이 원격에서 관리자 권한을 갖도록 `LocalAccountTokenFilterPolicy=1` 을 설정한다.
+- 실행 정책이 `Restricted`·`AllSigned`·`Undefined` 면 `RemoteSigned` 로 바꾼다.
+
+### 2. 개발PC 준비 (개발PC 관리자 PowerShell)
+
+```powershell
+.\setup\Add-DevTrustedHost.ps1 -Hosts <원격PC 이름>
+```
+
+- 워크그룹에서는 개발PC가 원격PC를 TrustedHosts 에 올려야 접속할 수 있다. 여러 대면 `-Hosts pc1,pc2` 로 쓴다.
+- 개발PC의 WinRM 서비스가 꺼져 있으면 켠다.
+
+### 3. 패널에서 PC 추가
+
+1. 사이드바 패널 「＋ PC」 를 누른다.
+2. 연결 방식 **WinRM** 을 고른다.
+3. 이름·호스트(원격PC 이름)·사용자(원격PC 로컬 관리자 계정)·비밀번호·원격 작업 폴더(기본 `C:\RenewTest`)를 넣고 「추가」 를 누른다.
+4. PC 카드의 「연결 확인」(새로고침 아이콘)을 누른다. 「연결됨」 이 나오면 끝이다.
+
+- 비밀번호는 Orca 암호화 저장소에만 둔다. 수정할 때 비밀번호를 비워 두면 저장된 값을 그대로 쓴다.
+- 「터미널로 열기」 는 비밀번호를 넘기지 않고 `Get-Credential` 창으로 다시 묻는다.
+
+## 원격PC — SSH 연결
+
+비밀번호 대신 키 파일로 인증한다. 암호가 걸린 키와 비밀번호 인증은 지원하지 않는다.
+
+### 1. 개발PC 준비 (일반 PowerShell)
+
+PowerShell 7 이 있는지 확인한다. 없으면 설치한다.
+
+```powershell
+pwsh -v
+winget install --id Microsoft.PowerShell -e
+```
+
+SSH 키를 만든다. 관리자 권한은 필요 없다.
+
+```powershell
+.\setup\New-RenewSshKey.ps1
+```
+
+- `%USERPROFILE%\.ssh\renew_ed25519`(암호 없음)와 `.pub` 공개키를 만든다. 이미 있으면 덮지 않고 공개키만 다시 출력한다.
+- 출력의 마지막 줄(`ssh-ed25519 …`)이 공개키다. 다음 단계에서 쓴다.
+- 다른 위치에 두려면 `-Path <경로>` 를 붙인다.
+
+### 2. 원격PC 준비 (원격PC 관리자 PowerShell)
+
+```powershell
+.\setup\Enable-RenewSsh.ps1 -PublicKey 'ssh-ed25519 AAAA… renew-test'
+```
+
+공개키 파일을 원격PC로 복사했다면 `-PublicKeyFile <.pub 경로>` 로 넘겨도 된다.
+
+- OpenSSH 서버를 설치하고 sshd 를 자동 시작으로 켠다. 방화벽 TCP 22 를 연다.
+- PowerShell 7 이 없으면 `winget` 으로 설치한다(winget 이 없으면 직접 설치한 뒤 다시 실행).
+- `sshd_config` 에 PowerShell 서브시스템 줄을 넣는다.
+- 공개키를 `C:\ProgramData\ssh\administrators_authorized_keys` 에 등록하고 권한을 Administrators·SYSTEM 으로 제한한다.
+
+### 3. 패널에서 PC 추가
+
+1. 사이드바 패널 「＋ PC」 를 누른다.
+2. 연결 방식 **SSH** 를 고른다. 비밀번호 칸이 「개인키 파일」 칸으로 바뀐다.
+3. 이름·호스트·사용자(원격PC 관리자 계정)·개인키 파일(1단계에서 만든 키의 **전체 경로**, 예: `C:\Users\<나>\.ssh\renew_ed25519`)·원격 작업 폴더를 넣고 「추가」 를 누른다.
+4. 「연결 확인」 을 누른다. 「연결됨」 이 나오면 끝이다.
+
+- 처음 연결하는 원격PC의 호스트 키는 개발PC `known_hosts` 에 자동으로 등록된다. 그 뒤 키가 바뀌면 연결을 거부한다.
+- 「터미널로 열기」 는 `pwsh` 에서 `Enter-PSSession -HostName … -KeyFilePath …` 로 연다.
+- 연결된 뒤에는 명령 실행·복사·로그·콘솔·재부팅 대기가 WinRM 과 똑같이 동작한다.
+
+## 연결 확인 오류별 조치
+
+「연결 확인」 이 실패하면 패널에 원인과 원문 오류가 나온다.
+
+| 오류 | 뜻 | 조치 |
+|---|---|---|
+| `unreachable` | 원격PC에 닿지 않는다 | 호스트 이름(또는 주소), 같은 공유기 연결 여부, 원격PC 전원을 확인한다 |
+| `winrm-off` | WinRM(5985)이 응답하지 않는다 | 원격PC에서 `Enable-RenewRemote.ps1` 을 실행했는지, 방화벽이 5985 를 막지 않는지 확인한다 |
+| `trustedhosts` | 개발PC가 이 호스트를 신뢰하지 않는다 | 개발PC 관리자 PowerShell 에서 `Add-DevTrustedHost.ps1 -Hosts <호스트>` 를 실행한다 |
+| `auth` | 계정·비밀번호(SSH 는 개인키)가 거부됐다 | 계정을 확인한다. WinRM 로컬 계정이면 `Enable-RenewRemote.ps1`, SSH 면 공개키를 `Enable-RenewSsh.ps1` 로 등록했는지 확인한다 |
+| `ssh-off` | SSH(22)가 응답하지 않는다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행했는지, 방화벽이 22 를 막지 않는지 확인한다 |
+| `hostkey` | 원격PC의 호스트 키가 기록과 다르다 | 원격PC를 다시 설치했다면 개발PC에서 `ssh-keygen -R <호스트>` 로 옛 기록을 지운다 |
+| `ssh-subsystem` | 원격PC sshd 에 PowerShell 서브시스템이 없다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행한다 |
+| `pwsh-missing` | 개발PC에 PowerShell 7 이 없다 | `winget install --id Microsoft.PowerShell -e` 로 설치한다 |
+| `key-missing` | 개인키 파일이 없다 | `New-RenewSshKey.ps1` 로 키를 만들고 PC 설정의 「개인키 파일」 경로를 확인한다 |
+
+## 되돌리기
+
+| 무엇을 | 어디서 | 명령 |
+|---|---|---|
+| WinRM 원격PC 설정 | 원격PC 관리자 PowerShell | `.\setup\Enable-RenewRemote.ps1 -Undo` |
+| 개발PC TrustedHosts | 개발PC 관리자 PowerShell | `.\setup\Add-DevTrustedHost.ps1 -Undo` |
+| SSH 원격PC 설정 | 원격PC 관리자 PowerShell | `.\setup\Enable-RenewSsh.ps1 -Undo` |
+| 개발PC SSH 키 | 개발PC | `%USERPROFILE%\.ssh\renew_ed25519`·`.pub` 파일을 지운다 |
+
+- `Enable-RenewSsh.ps1 -Undo` 는 스크립트가 넣은 서브시스템 줄·공개키·방화벽 규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌린다. 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다.
+- 이 도움말 사본(작업 폴더의 `.renew-help\`)은 git 에 잡히지 않는다. 필요 없으면 폴더째 지워도 된다.
