@@ -19,7 +19,9 @@ import {
 } from './infra/devSetup'
 import { writeHelpCopy } from './infra/helpDoc'
 import { pickLocalPath, type PickMode } from './infra/localPicker'
-import { UploadJob } from './infra/upload'
+import { UploadJob, type UploadProgress } from './infra/upload'
+
+const UPLOAD_POST_MS = 250
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
 import { ConnectFailure } from './infra/remote'
@@ -311,12 +313,33 @@ export default function activate(orca: OrcaWorkerApi): void {
     try {
       const s = await session(pcId)
       const transfer = await s.openTransfer()
+      let lastPost = 0
+      let pending: UploadProgress | null = null
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const post = (p: UploadProgress) => {
+        lastPost = Date.now()
+        pending = null
+        orca.panels.post('files.progress', { pcId, ...p })
+      }
       const job = new UploadJob(local, remote, {
         send: (l, r) => transfer.upload(l, r),
         mkdirs: (paths) => transfer.mkdirs(paths),
         remove: (path) => s.files.remove(path),
         abort: () => transfer.kill(),
-        onProgress: (p) => orca.panels.post('files.progress', { pcId, ...p })
+        onProgress: (p) => {
+          if (p.state !== 'running') {
+            clearTimeout(timer)
+            post(p)
+            return
+          }
+          const wait = UPLOAD_POST_MS - (Date.now() - lastPost)
+          if (wait <= 0) return post(p)
+          pending = p
+          timer ??= setTimeout(() => {
+            timer = undefined
+            if (pending) post(pending)
+          }, wait)
+        }
       })
       uploads.set(pcId, job)
       void job.start().finally(() => {

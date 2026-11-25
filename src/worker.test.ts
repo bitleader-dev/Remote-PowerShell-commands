@@ -420,6 +420,21 @@ test('files.upload 는 바로 돌아오고 진행을 files.progress 로 보내�
   await worker.deactivate()
 })
 
+test('파일이 많아도 진행 알림은 몰아 보내지 않고(0.25초 간격) 끝 상태 알림은 반드시 보낸다', async () => {
+  const many = join(results, 'upload-many')
+  mkdirSync(many, { recursive: true })
+  for (let i = 0; i < 200; i++) writeFileSync(join(many, `f${i}.txt`), 'x')
+  const u = uploadSession({})
+  main.configure({ openSession: async () => u.session })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  await worker.request('files.upload', { pcId: 'test-pc-01', local: many, remote: 'C:\\R\\many' })
+  const last = await waitFor(() => progressPosts(worker).find((p) => p.state === 'done'), 'done post')
+  assert.equal(last.doneFiles, 200)
+  assert.equal(u.sent.length, 200)
+  assert.ok(progressPosts(worker).length <= 20, `알림 ${progressPosts(worker).length}개`)
+  await worker.deactivate()
+})
+
 test('files.uploadCancel 은 진행 중 전송을 끊고 cancelled 를 보낸다', async () => {
   const u = uploadSession({ hang: true })
   main.configure({ openSession: async () => u.session })
