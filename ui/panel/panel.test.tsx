@@ -53,6 +53,25 @@ test('PC 목록(localhost 포함)과 연결·실행 상태, 세트 목록이 보
   await view.unmount()
 })
 
+test('개발PC 카드(WinRM 서비스 포함)와 원격PC 목록 사이에 구분선이 하나 있다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  assert.equal(view.findAll({ type: 'Separator' }).length, 1)
+  await view.unmount()
+})
+
+test('원격PC 가 없으면 구분선을 두지 않는다', async () => {
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [{ id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false, winrm: 'stopped' }],
+      'sets.list': () => ({ workspaceId: null, root: null, files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\Users\\tester\\.ssh\\renew_ed25519' })
+    }
+  })
+  const view = await mount(panel, { host })
+  assert.equal(view.findAll({ type: 'Separator' }).length, 0)
+  await view.unmount()
+})
+
 test('PC 추가 폼을 채워 제출하면 pcs.add 요청을 보내고 목록에 나온다', async () => {
   const calls: { name: string; input: unknown }[] = []
   const view = await mount(panel, { host: hostWith(calls) })

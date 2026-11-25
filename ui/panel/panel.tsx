@@ -12,6 +12,7 @@ import {
   RadioGroup,
   read,
   Row,
+  Separator,
   set,
   Stack,
   Switch,
@@ -284,7 +285,11 @@ export default function Panel() {
       {msg ? <Callout tone={msg.tone === 'neutral' ? undefined : msg.tone}>{msg.text}</Callout> : null}
       {read(formOpen) ? <PcForm /> : null}
       <Stack gap="sm">
-        {list.map((pc) => (
+        {list.filter((pc) => pc.local).map((pc) => (
+          <PcCard pc={pc} />
+        ))}
+        {list.some((pc) => pc.local) && list.some((pc) => !pc.local) ? <Separator /> : null}
+        {list.filter((pc) => !pc.local).map((pc) => (
           <PcCard pc={pc} />
         ))}
       </Stack>
