@@ -132,9 +132,9 @@ async function toggleWinRm(on: boolean): Promise<void> {
   try {
     const r = await request<{ ok: boolean; winrm: string }>('pcs.winrm', { on })
     set(message, { tone: 'success', text: `WinRM 서비스: ${WINRM_LABELS[r.winrm] ?? r.winrm}` })
-    await refresh()
   } finally {
     set(winRmBusy, false)
+    await refresh()
   }
 }
 

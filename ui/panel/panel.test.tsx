@@ -158,6 +158,28 @@ test('개발PC 카드에만 WinRM 서비스 상태와 토글이 보이고, 토�
   await view.unmount()
 })
 
+test('WinRM 토글이 실패해도 오류를 보이고 목록을 다시 읽는다', async () => {
+  let lists = 0
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => {
+        lists++
+        return [{ id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false, winrm: 'stopped' }]
+      },
+      'sets.list': () => ({ workspaceId: null, root: null, files: [] }),
+      'pcs.winrm': () => {
+        throw new Error('WinRM 서비스: 시간 초과(60초)')
+      }
+    }
+  })
+  const view = await mount(panel, { host })
+  const before = lists
+  await view.toggle({ label: 'WinRM 서비스' })
+  assert.ok(view.find({ text: /WinRM 서비스: 시간 초과/ }))
+  assert.ok(lists > before, `pcs.list 재조회 ${before} → ${lists}`)
+  await view.unmount()
+})
+
 test('PC 카드 설명은 연결 방식으로 시작한다', async () => {
   const view = await mount(panel, { host: hostWith([]) })
   assert.ok(view.find({ text: /^WinRM · test-pc-01/ }))
