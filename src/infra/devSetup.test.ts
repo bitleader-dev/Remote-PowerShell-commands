@@ -1,0 +1,102 @@
+import { assert, test } from 'orca/testing'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { PcInfo } from './pcStore'
+import { devSetupCommands, hostTrusted, missingDevSetup, parseTrustedHosts, readDevEnv, readTrustedHosts, runDevSetup, SETUP_DIR, type CommandSpec } from './devSetup'
+
+const root = mkdtempSync(join(tmpdir(), 'renew-devsetup-test-'))
+const winrmPc: PcInfo = { id: 'w', name: 'w', host: 'test-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'winrm', keyPath: '', local: false }
+const sshPc: PcInfo = { id: 's', name: 's', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'ssh', keyPath: join(root, 'k'), local: false }
+const env = (o: Partial<{ trustedHosts: string; pwshPath: string | null; files: string[] }> = {}) => ({
+  trustedHosts: o.trustedHosts ?? '',
+  pwshPath: o.pwshPath === undefined ? 'C:\\pwsh.exe' : o.pwshPath,
+  fileExists: (p: string) => (o.files ?? []).includes(p)
+})
+
+test('WinRM PC 의 호스트가 TrustedHosts 에 없으면 trustedhosts', () => {
+  assert.deepEqual(missingDevSetup(winrmPc, env({ trustedHosts: 'other-pc' })), ['trustedhosts'])
+})
+
+test('정확히 일치·*·패턴이 맞으면 빠진 설정이 없다(대소문자 무시)', () => {
+  assert.equal(hostTrusted('test-pc-01', 'a,TEST-PC-01'), true)
+  assert.equal(hostTrusted('test-pc-01', '*'), true)
+  assert.equal(hostTrusted('pc1.lab', '*.lab'), true)
+  assert.equal(hostTrusted('pc1.lab', '*.corp'), false)
+  assert.deepEqual(missingDevSetup(winrmPc, env({ trustedHosts: '*' })), [])
+})
+
+test('SSH PC 는 pwsh·개인키가 없으면 각각 pwsh·sshkey', () => {
+  assert.deepEqual(missingDevSetup(sshPc, env({ pwshPath: null })), ['pwsh', 'sshkey'])
+  assert.deepEqual(missingDevSetup(sshPc, env({ files: [sshPc.keyPath] })), [])
+})
+
+test('localhost 는 개발PC 설정이 필요 없다', () => {
+  assert.deepEqual(missingDevSetup({ ...winrmPc, id: 'localhost', host: 'localhost', user: '', local: true }, env()), [])
+})
+
+test('PATH 에만 있는 pwsh 도 찾는다(연결과 같은 규칙)', () => {
+  const pathDir = join(root, 'bin')
+  mkdirSync(pathDir, { recursive: true })
+  writeFileSync(join(pathDir, 'pwsh.exe'), '')
+  const e = readDevEnv({ ProgramFiles: join(root, 'no-program-files'), PATH: pathDir })
+  assert.equal(e.pwshPath, join(pathDir, 'pwsh.exe'))
+  assert.deepEqual(missingDevSetup(sshPc, { ...e, fileExists: () => true }), [])
+})
+
+test('관리자 TrustedHosts 명령은 UAC·Bypass·-File·-Hosts 로 구성된다', () => {
+  const [c] = devSetupCommands(winrmPc, ['trustedhosts'], 'D:\\Plug in\\setup')
+  const text = [c.file, ...c.args].join(' ')
+  for (const part of ['-Verb RunAs', "'-ExecutionPolicy','Bypass'", "'-File'", 'Add-DevTrustedHost.ps1', "'-Hosts','test-pc-01'"]) {
+    assert.ok(text.includes(part), `${part} 없음: ${text}`)
+  }
+})
+
+test('winget 명령은 동의 질문 없이 조용히 설치한다', () => {
+  const [c] = devSetupCommands(sshPc, ['pwsh'], SETUP_DIR)
+  const text = [c.file, ...c.args].join(' ')
+  assert.ok(text.includes('install --id Microsoft.PowerShell -e --silent --accept-source-agreements --accept-package-agreements'), text)
+})
+
+test('위험 문자가 든 호스트는 실행하지 않는다', () => {
+  assert.throws(() => devSetupCommands({ ...winrmPc, host: "x';calc" }, ['trustedhosts'], SETUP_DIR))
+})
+
+test('시간 제한을 넘기면 시간 초과 오류', async () => {
+  const run = async (_c: CommandSpec) => ({ code: null, timedOut: true, output: '' })
+  await assert.rejects(runDevSetup(winrmPc, ['trustedhosts'], run), /시간 초과/)
+})
+
+test('UAC 를 취소하면 취소됨 오류', async () => {
+  const run = async (_c: CommandSpec) => ({ code: 1, timedOut: false, output: 'Start-Process : 작업이 사용자에 의해 취소되었습니다.' })
+  await assert.rejects(runDevSetup(winrmPc, ['trustedhosts'], run), /취소/)
+})
+
+test('reg.exe 출력에서 trusted_hosts 값을 읽는다', () => {
+  const out = '\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WSMAN\\Client\r\n    trusted_hosts    REG_SZ    test-pc-01,*.lab\r\n\r\n'
+  assert.equal(parseTrustedHosts(out), 'test-pc-01,*.lab')
+  assert.equal(parseTrustedHosts(''), '')
+})
+
+test('관리자 실행 명령은 PowerShell 문법으로 해석된다', () => {
+  const [c] = devSetupCommands(winrmPc, ['trustedhosts'], "D:\\O'Brien dir\\setup")
+  const script = c.args[c.args.length - 1]
+  const b64 = Buffer.from(script, 'utf8').toString('base64')
+  const check = `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')), [ref]$null, [ref]$e); $e.Count`
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', check], { encoding: 'utf8' })
+  assert.equal(r.stdout.trim(), '0', r.stdout + r.stderr)
+})
+
+test('실제 reg.exe 조회는 값이 없으면 빈 문자열을 돌려준다', () => {
+  assert.equal(typeof readTrustedHosts(), 'string')
+})
+
+test('실제 New-RenewSshKey.ps1 실행으로 키 경로에 키를 만든다', async () => {
+  await runDevSetup(sshPc, ['sshkey'])
+  assert.ok(existsSync(sshPc.keyPath) && existsSync(`${sshPc.keyPath}.pub`))
+})
+
+test('정리', () => {
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+})
