@@ -448,6 +448,29 @@ test('files.uploadCancel 은 진행 중 전송을 끊고 cancelled 를 보낸다
   await worker.deactivate()
 })
 
+test('전송 연결을 여는 동안 누른 취소도 올리기를 멈춘다', async () => {
+  const u = uploadSession({})
+  let opened: (() => void) | null = null
+  const slow = {
+    ...u.session,
+    openTransfer: async () => {
+      await new Promise<void>((r) => (opened = r))
+      return u.session.openTransfer()
+    }
+  } as PcSession
+  main.configure({ openSession: async () => slow })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  const started = worker.request('files.upload', { pcId: 'test-pc-01', local: uploadSrc, remote: 'C:\\R\\slow' })
+  await waitFor(() => (opened ? true : undefined), 'opening')
+  await worker.request('files.uploadCancel', { pcId: 'test-pc-01' })
+  ;(opened as unknown as () => void)()
+  await started
+  await waitFor(() => progressPosts(worker).find((p) => p.state === 'cancelled'), 'cancelled post')
+  assert.equal(progressPosts(worker).some((p) => p.state === 'done'), false)
+  assert.ok(u.sent.length < 2, `보낸 파일 ${u.sent.length}`)
+  await worker.deactivate()
+})
+
 test('같은 PC 에 올리는 중이면 새 올리기를 거부한다', async () => {
   const u = uploadSession({ hang: true })
   main.configure({ openSession: async () => u.session })

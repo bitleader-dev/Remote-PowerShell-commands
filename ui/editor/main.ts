@@ -56,7 +56,7 @@ const state = {
   files: [] as FileRow[],
   filesError: '',
   localPath: '',
-  upload: null as (UploadSnapshot & { pcId: string }) | null,
+  uploads: new Map<string, UploadSnapshot>(),
   history: [] as HistoryRow[],
   historyDetail: null as HistoryRow | null,
   consoleOpenFor: '',
@@ -337,12 +337,12 @@ function renderFiles(): void {
         <td>${f.dir ? '' : `<button class="s" data-act="file-down" data-name="${esc(f.name)}">내려받기</button> <button class="s" data-act="file-tail" data-name="${esc(f.name)}">로그로 보기</button>`} ${del}</td></tr>`
     })
     .join('')
-  const up = state.upload && state.upload.pcId === state.pcId ? state.upload : null
+  const up = state.uploads.get(state.pcId) ?? null
   const st = up ? uploadStatus(up) : null
   const upBar =
     up && st
       ? `<div class="row"><div class="bar ${up.state === 'done' ? 'completed' : up.state === 'running' ? '' : 'stopped'}"><i style="width:${st.percent}%"></i></div><span class="mono mute">${st.percent}%</span>${st.busy ? '<button class="s d" data-act="file-upload-cancel" title="올리기를 바로 멈춘다(보내던 파일은 지우고 이미 올린 파일은 남긴다)">취소</button>' : ''}</div>
-      <div class="mono mute upload-text">${esc(st.text)}</div>`
+      <div class="mono mute">${esc(st.text)}</div>`
       : ''
   $('#leftBody').innerHTML = `
     <div class="card">
@@ -841,12 +841,13 @@ async function onClick(e: MouseEvent): Promise<void> {
       case 'file-upload': {
         if (!state.localPath) throw new Error('올릴 개발PC 경로를 적는다')
         const name = state.localPath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
-        state.upload = { pcId: state.pcId, state: 'running', doneFiles: 0, totalFiles: 0, doneBytes: 0, totalBytes: 0, current: '' }
+        const pcId = state.pcId
+        state.uploads.set(pcId, { state: 'running', doneFiles: 0, totalFiles: 0, doneBytes: 0, totalBytes: 0, current: '' })
         renderFiles()
         try {
-          await request('files.upload', { pcId: state.pcId, local: state.localPath, remote: joinRemote(state.filesPath, name) }, 120_000)
+          await request('files.upload', { pcId, local: state.localPath, remote: joinRemote(state.filesPath, name) }, 120_000)
         } catch (e) {
-          state.upload = null
+          state.uploads.delete(pcId)
           renderFiles()
           throw e
         }
@@ -983,7 +984,7 @@ async function main(): Promise<void> {
     if (p.pcId === state.pcId) notify(p.message)
   }) as never)
   plugin.on('files.progress' as never, ((p: UploadSnapshot & { pcId: string }) => {
-    state.upload = p
+    state.uploads.set(p.pcId, p)
     if (p.pcId !== state.pcId) return
     if (p.state !== 'running') {
       notify(`올리기: ${uploadStatus(p).text}`)

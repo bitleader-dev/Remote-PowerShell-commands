@@ -20,13 +20,13 @@ import {
 import { writeHelpCopy } from './infra/helpDoc'
 import { pickLocalPath, type PickMode } from './infra/localPicker'
 import { UploadJob, type UploadProgress } from './infra/upload'
-
-const UPLOAD_POST_MS = 250
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
 import { ConnectFailure } from './infra/remote'
 import { openPcSession, type PcSession } from './infra/sessions'
 import { buildTerminalCommand } from './infra/terminalCommand'
+
+const UPLOAD_POST_MS = 250
 
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8')) as { version: string }
 
@@ -113,6 +113,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const runs = new Map<string, RunEntry>()
   const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
   const uploads = new Map<string, UploadJob | null>()
+  const cancelRequested = new Set<string>()
 
   async function requirePc(pcId: string): Promise<PcInfo> {
     const pc = await pcs.get(pcId)
@@ -342,20 +343,25 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       })
       uploads.set(pcId, job)
-      void job.start().finally(() => {
+      const finished = job.start()
+      if (cancelRequested.delete(pcId)) void job.cancel()
+      void finished.finally(() => {
         uploads.delete(pcId)
         void transfer.close().catch(() => undefined)
       })
     } catch (e) {
       uploads.delete(pcId)
+      cancelRequested.delete(pcId)
       throw e
     }
     return { ok: true, started: true }
   })
   orca.panels.handle('files.uploadCancel', async ({ pcId }: { pcId: string }) => {
+    if (!uploads.has(pcId)) return { ok: true, running: false }
     const job = uploads.get(pcId)
     if (job) await job.cancel()
-    return { ok: true, running: Boolean(job) }
+    else cancelRequested.add(pcId)
+    return { ok: true, running: true }
   })
   orca.panels.handle('files.download', async ({ pcId, remote, local }: { pcId: string; remote: string; local: string }) => {
     await (await session(pcId)).files.download(remote, local)
