@@ -5,7 +5,7 @@ import { FileOps, type CopyResult, type FileEntry } from './fileOps'
 import { LogTail, readEvents, type EventEntry } from './logTail'
 import type { PcInfo } from './pcStore'
 import { PsExecutor } from './psExecutor'
-import { connectTarget } from './remote'
+import { connectTarget, targetFor } from './remote'
 
 export interface PcSession {
   executor(runId: string, workDir: string, collectDir: string): Executor
@@ -29,17 +29,17 @@ export interface PcSession {
 }
 
 export async function openPcSession(pc: PcInfo, password: string | null, log: (line: string) => void): Promise<PcSession> {
-  const target = { host: pc.local ? 'localhost' : pc.host, user: pc.local ? '' : pc.user, password: password ?? '' }
-  const runBridge = new PsBridge({ log })
+  const { exe, spec: target } = targetFor(pc, password)
+  const runBridge = new PsBridge({ log, exe })
   try {
     await connectTarget(runBridge, target)
   } catch (e) {
     await runBridge.close()
     throw e
   }
-  const viewBridge = new PsBridge({ log })
+  const viewBridge = new PsBridge({ log, exe })
   await connectTarget(viewBridge, target)
-  const con = new PsConsole({ log })
+  const con = new PsConsole({ log, exe })
   const tails = new Map<string, LogTail>()
   return {
     executor: (runId, workDir, collectDir) => new PsExecutor(runBridge, { runId, workDir, collectDir, remote: !pc.local }),

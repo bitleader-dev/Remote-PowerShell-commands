@@ -24,6 +24,16 @@ function Invoke-OnTarget([scriptblock]$Block, [object[]]$ArgumentList = @()) {
 }
 
 function New-TargetProcess([string]$CommandLine) {
+    if ($script:Target.Transport -eq 'ssh') {
+        $r = Invoke-Command -Session $script:Target.Session -ArgumentList $CommandLine -ScriptBlock {
+            param($cl)
+            $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+            $p = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cl; ProcessStartupInformation = $startup }
+            @{ ReturnValue = [int]$p.ReturnValue; ProcessId = [int]$p.ProcessId }
+        }
+        if ($r.ReturnValue -ne 0) { throw (New-BridgeError 'process_create' "Win32_Process.Create returned $($r.ReturnValue)") }
+        return [int]$r.ProcessId
+    }
     $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
     $params = @{ ClassName = 'Win32_Process'; MethodName = 'Create'; Arguments = @{ CommandLine = $CommandLine; ProcessStartupInformation = $startup } }
     if (-not $script:Target.Local) { $params.CimSession = $script:Target.CimSession }
@@ -67,15 +77,31 @@ function Op-Ping($a) {
     return @{ pong = $true; psVersion = $PSVersionTable.PSVersion.ToString(); target = $script:Target.Host }
 }
 
-function Test-WinRmPort([string]$HostName) {
-    try { [void][System.Net.Dns]::GetHostAddresses($HostName) } catch { throw (New-BridgeError 'unreachable' "name resolution failed: $HostName") }
-    $client = New-Object System.Net.Sockets.TcpClient
-    try {
-        $task = $client.ConnectAsync($HostName, 5985)
-        if (-not $task.Wait(4000)) { throw (New-BridgeError 'unreachable' "tcp 5985 timeout: $HostName") }
-    } catch [System.AggregateException] {
-        throw (New-BridgeError 'winrm-off' "tcp 5985 refused: $HostName")
-    } finally { $client.Close() }
+$SshOptions = @{ BatchMode = 'yes'; StrictHostKeyChecking = 'accept-new' }
+
+function Test-TargetPort([string]$HostName, [string]$Transport) {
+    $port = if ($Transport -eq 'ssh') { 22 } else { 5985 }
+    $offCode = if ($Transport -eq 'ssh') { 'ssh-off' } else { 'winrm-off' }
+    try { $addresses = [System.Net.Dns]::GetHostAddresses($HostName) } catch { throw (New-BridgeError 'unreachable' "name resolution failed: $HostName") }
+    $refused = $false
+    foreach ($ip in @($addresses | Sort-Object { $_.AddressFamily -ne 'InterNetwork' })) {
+        $client = New-Object System.Net.Sockets.TcpClient $ip.AddressFamily
+        try {
+            if ($client.ConnectAsync($ip, $port).Wait(4000)) { return }
+        } catch [System.AggregateException] {
+            $refused = $true
+        } finally { $client.Close() }
+    }
+    if ($refused) { throw (New-BridgeError $offCode "tcp $port refused: $HostName") }
+    throw (New-BridgeError 'unreachable' "tcp $port timeout: $HostName")
+}
+
+function New-Credential($a) {
+    if ([string]$a.transport -eq 'ssh') {
+        return @{ Host = [string]$a.host; Transport = 'ssh'; User = [string]$a.user; KeyPath = [string]$a.keyPath }
+    }
+    $sec = ConvertTo-SecureString ([string]$a.password) -AsPlainText -Force
+    return @{ Host = [string]$a.host; Transport = 'winrm'; Cred = (New-Object System.Management.Automation.PSCredential ([string]$a.user, $sec)) }
 }
 
 function Close-Target {
@@ -86,21 +112,25 @@ function Close-Target {
 
 function Open-RemoteSessions {
     $c = $script:Credential
-    $opt = New-PSSessionOption -OpenTimeout 15000 -OperationTimeout 120000
+    $cim = $null
     try {
-        $s = New-PSSession -ComputerName $c.Host -Credential $c.Cred -SessionOption $opt
-        $cim = New-CimSession -ComputerName $c.Host -Credential $c.Cred -SessionOption (New-CimSessionOption -Protocol Wsman)
+        if ($c.Transport -eq 'ssh') {
+            $s = New-PSSession -HostName $c.Host -UserName $c.User -KeyFilePath $c.KeyPath -ConnectingTimeout 15000 -Options $SshOptions
+        } else {
+            $opt = New-PSSessionOption -OpenTimeout 15000 -OperationTimeout 120000
+            $s = New-PSSession -ComputerName $c.Host -Credential $c.Cred -SessionOption $opt
+            $cim = New-CimSession -ComputerName $c.Host -Credential $c.Cred -SessionOption (New-CimSessionOption -Protocol Wsman)
+        }
     } catch { throw (New-BridgeError 'session' $_.Exception.Message) }
-    $script:Target = @{ Local = $false; Session = $s; CimSession = $cim; Host = $c.Host }
+    $script:Target = @{ Local = $false; Session = $s; CimSession = $cim; Host = $c.Host; Transport = $c.Transport }
 }
 
 function Op-Connect($a) {
     Close-Target
     $script:Credential = $null
     if ($a.local) { return @{ local = $true } }
-    Test-WinRmPort ([string]$a.host)
-    $sec = ConvertTo-SecureString ([string]$a.password) -AsPlainText -Force
-    $script:Credential = @{ Host = [string]$a.host; Cred = (New-Object System.Management.Automation.PSCredential ([string]$a.user, $sec)) }
+    Test-TargetPort ([string]$a.host) ([string]$a.transport)
+    $script:Credential = New-Credential $a
     Open-RemoteSessions
     return @{ local = $false }
 }
@@ -215,7 +245,7 @@ function Op-Reboot($a) {
 function Op-Reconnect($a) {
     if (-not $script:Credential) { throw (New-BridgeError 'not_connected' 'no remote credential to reconnect with') }
     Close-Target
-    Test-WinRmPort $script:Credential.Host
+    Test-TargetPort $script:Credential.Host $script:Credential.Transport
     Open-RemoteSessions
     return @{ local = $false }
 }

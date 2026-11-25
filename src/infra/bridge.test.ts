@@ -30,6 +30,16 @@ async function runToEnd(script: string): Promise<PollResult> {
   throw new Error('300회 폴링 안에 끝나지 않음')
 }
 
+test('pwsh 로 띄운 브리지는 PowerShell 7 로 응답한다', async () => {
+  const pwsh = new PsBridge({ exe: 'pwsh' })
+  try {
+    const r = await pwsh.request<{ psVersion: string }>('ping', {})
+    assert.ok(r.psVersion.startsWith('7.'), r.psVersion)
+  } finally {
+    await pwsh.close()
+  }
+})
+
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0)

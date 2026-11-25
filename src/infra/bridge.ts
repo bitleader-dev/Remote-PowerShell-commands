@@ -1,10 +1,25 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+
+export type BridgeExe = 'powershell' | 'pwsh'
 
 export interface BridgeOptions {
   log?: (line: string) => void
   scriptPath?: string
+  exe?: BridgeExe
+  pwshPath?: string
+}
+
+export function findPwsh(env: NodeJS.ProcessEnv = process.env): string | null {
+  const dirs = [join(env.ProgramFiles ?? 'C:\\Program Files', 'PowerShell', '7'), ...(env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean)]
+  for (const dir of dirs) {
+    const candidate = join(dir, 'pwsh.exe')
+    if (existsSync(candidate)) return candidate
+  }
+  return null
 }
 
 export class BridgeError extends Error {
@@ -39,22 +54,34 @@ export class PsBridge {
   private seq = 0
   private readonly log: (line: string) => void
   private readonly scriptPath: string
+  private readonly exe: BridgeExe
+  private readonly pwshPath: string | undefined
 
   constructor(opts: BridgeOptions = {}) {
     this.log = opts.log ?? (() => {})
     this.scriptPath = opts.scriptPath ?? DEFAULT_SCRIPT
+    this.exe = opts.exe ?? 'powershell'
+    this.pwshPath = opts.pwshPath
   }
 
   get alive(): boolean {
     return this.proc !== null
   }
 
+  private executable(): string {
+    if (this.exe === 'powershell') return 'powershell.exe'
+    const path = this.pwshPath ?? findPwsh()
+    if (!path || !existsSync(path)) throw new BridgeError('pwsh-missing', `PowerShell 7(pwsh.exe)을 찾지 못했다: ${path ?? 'ProgramFiles·PATH'}`)
+    return path
+  }
+
   private ensure(): ChildProcessWithoutNullStreams {
     if (this.proc) return this.proc
+    const exe = this.executable()
     const env = { ...process.env }
     delete env.PSModulePath
     const proc = spawn(
-      'powershell.exe',
+      exe,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.scriptPath],
       { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env }
     )
@@ -95,7 +122,12 @@ export class PsBridge {
   }
 
   request<T = unknown>(op: string, args: object, timeoutMs = 120_000): Promise<T> {
-    const proc = this.ensure()
+    let proc: ChildProcessWithoutNullStreams
+    try {
+      proc = this.ensure()
+    } catch (e) {
+      return Promise.reject(e)
+    }
     const id = ++this.seq
     this.log(`[bridge] -> ${op} ${JSON.stringify(redact(args))}`)
     return new Promise<T>((resolve, reject) => {

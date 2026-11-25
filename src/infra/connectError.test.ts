@@ -21,6 +21,31 @@ test('브리지가 가른 포트·이름 확인 실패는 그대로 쓴다', () 
   assert.equal(classifyConnectError('winrm-off', 'tcp refused'), 'winrm-off')
 })
 
+test('SSH 공개키 거부는 auth', () => {
+  assert.equal(classifyConnectError('session', 'tester@test-pc-01: Permission denied (publickey,password,keyboard-interactive).'), 'auth')
+})
+
+test('SSH 호스트 키 불일치는 hostkey', () => {
+  assert.equal(classifyConnectError('session', 'WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! ... Host key verification failed.'), 'hostkey')
+})
+
+test('PowerShell 서브시스템이 없으면 ssh-subsystem', () => {
+  assert.equal(classifyConnectError('session', 'subsystem request failed on channel 0'), 'ssh-subsystem')
+})
+
+test('브리지가 가른 SSH 포트·pwsh 실패는 그대로 쓴다', () => {
+  assert.equal(classifyConnectError('ssh-off', 'tcp 22 refused'), 'ssh-off')
+  assert.equal(classifyConnectError('pwsh-missing', 'pwsh not found'), 'pwsh-missing')
+})
+
+test('SSH 분류에도 안내 문장이 있다', () => {
+  assert.ok(describeConnectError('ssh-off').includes('Enable-RenewSsh.ps1'))
+  assert.ok(describeConnectError('ssh-subsystem').includes('Enable-RenewSsh.ps1'))
+  assert.ok(describeConnectError('key-missing').includes('New-RenewSshKey.ps1'))
+  assert.ok(describeConnectError('hostkey').includes('known_hosts'))
+  assert.ok(describeConnectError('pwsh-missing').includes('PowerShell 7'))
+})
+
 test('그 밖은 error', () => {
   assert.equal(classifyConnectError('session', 'something else'), 'error')
 })
