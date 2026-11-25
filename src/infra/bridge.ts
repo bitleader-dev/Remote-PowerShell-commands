@@ -142,6 +142,15 @@ export class PsBridge {
     })
   }
 
+  async kill(): Promise<void> {
+    const proc = this.proc
+    if (!proc) return
+    const exited = new Promise<void>((resolve) => proc.once('exit', () => resolve()))
+    if (proc.pid !== undefined) spawn('taskkill.exe', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => proc.kill())
+    else proc.kill()
+    await exited
+  }
+
   async close(): Promise<void> {
     const proc = this.proc
     if (!proc) return

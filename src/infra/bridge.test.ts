@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseSet } from '../domain/commandSet'
@@ -109,6 +109,24 @@ test('요청에 든 비밀번호는 브리지 로그에 남지 않는다', async
   const added = logs.slice(before).join('\n')
   assert.ok(added.includes('ping'), '요청이 로그에 남아야 마스킹을 잴 수 있다')
   assert.ok(!logs.join('\n').includes('Sup3r-Secret-값'), added)
+})
+
+test('kill 은 응답하지 않는 브리지의 대기 요청을 수 초 안에 bridge_exit 로 거부한다', async () => {
+  const silent = join(work, 'silent.ps1')
+  writeFileSync(silent, 'while ($true) { $null = [Console]::In.ReadLine() }')
+  const stuck = new PsBridge({ scriptPath: silent })
+  const pending = stuck.request('ping', {}, 60_000)
+  pending.catch(() => {})
+  try {
+    await new Promise((r) => setTimeout(r, 1500))
+    const started = Date.now()
+    await stuck.kill()
+    await assert.rejects(pending, (e: unknown) => (e as { code?: string }).code === 'bridge_exit')
+    assert.ok(Date.now() - started < 5000, `${Date.now() - started}ms`)
+    assert.equal(stuck.alive, false)
+  } finally {
+    await stuck.close()
+  }
 })
 
 test('알 수 없는 연산은 unknown_op 오류', async () => {

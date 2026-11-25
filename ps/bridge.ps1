@@ -377,9 +377,16 @@ function Op-FilesRemove($a) {
     return @{ ok = $true }
 }
 
+function Op-FilesMkdirs($a) {
+    Invoke-OnTarget { param($paths) foreach ($p in $paths) { if (-not (Test-Path -LiteralPath $p -PathType Container)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } } } @(, [string[]]@($a.paths)) | Out-Null
+    return @{ ok = $true }
+}
+
 function Op-FilesUpload($a) {
     $remote = [string]$a.remote
-    Invoke-OnTarget { param($p) $d = Split-Path -Parent $p; if ($d -and -not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } } @($remote) | Out-Null
+    if (-not $a.skipParent) {
+        Invoke-OnTarget { param($p) $d = Split-Path -Parent $p; if ($d -and -not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } } @($remote) | Out-Null
+    }
     if ($script:Target.Local) { Copy-Item -LiteralPath ([string]$a.local) -Destination $remote -Recurse -Force }
     else { Copy-Item -LiteralPath ([string]$a.local) -Destination $remote -Recurse -Force -ToSession $script:Target.Session }
     return @{ ok = $true }
@@ -548,6 +555,7 @@ $Ops = @{
     'files.mkdir'    = { param($a) Op-FilesMkdir $a }
     'files.remove'   = { param($a) Op-FilesRemove $a }
     'files.upload'   = { param($a) Op-FilesUpload $a }
+    'files.mkdirs'   = { param($a) Op-FilesMkdirs $a }
     'files.download' = { param($a) Op-FilesDownload $a }
     'ping'        = { param($a) Op-Ping $a }
     'connect'     = { param($a) Op-Connect $a }

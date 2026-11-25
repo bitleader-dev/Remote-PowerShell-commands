@@ -45,6 +45,13 @@ test('목록·폴더 만들기·지우기', async () => {
   assert.equal(existsSync(join(dest, 'logs')), false)
 })
 
+test('mkdirs 는 한 번의 요청으로 중첩·빈 폴더를 만든다', async () => {
+  const a = join(dest, 'mk', 'a', 'b')
+  const e = join(dest, 'mk', 'empty')
+  await files.mkdirs([a, e])
+  assert.ok(existsSync(a) && existsSync(e))
+})
+
 test('올리기·내려받기', async () => {
   const up = join(root, 'up.txt')
   writeFileSync(up, 'upload')

@@ -47,8 +47,12 @@ export class FileOps {
     await this.bridge.request('files.remove', { path })
   }
 
-  async upload(local: string, remote: string): Promise<void> {
-    await this.bridge.request('files.upload', { local, remote }, 30 * 60_000)
+  async mkdirs(paths: string[]): Promise<void> {
+    if (paths.length) await this.bridge.request('files.mkdirs', { paths }, 5 * 60_000)
+  }
+
+  async upload(local: string, remote: string, opts: { skipParent?: boolean } = {}): Promise<void> {
+    await this.bridge.request('files.upload', { local, remote, skipParent: opts.skipParent === true }, 30 * 60_000)
   }
 
   async download(remote: string, local: string): Promise<void> {
