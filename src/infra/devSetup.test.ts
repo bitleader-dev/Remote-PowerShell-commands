@@ -16,6 +16,7 @@ import {
   runDevSetup,
   setWinRm,
   SETUP_DIR,
+  spawnRunner,
   winRmCommand,
   type CommandSpec
 } from './devSetup'
@@ -111,9 +112,23 @@ test('실제 reg.exe 조회는 값이 없으면 빈 문자열을 돌려준다', 
   assert.equal(readTrustedHosts(), r.stdout.trim())
 })
 
-test('실제 New-RenewSshKey.ps1 실행으로 키 경로에 키를 만든다', async () => {
-  await runDevSetup(sshPc, ['sshkey'])
-  assert.ok(existsSync(sshPc.keyPath) && existsSync(`${sshPc.keyPath}.pub`))
+const FOLDER_VARS = ['ProgramData', 'ALLUSERSPROFILE', 'ProgramFiles', 'APPDATA', 'LOCALAPPDATA']
+
+test('Orca 워커처럼 ProgramData 등이 빠진 환경에서도 New-RenewSshKey.ps1 로 키를 만들고 출력은 한글로 읽힌다', async () => {
+  const saved = Object.fromEntries(FOLDER_VARS.map((k) => [k, process.env[k]]))
+  for (const k of FOLDER_VARS) delete process.env[k]
+  const outputs: string[] = []
+  try {
+    await runDevSetup(sshPc, ['sshkey'], async (c) => {
+      const r = await spawnRunner(c)
+      outputs.push(r.output)
+      return r
+    })
+  } finally {
+    for (const k of FOLDER_VARS) if (saved[k] !== undefined) process.env[k] = saved[k]
+  }
+  assert.ok(existsSync(sshPc.keyPath) && existsSync(`${sshPc.keyPath}.pub`), outputs.join('\n'))
+  assert.ok(outputs.join('').includes('키를 만들었다'), outputs.join('\n'))
 })
 
 test('sc.exe STATE 숫자로 WinRM 상태를 가른다', () => {

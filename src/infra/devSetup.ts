@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findPwsh } from './bridge'
+import { childEnv } from './childEnv'
 import type { PcInfo } from './pcStore'
 
 export type DevSetupItem = 'trustedhosts' | 'pwsh' | 'sshkey'
@@ -87,10 +88,11 @@ export function devSetupCommands(pc: PcInfo, items: DevSetupItem[], dir: string 
       }
     }
     if (!pc.keyPath) throw new Error('SSH 개인키 파일 경로가 비었다')
+    const command = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ${psQuote(join(dir, 'New-RenewSshKey.ps1'))} -Path ${psQuote(pc.keyPath)}; exit $LASTEXITCODE`
     return {
       item,
       file: 'powershell.exe',
-      args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(dir, 'New-RenewSshKey.ps1'), '-Path', pc.keyPath],
+      args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command],
       timeoutMs: 60_000
     }
   })
@@ -98,7 +100,7 @@ export function devSetupCommands(pc: PcInfo, items: DevSetupItem[], dir: string 
 
 export const spawnRunner: CommandRunner = (c) =>
   new Promise((resolve) => {
-    const proc = spawn(c.file, c.args, { windowsHide: true })
+    const proc = spawn(c.file, c.args, { windowsHide: true, env: childEnv() })
     let output = ''
     let timedOut = false
     proc.stdout.on('data', (d) => (output += d.toString()))

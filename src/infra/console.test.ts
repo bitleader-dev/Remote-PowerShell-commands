@@ -26,6 +26,20 @@ test('현재 폴더도 유지되고 프롬프트에 반영된다', async () => {
   assert.ok(r.prompt.toLowerCase().includes(root.toLowerCase()), r.prompt)
 })
 
+test('Orca 워커처럼 ProgramData 가 빠진 환경에서 띄운 브리지에도 ProgramData 가 있다(ssh.exe 가 쓴다)', async () => {
+  const saved = process.env.ProgramData
+  delete process.env.ProgramData
+  const fresh = new PsConsole()
+  try {
+    await fresh.open({ host: 'localhost', user: '', password: '' })
+    const r = await fresh.eval('$env:ProgramData')
+    assert.ok(/ProgramData$/i.test(r.output.trim()), r.output)
+  } finally {
+    if (saved !== undefined) process.env.ProgramData = saved
+    await fresh.close()
+  }
+})
+
 test('오류는 error 로 돌려준다', async () => {
   const r = await con.eval("Get-Item -LiteralPath 'Z:\\renew-no-such'")
   assert.ok(r.error.length > 0)

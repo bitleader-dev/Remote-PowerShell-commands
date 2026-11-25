@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { childEnv } from './childEnv'
 
 export type BridgeExe = 'powershell' | 'pwsh'
 
@@ -78,8 +79,8 @@ export class PsBridge {
   private ensure(): ChildProcessWithoutNullStreams {
     if (this.proc) return this.proc
     const exe = this.executable()
-    const env = { ...process.env }
-    delete env.PSModulePath
+    const env = childEnv()
+    for (const k of Object.keys(env)) if (k.toLowerCase() === 'psmodulepath') delete env[k]
     const proc = spawn(
       exe,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.scriptPath],
