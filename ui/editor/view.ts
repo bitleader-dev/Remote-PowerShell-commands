@@ -24,6 +24,13 @@ export interface ViewModel {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+export function rightPaneRows(folded: { console: boolean; log: boolean }): string {
+  if (folded.console && folded.log) return 'auto 0 auto 1fr'
+  if (folded.console) return 'auto 0 minmax(0, 1fr)'
+  if (folded.log) return 'minmax(0, 1fr) 0 auto'
+  return ''
+}
+
 export function consolePrompt(prompt: string): string {
   return prompt.trim().replace(/^\[[^\]]*\]:\s*/, '') || 'PS>'
 }

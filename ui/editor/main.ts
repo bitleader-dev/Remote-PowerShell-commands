@@ -1,7 +1,7 @@
 import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, formatClock, formatDuration, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, type RunSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -117,7 +117,7 @@ function mount(): void {
       <div class="right">
         <div class="pane">
           <div class="ph">
-            <b>PowerShell</b><span class="mono mute" id="conTarget"></span><span class="sp"></span>
+            <button class="s fold" data-act="fold" data-pane="console" id="foldConsole" title="PowerShell 창 접기/펼치기">▾</button><b>PowerShell</b><span class="mono mute" id="conTarget"></span><span class="sp"></span>
             <select id="conMode" title="사용자 세션은 로그온 사용자의 예약 작업으로 한 줄씩 실행한다(변수·현재 폴더 유지 안 됨)"><option value="remote">원격 세션(관리자)</option><option value="user">사용자 세션</option></select>
             <button class="s" data-act="con-interrupt">Ctrl+C</button>
             <button class="s" data-act="con-clear">지우기</button>
@@ -125,12 +125,12 @@ function mount(): void {
             <button class="s p" data-act="terminal">⧉ 터미널로 열기</button>
           </div>
           <div class="term" id="term"></div>
-          <div class="cmdline"><div class="mono prompt" id="conPrompt">PS&gt;</div><div class="cmdrow"><input id="conInput" placeholder="명령 입력 후 Enter (↑↓ 이전 명령)" autocomplete="off"><button class="s" data-act="con-run">실행</button></div></div>
+          <div class="cmdline" id="cmdline"><div class="mono prompt" id="conPrompt">PS&gt;</div><div class="cmdrow"><input id="conInput" placeholder="명령 입력 후 Enter (↑↓ 이전 명령)" autocomplete="off"><button class="s" data-act="con-run">실행</button></div></div>
         </div>
         <div class="hsplit" id="hsplit"></div>
         <div class="pane">
           <div class="ph">
-            <b>로그</b>
+            <button class="s fold" data-act="fold" data-pane="log" id="foldLog" title="로그 창 접기/펼치기">▾</button><b>로그</b>
             <select id="logSource">
               <option value="run">실행 출력</option>
               <option value="file">로그 파일</option>
@@ -139,7 +139,7 @@ function mount(): void {
             </select>
             <input id="logPath" class="mono" placeholder="원격 로그 파일 경로" style="flex:1;min-width:140px" hidden>
             <select id="logLevel"><option value="all">전체</option><option value="warn">WARN 이상</option><option value="error">ERROR</option></select>
-            <input id="logSearch" placeholder="검색" style="width:100px">
+            <input id="logSearch" placeholder="검색" style="width:80px">
             <label><input type="checkbox" id="follow" checked> 따라가기</label>
             <button class="s" data-act="log-clear">지우기</button>
             <button class="s" data-act="log-fetch">회수</button>
@@ -151,6 +151,7 @@ function mount(): void {
   </div>`
   wireSplitters()
   wireRight()
+  applyFold()
   document.body.addEventListener('click', onClick)
   document.body.addEventListener('change', onChange)
   wireDrag()
@@ -602,6 +603,38 @@ function wireRight(): void {
   })
 }
 
+function readFold(): { console: boolean; log: boolean } {
+  try {
+    const v = JSON.parse(localStorage.getItem('renew.fold') ?? '{}') as { console?: boolean; log?: boolean }
+    return { console: v.console === true, log: v.log === true }
+  } catch {
+    return { console: false, log: false }
+  }
+}
+
+function applyFold(folded = readFold()): void {
+  const right = $<HTMLElement>('.right')
+  right.style.gridTemplateRows = rightPaneRows(folded)
+  right.classList.toggle('folding', folded.console || folded.log)
+  $('#term').closest('.pane')?.classList.toggle('folded', folded.console)
+  $('#log').closest('.pane')?.classList.toggle('folded', folded.log)
+  $('#term').hidden = folded.console
+  $('#cmdline').hidden = folded.console
+  $('#log').hidden = folded.log
+  $<HTMLElement>('#hsplit').style.visibility = folded.console || folded.log ? 'hidden' : ''
+  $('#foldConsole').textContent = folded.console ? '▸' : '▾'
+  $('#foldLog').textContent = folded.log ? '▸' : '▾'
+}
+
+function toggleFold(pane: 'console' | 'log'): void {
+  const folded = readFold()
+  folded[pane] = !folded[pane]
+  try {
+    localStorage.setItem('renew.fold', JSON.stringify(folded))
+  } catch {}
+  applyFold(folded)
+}
+
 function wireSplitters(): void {
   const drag = (id: string, onMove: (e: MouseEvent) => void) => {
     $(id).addEventListener('mousedown', (down) => {
@@ -836,6 +869,9 @@ async function onClick(e: MouseEvent): Promise<void> {
         return
       case 'con-interrupt':
         await request('console.interrupt', { pcId: state.pcId })
+        return
+      case 'fold':
+        toggleFold(target.dataset.pane === 'log' ? 'log' : 'console')
         return
       case 'con-clear':
         $('#term').textContent = ''

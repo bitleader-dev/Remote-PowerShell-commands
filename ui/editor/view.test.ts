@@ -1,6 +1,13 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, formatClock, formatDuration, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, type RunSnapshot } from './view'
+
+test('오른쪽 PowerShell·로그 창은 접힌 쪽을 머리 높이로 줄이고 남은 쪽이 나머지를 채운다', () => {
+  assert.equal(rightPaneRows({ console: false, log: false }), '', '둘 다 펼치면 기본 배치(끌어서 정한 높이·좁은 화면 배치)를 그대로 쓴다')
+  assert.equal(rightPaneRows({ console: true, log: false }), 'auto 0 minmax(0, 1fr)')
+  assert.equal(rightPaneRows({ console: false, log: true }), 'minmax(0, 1fr) 0 auto')
+  assert.equal(rightPaneRows({ console: true, log: true }), 'auto 0 auto 1fr', '둘 다 접으면 머리 두 줄을 위에 붙이고 남는 칸은 비운다')
+})
 
 test('콘솔 프롬프트는 원격 세션 머리 [호스트]: 를 떼고 경로만 남긴다', () => {
   assert.equal(consolePrompt('[192.0.2.10]: PS C:\\Users\\tester\\Documents> '), 'PS C:\\Users\\tester\\Documents>')
