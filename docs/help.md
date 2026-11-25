@@ -119,11 +119,13 @@ winget install --id Microsoft.PowerShell --source winget --installer-type wix
 
 ### 3. 원격PC 준비 (원격PC 관리자 PowerShell)
 
-공개키 파일(`.pub`)을 원격PC로 복사한 뒤, 스크립트를 복사한 폴더에서 실행한다.
+공개키 파일(`renew_ed25519.pub`)을 원격PC의 스크립트 폴더에 **같이** 복사한 뒤, 그 폴더로 `cd` 해서 실행한다. 개인키(확장자 없는 `renew_ed25519`)는 복사하지 않는다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>
+powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile .\renew_ed25519.pub
 ```
+
+- 다른 곳에 두면 그 전체 경로를 넘긴다. 파일 이름만 넘기면 스크립트 폴더가 아니라 지금 `cd` 한 폴더에서 찾는다. 「공개키 파일을 찾지 못했다」 가 나오면 그 경로에 파일이 있는지 본다.
 
 - PowerShell 7 은 `C:\Program Files\PowerShell\7\pwsh.exe` 에 있어야 한다. 없으면 스크립트가 옆의 `Install-RenewPwsh.ps1` 로 설치한다 — 먼저 `winget install --id Microsoft.PowerShell --source winget --installer-type wix`(MSI 판)를 시도하고, 실패하거나 winget 이 없으면 GitHub 릴리스에서 MSI 가 있는 최신 정식 버전(7.7 부터는 MSI 를 배포하지 않아 7.6.x)을 받아 설치한다. 인터넷 연결이 필요하다. Microsoft Store 판은 다른 폴더에 설치돼 쓸 수 없다.
 - OpenSSH 서버와 PowerShell 7 설치는 시스템에 따라 **최대 20분 정도** 걸릴 수 있다. 진행 표시 없이 멈춘 것처럼 보여도 끝날 때까지 창을 닫지 않는다.
