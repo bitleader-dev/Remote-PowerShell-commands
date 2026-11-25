@@ -1,6 +1,13 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, formatClock, formatDuration, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, type RunSnapshot } from './view'
+
+test('콘솔 프롬프트는 원격 세션 머리 [호스트]: 를 떼고 경로만 남긴다', () => {
+  assert.equal(consolePrompt('[192.0.2.10]: PS C:\\Users\\tester\\Documents> '), 'PS C:\\Users\\tester\\Documents>')
+  assert.equal(consolePrompt('[test-pc-01]: PS D:\\>'), 'PS D:\\>')
+  assert.equal(consolePrompt('PS C:\\RenewTest> '), 'PS C:\\RenewTest>')
+  assert.equal(consolePrompt(''), 'PS>')
+})
 
 const r = parseSet(
   JSON.stringify({

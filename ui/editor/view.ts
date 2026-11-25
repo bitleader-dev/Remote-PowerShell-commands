@@ -24,6 +24,10 @@ export interface ViewModel {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+export function consolePrompt(prompt: string): string {
+  return prompt.trim().replace(/^\[[^\]]*\]:\s*/, '') || 'PS>'
+}
+
 export function formatClock(ms: number | undefined): string {
   if (ms === undefined) return '—'
   const d = new Date(ms)

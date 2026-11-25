@@ -76,7 +76,9 @@ textarea { width: 100%; resize: vertical; }
 .ph { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .term { flex: 1; overflow: auto; background: var(--term-bg); color: #e8eef5; font: 12px/1.5 var(--mono); padding: 8px 10px; white-space: pre-wrap; word-break: break-all; }
 .term .in { color: #fff; } .term .er { color: #ff9b94; } .term .sy { color: #9fb4cc; }
-.cmdline { display: flex; gap: 6px; padding: 6px 10px; background: var(--term-bg); border-top: 1px solid var(--line); }
+.cmdline { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; background: var(--term-bg); border-top: 1px solid var(--line); }
+.cmdline .prompt { color: #9fb4cc; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; }
 .cmdline input { flex: 1; font-family: var(--mono); background: #0a1c33; border-color: #24406a; color: #e8eef5; }
 .log { flex: 1; overflow: auto; background: color-mix(in srgb, var(--bg) 70%, black); font: 11px/1.55 var(--mono); padding: 6px 10px; white-space: pre-wrap; word-break: break-all; }
 .files { width: 100%; border-collapse: collapse; }

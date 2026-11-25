@@ -1,7 +1,7 @@
 import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, formatClock, formatDuration, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, type RunSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -125,7 +125,7 @@ function mount(): void {
             <button class="s p" data-act="terminal">⧉ 터미널로 열기</button>
           </div>
           <div class="term" id="term"></div>
-          <div class="cmdline"><span class="mono" style="color:#9fb4cc" id="conPrompt">PS&gt;</span><input id="conInput" placeholder="명령 입력 후 Enter (↑↓ 이전 명령)" autocomplete="off"><button class="s" data-act="con-run">실행</button></div>
+          <div class="cmdline"><div class="mono prompt" id="conPrompt">PS&gt;</div><div class="cmdrow"><input id="conInput" placeholder="명령 입력 후 Enter (↑↓ 이전 명령)" autocomplete="off"><button class="s" data-act="con-run">실행</button></div></div>
         </div>
         <div class="hsplit" id="hsplit"></div>
         <div class="pane">
@@ -523,7 +523,7 @@ async function ensureConsole(): Promise<void> {
   term(`${pc()?.name ?? state.pcId} 에 콘솔을 여는 중…`, 'sy')
   const r = await request<{ prompt: string }>('console.open', { pcId: state.pcId }, 60_000)
   state.consoleOpenFor = state.pcId
-  $('#conPrompt').textContent = r.prompt.trim()
+  $('#conPrompt').textContent = consolePrompt(r.prompt)
 }
 
 async function runConsole(): Promise<void> {
@@ -549,7 +549,7 @@ async function runConsole(): Promise<void> {
     if (r.output.trim()) term(r.output.replace(/\s+$/, ''))
     if (r.error) term(r.error, 'er')
     if (r.stopped) term('^C 중단함', 'sy')
-    $('#conPrompt').textContent = r.prompt.trim()
+    $('#conPrompt').textContent = consolePrompt(r.prompt)
   } catch (e) {
     term((e as Error).message, 'er')
   } finally {
