@@ -7,16 +7,23 @@ import type { PcInfo } from './pcStore'
 import { PsExecutor } from './psExecutor'
 import { connectTarget, targetFor } from './remote'
 
+export interface Transfer {
+  upload(local: string, remote: string): Promise<void>
+  mkdirs(paths: string[]): Promise<void>
+  kill(): Promise<void>
+  close(): Promise<void>
+}
+
 export interface PcSession {
   executor(runId: string, workDir: string, collectDir: string): Executor
   files: {
     list(path: string): Promise<FileEntry[]>
     mkdir(path: string): Promise<void>
     remove(path: string): Promise<void>
-    upload(local: string, remote: string): Promise<void>
     download(remote: string, local: string): Promise<void>
     copyAndVerify(source: string, dest: string): Promise<CopyResult>
   }
+  openTransfer(): Promise<Transfer>
   tail(path: string): { read(): Promise<string[]> }
   events(q: { logName: string; sinceMs: number; max: number }): Promise<EventEntry[]>
   console: {
@@ -44,6 +51,22 @@ export async function openPcSession(pc: PcInfo, password: string | null, log: (l
   return {
     executor: (runId, workDir, collectDir) => new PsExecutor(runBridge, { runId, workDir, collectDir, remote: !pc.local }),
     files: new FileOps(viewBridge),
+    async openTransfer() {
+      const bridge = new PsBridge({ log, exe })
+      try {
+        await connectTarget(bridge, target)
+      } catch (e) {
+        await bridge.close()
+        throw e
+      }
+      const ops = new FileOps(bridge)
+      return {
+        upload: (local, remote) => ops.upload(local, remote, { skipParent: true }),
+        mkdirs: (paths) => ops.mkdirs(paths),
+        kill: () => bridge.kill(),
+        close: () => bridge.close()
+      }
+    },
     tail(path) {
       let t = tails.get(path)
       if (!t) {

@@ -19,6 +19,7 @@ import {
 } from './infra/devSetup'
 import { writeHelpCopy } from './infra/helpDoc'
 import { pickLocalPath, type PickMode } from './infra/localPicker'
+import { UploadJob } from './infra/upload'
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
 import { ConnectFailure } from './infra/remote'
@@ -109,6 +110,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const sessions = new Map<string, PcSession>()
   const runs = new Map<string, RunEntry>()
   const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
+  const uploads = new Map<string, UploadJob | null>()
 
   async function requirePc(pcId: string): Promise<PcInfo> {
     const pc = await pcs.get(pcId)
@@ -304,8 +306,33 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { ok: true }
   })
   orca.panels.handle('files.upload', async ({ pcId, local, remote }: { pcId: string; local: string; remote: string }) => {
-    await (await session(pcId)).files.upload(local, remote)
-    return { ok: true }
+    if (uploads.has(pcId)) throw new Error('이 PC 에 올리는 중이다 — 끝나거나 취소한 뒤 다시 올린다')
+    uploads.set(pcId, null)
+    try {
+      const s = await session(pcId)
+      const transfer = await s.openTransfer()
+      const job = new UploadJob(local, remote, {
+        send: (l, r) => transfer.upload(l, r),
+        mkdirs: (paths) => transfer.mkdirs(paths),
+        remove: (path) => s.files.remove(path),
+        abort: () => transfer.kill(),
+        onProgress: (p) => orca.panels.post('files.progress', { pcId, ...p })
+      })
+      uploads.set(pcId, job)
+      void job.start().finally(() => {
+        uploads.delete(pcId)
+        void transfer.close().catch(() => undefined)
+      })
+    } catch (e) {
+      uploads.delete(pcId)
+      throw e
+    }
+    return { ok: true, started: true }
+  })
+  orca.panels.handle('files.uploadCancel', async ({ pcId }: { pcId: string }) => {
+    const job = uploads.get(pcId)
+    if (job) await job.cancel()
+    return { ok: true, running: Boolean(job) }
   })
   orca.panels.handle('files.download', async ({ pcId, remote, local }: { pcId: string; remote: string; local: string }) => {
     await (await session(pcId)).files.download(remote, local)

@@ -376,6 +376,74 @@ test('pcs.defaultKeyPath 는 개발PC 사용자 폴더의 .ssh\\renew_ed25519 �
   await worker.deactivate()
 })
 
+function uploadSession(o: { hang?: boolean }) {
+  const sent: string[] = []
+  const removed: string[] = []
+  let killed = 0
+  let release: (() => void) | null = null
+  const session = {
+    ...fakeSession({}),
+    files: { remove: async (p: string) => void removed.push(p) },
+    openTransfer: async () => ({
+      upload: (_l: string, r: string) => {
+        sent.push(r)
+        return o.hang ? new Promise<void>((_res, rej) => (release = () => rej(new Error('bridge_exit')))) : Promise.resolve()
+      },
+      mkdirs: async () => {},
+      kill: async () => {
+        killed++
+        release?.()
+      },
+      close: async () => {}
+    })
+  } as unknown as PcSession
+  return { session, sent, removed, killed: () => killed }
+}
+
+const uploadSrc = join(results, 'upload-src')
+mkdirSync(join(uploadSrc, 'sub'), { recursive: true })
+writeFileSync(join(uploadSrc, 'a.txt'), 'aaa')
+writeFileSync(join(uploadSrc, 'sub', 'b.txt'), 'bb')
+
+type ProgressPost = { pcId: string; state: string; doneFiles: number; totalFiles: number }
+const progressPosts = (worker: { posts: readonly { event: string; payload?: unknown }[] }) =>
+  worker.posts.filter((p) => p.event === 'files.progress').map((p) => p.payload as ProgressPost)
+
+test('files.upload 는 바로 돌아오고 진행을 files.progress 로 보내며 마지막은 done', async () => {
+  const u = uploadSession({})
+  main.configure({ openSession: async () => u.session })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  assert.deepEqual(await worker.request('files.upload', { pcId: 'test-pc-01', local: uploadSrc, remote: 'C:\\R\\upload-src' }), { ok: true, started: true })
+  const last = await waitFor(() => progressPosts(worker).find((p) => p.state === 'done'), 'done post')
+  assert.deepEqual([last.pcId, last.doneFiles, last.totalFiles], ['test-pc-01', 2, 2])
+  assert.equal(u.sent.length, 2)
+  await worker.deactivate()
+})
+
+test('files.uploadCancel 은 진행 중 전송을 끊고 cancelled 를 보낸다', async () => {
+  const u = uploadSession({ hang: true })
+  main.configure({ openSession: async () => u.session })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  await worker.request('files.upload', { pcId: 'test-pc-01', local: uploadSrc, remote: 'C:\\R\\upload-src' })
+  await waitFor(() => (u.sent.length ? true : undefined), 'first send')
+  await worker.request('files.uploadCancel', { pcId: 'test-pc-01' })
+  await waitFor(() => progressPosts(worker).find((p) => p.state === 'cancelled'), 'cancelled post')
+  assert.equal(u.killed(), 1)
+  assert.deepEqual(u.removed, [u.sent[0]])
+  await worker.deactivate()
+})
+
+test('같은 PC 에 올리는 중이면 새 올리기를 거부한다', async () => {
+  const u = uploadSession({ hang: true })
+  main.configure({ openSession: async () => u.session })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  await worker.request('files.upload', { pcId: 'test-pc-01', local: uploadSrc, remote: 'C:\\R\\x' })
+  await assert.rejects(worker.request('files.upload', { pcId: 'test-pc-01', local: uploadSrc, remote: 'C:\\R\\y' }), /올리는 중/)
+  await worker.request('files.uploadCancel', { pcId: 'test-pc-01' })
+  await waitFor(() => progressPosts(worker).find((p) => p.state === 'cancelled'), 'cancelled post')
+  await worker.deactivate()
+})
+
 test('local.pick 은 개발PC 선택 창 결과를 돌려준다(취소면 null)', async () => {
   const asked: [string, string][] = []
   let answer: string | null = 'D:\\빌드\\out'
