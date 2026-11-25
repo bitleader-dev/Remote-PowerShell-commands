@@ -4,7 +4,21 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PcInfo } from './pcStore'
-import { devSetupCommands, hostTrusted, missingDevSetup, parseTrustedHosts, readDevEnv, readTrustedHosts, runDevSetup, SETUP_DIR, type CommandSpec } from './devSetup'
+import {
+  devSetupCommands,
+  hostTrusted,
+  missingDevSetup,
+  parseServiceState,
+  parseTrustedHosts,
+  readDevEnv,
+  readTrustedHosts,
+  readWinRmState,
+  runDevSetup,
+  setWinRm,
+  SETUP_DIR,
+  winRmCommand,
+  type CommandSpec
+} from './devSetup'
 
 const root = mkdtempSync(join(tmpdir(), 'renew-devsetup-test-'))
 const winrmPc: PcInfo = { id: 'w', name: 'w', host: 'test-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'winrm', keyPath: '', local: false }
@@ -100,6 +114,35 @@ test('실제 reg.exe 조회는 값이 없으면 빈 문자열을 돌려준다', 
 test('실제 New-RenewSshKey.ps1 실행으로 키 경로에 키를 만든다', async () => {
   await runDevSetup(sshPc, ['sshkey'])
   assert.ok(existsSync(sshPc.keyPath) && existsSync(`${sshPc.keyPath}.pub`))
+})
+
+test('sc.exe STATE 숫자로 WinRM 상태를 가른다', () => {
+  const out = (n: number, word: string) => `\r\nSERVICE_NAME: WinRM\r\n        TYPE               : 20  WIN32_SHARE_PROCESS\r\n        STATE              : ${n}  ${word}\r\n`
+  assert.equal(parseServiceState(out(1, 'STOPPED')), 'stopped')
+  assert.equal(parseServiceState(out(2, 'START_PENDING')), 'starting')
+  assert.equal(parseServiceState(out(3, 'STOP_PENDING')), 'stopping')
+  assert.equal(parseServiceState(out(4, 'RUNNING')), 'running')
+  assert.equal(parseServiceState(''), 'unknown')
+  assert.equal(parseServiceState('SERVICE_NAME: WinRM\r\n        유형               : 20  WIN32_SHARE_PROCESS\r\n        상태               : 4  RUNNING\r\n'), 'running')
+})
+
+test('WinRM 켜기/끄기 명령은 UAC·Bypass 로 Start-Service/Stop-Service 를 부른다', () => {
+  const on = [winRmCommand(true).file, ...winRmCommand(true).args].join(' ')
+  const off = [winRmCommand(false).file, ...winRmCommand(false).args].join(' ')
+  for (const part of ['-Verb RunAs', "'-ExecutionPolicy','Bypass'", 'Start-Service WinRM']) assert.ok(on.includes(part), `${part}: ${on}`)
+  assert.ok(off.includes('Stop-Service WinRM -Force'), off)
+  assert.ok(!off.includes('Start-Service'), off)
+})
+
+test('WinRM 토글이 시간을 넘기면 시간 초과, UAC 를 취소하면 취소됨', async () => {
+  await assert.rejects(setWinRm(true, async () => ({ code: null, timedOut: true, output: '' })), /WinRM 서비스: 시간 초과/)
+  await assert.rejects(setWinRm(false, async () => ({ code: 1, timedOut: false, output: '작업이 취소되었습니다.' })), /WinRM 서비스: 관리자 권한 확인을 취소됨/)
+})
+
+test('실제 WinRM 상태 읽기는 Get-Service 와 같다', () => {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', '[string](Get-Service WinRM).Status'], { encoding: 'utf8' })
+  const map: Record<string, string> = { Running: 'running', Stopped: 'stopped', StartPending: 'starting', StopPending: 'stopping' }
+  assert.equal(readWinRmState(), map[r.stdout.trim()] ?? 'unknown')
 })
 
 test('정리', () => {

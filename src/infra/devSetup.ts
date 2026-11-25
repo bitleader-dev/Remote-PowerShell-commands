@@ -12,7 +12,7 @@ export interface DevEnv {
   fileExists(path: string): boolean
 }
 export interface CommandSpec {
-  item: DevSetupItem
+  item: DevSetupItem | 'winrm'
   file: string
   args: string[]
   timeoutMs: number
@@ -23,7 +23,7 @@ export const SETUP_DIR = fileURLToPath(new URL('../../setup', import.meta.url))
 
 const SAFE_HOST = /^[A-Za-z0-9._:\[\]-]+$/
 const WSMAN_CLIENT_KEY = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WSMAN\\Client'
-const LABELS: Record<DevSetupItem, string> = { trustedhosts: 'TrustedHosts 등록', pwsh: 'PowerShell 7 설치', sshkey: 'SSH 키 생성' }
+const LABELS: Record<CommandSpec['item'], string> = { trustedhosts: 'TrustedHosts 등록', pwsh: 'PowerShell 7 설치', sshkey: 'SSH 키 생성', winrm: 'WinRM 서비스' }
 
 export function hostTrusted(host: string, trustedHosts: string): boolean {
   const name = host.trim().toLowerCase()
@@ -61,18 +61,22 @@ export function readDevEnv(vars: NodeJS.ProcessEnv = process.env): DevEnv {
 
 const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`
 
+function elevated(item: CommandSpec['item'], innerArgs: string[], timeoutMs: number): CommandSpec {
+  const argList = innerArgs.map(psQuote).join(',')
+  return {
+    item,
+    file: 'powershell.exe',
+    args: ['-NoProfile', '-NonInteractive', '-Command', `$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList ${argList}; exit $p.ExitCode`],
+    timeoutMs
+  }
+}
+
 export function devSetupCommands(pc: PcInfo, items: DevSetupItem[], dir: string = SETUP_DIR): CommandSpec[] {
   return items.map((item): CommandSpec => {
     if (item === 'trustedhosts') {
       if (!SAFE_HOST.test(pc.host)) throw new Error(`호스트 이름에 쓸 수 없는 문자가 있다: ${pc.host}`)
       const script = join(dir, 'Add-DevTrustedHost.ps1')
-      const argList = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`, '-Hosts', pc.host].map(psQuote).join(',')
-      return {
-        item,
-        file: 'powershell.exe',
-        args: ['-NoProfile', '-NonInteractive', '-Command', `$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList ${argList}; exit $p.ExitCode`],
-        timeoutMs: 120_000
-      }
+      return elevated(item, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`, '-Hosts', pc.host], 120_000)
     }
     if (item === 'pwsh') {
       return {
@@ -113,16 +117,39 @@ export const spawnRunner: CommandRunner = (c) =>
     })
   })
 
-export async function runDevSetup(pc: PcInfo, items: DevSetupItem[], run: CommandRunner = spawnRunner): Promise<void> {
-  for (const c of devSetupCommands(pc, items)) {
-    const r = await run(c)
-    const label = LABELS[c.item]
-    if (r.timedOut) throw new Error(`${label}: 시간 초과(${Math.round(c.timeoutMs / 1000)}초)`)
-    if (r.code !== 0) {
-      if (/취소|cancel/i.test(r.output)) throw new Error(`${label}: 관리자 권한 확인을 취소됨`)
-      throw new Error(`${label}: 실패(종료코드 ${r.code ?? '없음'})\n${r.output.trim().split(/\r?\n/).slice(-3).join('\n')}`)
-    }
+function assertSucceeded(c: CommandSpec, r: Awaited<ReturnType<CommandRunner>>): void {
+  const label = LABELS[c.item]
+  if (r.timedOut) throw new Error(`${label}: 시간 초과(${Math.round(c.timeoutMs / 1000)}초)`)
+  if (r.code !== 0) {
+    if (/취소|cancel/i.test(r.output)) throw new Error(`${label}: 관리자 권한 확인을 취소됨`)
+    throw new Error(`${label}: 실패(종료코드 ${r.code ?? '없음'})\n${r.output.trim().split(/\r?\n/).slice(-3).join('\n')}`)
   }
+}
+
+export async function runDevSetup(pc: PcInfo, items: DevSetupItem[], run: CommandRunner = spawnRunner): Promise<void> {
+  for (const c of devSetupCommands(pc, items)) assertSucceeded(c, await run(c))
+}
+
+export type ServiceState = 'running' | 'stopped' | 'starting' | 'stopping' | 'unknown'
+const SERVICE_STATES: Record<string, ServiceState> = { '1': 'stopped', '2': 'starting', '3': 'stopping', '4': 'running' }
+
+export function parseServiceState(scOutput: string): ServiceState {
+  const m = /:\s*(\d)\s+(?:STOPPED|START_PENDING|STOP_PENDING|RUNNING)\b/.exec(scOutput)
+  return (m && SERVICE_STATES[m[1]]) || 'unknown'
+}
+
+export function readWinRmState(): ServiceState {
+  const r = spawnSync('sc.exe', ['query', 'WinRM'], { encoding: 'utf8', windowsHide: true })
+  return r.status === 0 ? parseServiceState(r.stdout) : 'unknown'
+}
+
+export function winRmCommand(on: boolean): CommandSpec {
+  return elevated('winrm', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', on ? 'Start-Service WinRM' : 'Stop-Service WinRM -Force'], 60_000)
+}
+
+export async function setWinRm(on: boolean, run: CommandRunner = spawnRunner): Promise<void> {
+  const c = winRmCommand(on)
+  assertSucceeded(c, await run(c))
 }
 
 export function openFolder(path: string): void {
