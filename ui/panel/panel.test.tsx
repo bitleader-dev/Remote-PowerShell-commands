@@ -119,13 +119,13 @@ test('help.open 이 실패하면 오류 문장을 보인다', async () => {
   await view.unmount()
 })
 
-test('머리와 PC 추가 폼의 「setup 폴더」 버튼은 setup.openFolder 를 부른다', async () => {
+test('「setup 폴더」 버튼은 setup.openFolder 를 부르고, PC 추가 폼에는 따로 두지 않는다', async () => {
   const calls: { name: string; input: unknown }[] = []
   const view = await mount(panel, { host: hostWith(calls) })
   await view.press({ text: 'setup 폴더' })
+  assert.equal(calls.filter((c) => c.name === 'setup.openFolder').length, 1)
   await view.press({ text: '＋ PC' })
-  await view.press({ text: 'setup 폴더 열기' })
-  assert.equal(calls.filter((c) => c.name === 'setup.openFolder').length, 2)
+  assert.equal(view.find({ text: 'setup 폴더 열기' }), null)
   await view.unmount()
 })
 

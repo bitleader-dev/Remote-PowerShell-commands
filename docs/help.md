@@ -15,7 +15,7 @@
 - 패널 「＋ PC」 폼의 **연결 방식** 에서 WinRM 또는 SSH 를 고른다. 개발PC(localhost)는 처음부터 목록에 있다.
 - 원격PC 쪽 스크립트는 모두 **원격PC의 관리자 PowerShell** 에서 실행한다. 관리자가 아니면 아무것도 바꾸지 않고 종료코드 2 로 끝난다.
 - 스크립트는 바꾼 것을 `%ProgramData%\RenewTest\` 에 기록하고, `-Undo` 로 그것만 되돌린다.
-- 스크립트는 이 플러그인 폴더의 `setup\` 에 있다. 사이드바 패널의 「setup 폴더」 버튼(PC 추가 폼의 「setup 폴더 열기」)을 누르면 탐색기로 그 폴더가 열린다.
+- 스크립트는 이 플러그인 폴더의 `setup\` 에 있다. 사이드바 패널의 「setup 폴더」 버튼을 누르면 탐색기로 그 폴더가 열린다.
 - 원격PC용 스크립트는 원격PC로 복사해서 실행한다(USB·공유 폴더 등). WinRM 은 `Enable-RenewRemote.ps1` 하나, SSH 는 `Enable-RenewSsh.ps1` 과 `RenewSsh.Text.ps1` 둘을 **같은 폴더**에 복사한다(`Enable-RenewSsh.ps1` 이 옆의 `RenewSsh.Text.ps1` 을 불러 쓴다).
 - 복사한 폴더에서 실행할 때는 경로 없이 `.\Enable-RenewRemote.ps1` 처럼 실행한다(아래 `.\setup\…` 표기는 플러그인 폴더에서 실행할 때 기준이다). 예: `cd C:\Temp` 뒤 `.\Enable-RenewRemote.ps1`.
 - 개발PC 쪽 준비는 PC 카드의 「설정」 버튼으로 대신할 수 있다. 카드에 「개발PC 설정 필요: …」 가 보이면 누른다 — TrustedHosts 등록은 관리자 확인(UAC) 창에서 「예」를 눌러야 하고, PowerShell 7 이 없으면 winget 으로 설치하며, SSH 키가 없으면 그 PC 의 개인키 경로에 만든다.

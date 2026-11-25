@@ -194,11 +194,6 @@ function PcForm() {
   return (
     <Card title={editing ? '원격PC 수정' : '원격PC 추가'} description={description}>
       <Stack gap="sm">
-        <Row>
-          <Button size="sm" variant="outline" icon="folder" tooltip="원격PC로 복사할 준비 스크립트 폴더를 탐색기로 연다" onPress={() => guarded(openSetupFolder)}>
-            setup 폴더 열기
-          </Button>
-        </Row>
         <RadioGroup
           label="연결 방식"
           orientation="horizontal"
