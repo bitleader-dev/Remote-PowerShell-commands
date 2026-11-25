@@ -60,5 +60,5 @@ test('SSH 콘솔을 22번 포트가 닫힌 localhost 로 열면 ssh-off', async 
 
 test('정리', async () => {
   await con.close()
-  rmSync(root, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

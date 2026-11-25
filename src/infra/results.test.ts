@@ -54,5 +54,5 @@ test('없는 폴더면 빈 목록', async () => {
 })
 
 test('정리', () => {
-  rmSync(root, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

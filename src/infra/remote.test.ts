@@ -89,5 +89,5 @@ test('pwsh 를 찾지 못하면 pwsh-missing', async () => {
 test('정리', async () => {
   await bridge.close()
   await sshBridge.close()
-  rmSync(keyDir, { recursive: true, force: true })
+  rmSync(keyDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

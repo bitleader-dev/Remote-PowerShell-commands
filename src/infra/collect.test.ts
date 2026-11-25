@@ -48,5 +48,5 @@ test('collect 명령은 원격 폴더를 zip 으로 묶어 결과 폴더로 가�
 
 test('정리', async () => {
   await bridge.close()
-  rmSync(root, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

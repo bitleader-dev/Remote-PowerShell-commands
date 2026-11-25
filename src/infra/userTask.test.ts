@@ -37,5 +37,5 @@ test('runAs user 명령은 로그온 사용자의 대화형 예약 작업으로 
 
 test('정리', async () => {
   await bridge.close()
-  rmSync(root, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

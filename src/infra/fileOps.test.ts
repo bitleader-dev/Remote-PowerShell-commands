@@ -87,5 +87,5 @@ test('없는 경로 목록은 not_found 오류', async () => {
 
 test('정리', async () => {
   await bridge.close()
-  rmSync(root, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

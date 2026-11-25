@@ -54,5 +54,5 @@ test('이벤트 로그를 시각 이후로 최대 N개 읽는다', async () => {
 
 test('정리', async () => {
   await bridge.close()
-  rmSync(root, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

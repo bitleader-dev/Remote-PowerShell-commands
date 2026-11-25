@@ -103,5 +103,5 @@ test('되돌리기는 넣은 줄만 빼고 원래 줄은 남긴다', () => {
 })
 
 test('정리', () => {
-  rmSync(keyDir, { recursive: true, force: true })
+  rmSync(keyDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

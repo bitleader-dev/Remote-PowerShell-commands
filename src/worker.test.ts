@@ -408,5 +408,5 @@ test('pcs.winrm 실행이 실패하면 그 문장으로 거부한다', async () 
 })
 
 test('정리', () => {
-  rmSync(root, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })
