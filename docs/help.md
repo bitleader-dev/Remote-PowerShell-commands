@@ -115,7 +115,7 @@ SSH 키를 만든다. 관리자 권한은 필요 없다.
 | `unreachable` | 원격PC에 닿지 않는다 | 호스트 이름(또는 주소), 같은 공유기 연결 여부, 원격PC 전원을 확인한다 |
 | `winrm-off` | WinRM(5985)이 응답하지 않는다 | 원격PC에서 `Enable-RenewRemote.ps1` 을 실행했는지, 방화벽이 5985 를 막지 않는지 확인한다 |
 | `trustedhosts` | 개발PC가 이 호스트를 신뢰하지 않는다 | 개발PC 관리자 PowerShell 에서 `Add-DevTrustedHost.ps1 -Hosts <호스트>` 를 실행한다 |
-| `auth` | 계정·비밀번호(SSH 는 개인키)가 거부됐다 | 계정을 확인한다. WinRM 로컬 계정이면 `Enable-RenewRemote.ps1`, SSH 면 공개키를 `Enable-RenewSsh.ps1` 로 등록했는지 확인한다 |
+| `auth` | 계정·비밀번호(SSH 는 개인키)가 거부됐거나, 원격 관리자 권한이 걸러졌다 | 계정을 확인한다. WinRM 로컬 계정이면 `Enable-RenewRemote.ps1`, SSH 면 공개키를 `Enable-RenewSsh.ps1` 로 등록했는지 확인한다 |
 | `ssh-off` | SSH(22)가 응답하지 않는다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행했는지, 방화벽이 22 를 막지 않는지 확인한다 |
 | `hostkey` | 원격PC의 호스트 키가 기록과 다르다 | 원격PC를 다시 설치했다면 개발PC에서 `ssh-keygen -R <호스트>` 로 옛 기록을 지운다 |
 | `ssh-subsystem` | 원격PC sshd 에 PowerShell 서브시스템이 없다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행한다 |

@@ -180,6 +180,7 @@ test('help.open 은 도움말을 작업 폴더 .renew-help 에 복사하고 탭�
 })
 
 test('help.open 은 사본을 다시 열 때 원본으로 덮어쓴다', async () => {
+  mkdirSync(join(workspace, '.renew-help'), { recursive: true })
   writeFileSync(join(workspace, '.renew-help', 'help.md'), '사용자가 고친 사본')
   const worker = await mountWorker(main, { host: helpHost('local') })
   await worker.request('help.open')
