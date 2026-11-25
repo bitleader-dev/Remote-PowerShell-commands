@@ -324,7 +324,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const pc = await requirePc(pcId)
     const ctx = await orca.host.call('workspace.readContext', {})
     if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없어 터미널을 만들 수 없다')
-    const command = buildTerminalCommand({ host: pc.host, user: pc.user, local: pc.local })
+    const command = buildTerminalCommand({ host: pc.host, user: pc.user, local: pc.local, transport: pc.transport, keyPath: pc.keyPath })
     const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ctx.workspaceId, title: `Renew ${pc.name}`, command })
     await orca.host.call('terminal.focus', { terminalId })
     return { terminalId }
