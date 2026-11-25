@@ -18,6 +18,7 @@ import {
   type ServiceState
 } from './infra/devSetup'
 import { writeHelpCopy } from './infra/helpDoc'
+import { pickLocalPath, type PickMode } from './infra/localPicker'
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
 import { ConnectFailure } from './infra/remote'
@@ -38,6 +39,7 @@ export interface Deps {
   winRmState: () => ServiceState
   setWinRm: (on: boolean) => Promise<void>
   homeDir: () => string
+  pickLocal: (mode: PickMode, initial: string) => Promise<string | null>
 }
 
 let overrides: Partial<Deps> = {}
@@ -100,6 +102,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     winRmState: readWinRmState,
     setWinRm: (on) => setWinRm(on),
     homeDir: homedir,
+    pickLocal: (mode, initial) => pickLocalPath(mode, initial),
     ...overrides
   }
   const pcs = new PcStore(orca.storage as never, orca.secrets)
@@ -216,6 +219,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (missing.length) await deps.runDevSetup(pc, missing)
     return { ok: true, devSetup: missingDevSetup(pc, deps.devEnv()) }
   })
+  orca.panels.handle('local.pick', async ({ mode, initial }: { mode: PickMode; initial?: string }) => ({
+    path: await deps.pickLocal(mode === 'folder' ? 'folder' : 'file', initial ?? '')
+  }))
   orca.panels.handle('pcs.defaultKeyPath', async () => ({ path: join(deps.homeDir(), '.ssh', 'renew_ed25519') }))
   orca.panels.handle('setup.openFolder', async () => {
     deps.openFolder(SETUP_DIR)

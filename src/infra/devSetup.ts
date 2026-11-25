@@ -94,7 +94,7 @@ export function devSetupCommands(pc: PcInfo, items: DevSetupItem[], dir: string 
   })
 }
 
-export const spawnRunner: CommandRunner = (c) =>
+export const spawnRunner = (c: Pick<CommandSpec, 'file' | 'args' | 'timeoutMs'>): ReturnType<CommandRunner> =>
   new Promise((resolve) => {
     const proc = spawn(c.file, c.args, { windowsHide: true, env: childEnv() })
     let output = ''

@@ -376,6 +376,18 @@ test('pcs.defaultKeyPath 는 개발PC 사용자 폴더의 .ssh\\renew_ed25519 �
   await worker.deactivate()
 })
 
+test('local.pick 은 개발PC 선택 창 결과를 돌려준다(취소면 null)', async () => {
+  const asked: [string, string][] = []
+  let answer: string | null = 'D:\\빌드\\out'
+  main.configure({ pickLocal: async (mode, initial) => { asked.push([mode, initial]); return answer } })
+  const worker = await mountWorker(main, { host: mockHost() })
+  assert.deepEqual(await worker.request('local.pick', { mode: 'folder', initial: 'D:\\빌드' }), { path: 'D:\\빌드\\out' })
+  answer = null
+  assert.deepEqual(await worker.request('local.pick', { mode: 'file', initial: '' }), { path: null })
+  assert.deepEqual(asked, [['folder', 'D:\\빌드'], ['file', '']])
+  await worker.deactivate()
+})
+
 function configureWinRm(o: { state: () => string; set?: (on: boolean) => Promise<void> }) {
   main.configure({
     now: () => (t += 1000),

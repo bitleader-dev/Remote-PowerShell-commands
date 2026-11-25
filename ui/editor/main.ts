@@ -338,7 +338,7 @@ function renderFiles(): void {
   $('#leftBody').innerHTML = `
     <div class="card">
       <div class="row"><span class="mute">원격 경로</span><input class="mono" data-change="filesPath" value="${esc(state.filesPath)}" style="flex:1"><button data-act="file-up-dir" title="한 단계 위 폴더로">상위</button><button class="p" data-act="file-list" title="원격 경로의 파일·폴더를 본다">목록</button></div>
-      <div class="row"><span class="mute">개발PC 경로</span><input class="mono" data-change="localPath" value="${esc(state.localPath)}" placeholder="올릴 파일·폴더, 또는 내려받을 폴더" style="flex:1"><button data-act="file-upload" title="개발PC 경로의 파일·폴더를 원격 경로로 올린다">올리기</button></div>
+      <div class="row"><span class="mute">개발PC 경로</span><input class="mono" data-change="localPath" value="${esc(state.localPath)}" placeholder="올릴 파일·폴더, 또는 내려받을 폴더" style="flex:1"><button data-act="file-pick" data-mode="file" title="개발PC 파일을 선택 창에서 고른다">파일…</button><button data-act="file-pick" data-mode="folder" title="개발PC 폴더를 선택 창에서 고른다">폴더…</button><button data-act="file-upload" title="개발PC 경로의 파일·폴더를 원격 경로로 올린다">올리기</button></div>
       <div class="row"><input data-change="newDir" id="newDir" placeholder="새 폴더 이름 — 원격 경로 안에 만든다" style="flex:1"><button data-act="file-mkdir" title="원격 경로 안에 이 이름의 폴더를 만든다">새 폴더</button></div>
       ${state.filesError ? `<div class="err mono">${esc(state.filesError)}</div>` : ''}
     </div>
@@ -772,6 +772,14 @@ async function onClick(e: MouseEvent): Promise<void> {
         state.filesPath = joinRemote(state.filesPath, target.dataset.name ?? '')
         await listFiles()
         return
+      case 'file-pick': {
+        const r = await request<{ path: string | null }>('local.pick', { mode: target.dataset.mode, initial: state.localPath }, 600_000)
+        if (r.path) {
+          state.localPath = r.path
+          renderFiles()
+        }
+        return
+      }
       case 'file-mkdir': {
         const name = ($('#newDir') as HTMLInputElement).value.trim()
         if (!name) throw new Error('새 폴더 이름을 적는다')
