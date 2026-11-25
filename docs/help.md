@@ -125,6 +125,8 @@ winget install --id Microsoft.PowerShell -e
 powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>
 ```
 
+- OpenSSH 서버와 PowerShell 7 설치는 시스템에 따라 **최대 20분 정도** 걸릴 수 있다. 진행 표시 없이 멈춘 것처럼 보여도 끝날 때까지 창을 닫지 않는다.
+
 공개키 문자열을 그대로 넘기려면 `-PublicKey 'ssh-ed25519 AAAA… renew-test'` 로 쓴다.
 
 - OpenSSH 서버를 설치하고 sshd 를 자동 시작으로 켠다. 방화벽 TCP 22 를 연다.
