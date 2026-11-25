@@ -47,7 +47,14 @@ if ($Undo) {
         $text = Read-TextFile $adminKeys
         foreach ($k in @($state.keyLines)) { if ($k) { $text = (Remove-AddedLine -Text $text -Line $k).Text } }
         if (-not $state.adminKeysExisted -and -not $text.Trim()) { Remove-Item -LiteralPath $adminKeys -Force }
-        else { Write-TextFile $adminKeys $text }
+        else {
+            Write-TextFile $adminKeys $text
+            if ($state.adminKeysSddl) {
+                $acl = Get-Acl -LiteralPath $adminKeys
+                $acl.SetSecurityDescriptorSddlForm($state.adminKeysSddl)
+                Set-Acl -LiteralPath $adminKeys -AclObject $acl
+            }
+        }
     }
     if ($state.firewallRuleAdded) { Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue }
     if ($state.capabilityInstalled) {
@@ -87,6 +94,7 @@ if (Test-Path -LiteralPath $stateFile) {
         pwshInstalled       = $false
         subsystemLine       = ''
         adminKeysExisted    = (Test-Path -LiteralPath $adminKeys)
+        adminKeysSddl       = if (Test-Path -LiteralPath $adminKeys) { (Get-Acl -LiteralPath $adminKeys).Sddl } else { '' }
         keyLines            = @()
     }
 }

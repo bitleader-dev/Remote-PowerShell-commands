@@ -4,7 +4,8 @@ import * as panel from './panel'
 function hostWith(calls: { name: string; input: unknown }[]) {
   let pcs = [
     { id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false },
-    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false, connected: true, running: true }
+    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false, connected: true, running: true },
+    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', local: false, connected: false, running: false }
   ]
   const record = (name: string) => (input: unknown) => {
     calls.push({ name, input })
@@ -75,6 +76,16 @@ test('연결 방식을 SSH 로 고르면 비밀번호 대신 개인키 파일을
   assert.equal(add.pc.transport, 'ssh')
   assert.equal(add.pc.keyPath, 'C:\\keys\\renew_ed25519')
   assert.equal(add.password, undefined)
+  await view.unmount()
+})
+
+test('SSH PC 를 WinRM 으로 바꾸는 수정 폼은 비밀번호가 필요하다고 안내한다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  await view.press({ label: '테스트 3 수정' })
+  assert.equal(view.valueOf({ label: '개인키 파일' }), 'C:\\keys\\k')
+  await view.select({ label: '연결 방식' }, 'winrm')
+  assert.ok(view.find({ text: /비밀번호를 입력해야 한다/ }))
+  assert.equal(view.find({ text: /저장된 비밀번호를 그대로 쓴다/ }), null)
   await view.unmount()
 })
 
