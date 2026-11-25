@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PcInfo } from './pcStore'
@@ -68,10 +68,15 @@ test('관리자 TrustedHosts 명령은 UAC·Bypass·-File·-Hosts 로 구성된�
   }
 })
 
-test('winget 명령은 동의 질문 없이 조용히 설치한다', () => {
+test('winget 명령은 winget 출처의 MSI(wix) 판을 동의 질문 없이 조용히 설치한다', () => {
   const [c] = devSetupCommands(sshPc, ['pwsh'], SETUP_DIR)
   const text = [c.file, ...c.args].join(' ')
-  assert.ok(text.includes('install --id Microsoft.PowerShell -e --silent --accept-source-agreements --accept-package-agreements'), text)
+  assert.ok(text.includes('install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent --accept-source-agreements --accept-package-agreements'), text)
+})
+
+test('원격PC 준비 스크립트도 같은 winget 출처·MSI(wix) 판으로 설치한다', () => {
+  const script = readFileSync(join(SETUP_DIR, 'Enable-RenewSsh.ps1'), 'utf8')
+  assert.ok(script.includes('install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent'), 'Enable-RenewSsh.ps1 설치 명령')
 })
 
 test('위험 문자가 든 호스트는 실행하지 않는다', () => {

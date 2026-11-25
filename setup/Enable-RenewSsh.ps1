@@ -127,7 +127,7 @@ if (-not (Test-Path -LiteralPath $pwshPath)) {
         Write-Host "PowerShell 7 이 없고 winget 도 없다. $pwshPath 에 PowerShell 7 을 설치한 뒤 다시 실행한다."
         exit 1
     }
-    & winget.exe install --id Microsoft.PowerShell -e --silent --accept-source-agreements --accept-package-agreements | Out-Null
+    & winget.exe install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent --accept-source-agreements --accept-package-agreements | Out-Null
     if (-not (Test-Path -LiteralPath $pwshPath)) { Write-Host "PowerShell 7 설치에 실패했다: $pwshPath"; exit 1 }
     $state.pwshInstalled = $true
     & $saveState

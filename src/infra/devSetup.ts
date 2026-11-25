@@ -83,7 +83,7 @@ export function devSetupCommands(pc: PcInfo, items: DevSetupItem[], dir: string 
       return {
         item,
         file: 'winget',
-        args: ['install', '--id', 'Microsoft.PowerShell', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements'],
+        args: ['install', '--id', 'Microsoft.PowerShell', '--source', 'winget', '--installer-type', 'wix', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements'],
         timeoutMs: 600_000
       }
     }

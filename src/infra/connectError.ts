@@ -45,7 +45,7 @@ const DESCRIPTIONS: Record<ConnectErrorKind, string> = {
     '원격PC의 SSH 호스트 키가 개발PC known_hosts 에 기록된 값과 다르다. 원격PC를 다시 설치했다면 개발PC에서 ssh-keygen -R <호스트> 로 옛 기록을 지운다.',
   'ssh-subsystem':
     '원격PC sshd 에 PowerShell 서브시스템이 없다. 원격PC 관리자 PowerShell 에서 setup\\Enable-RenewSsh.ps1 을 실행한다.',
-  'pwsh-missing': 'SSH 연결에는 개발PC에 PowerShell 7(pwsh)이 필요하다. winget install --id Microsoft.PowerShell -e 로 설치한다.',
+  'pwsh-missing': 'SSH 연결에는 개발PC에 PowerShell 7(pwsh)이 필요하다. winget install --id Microsoft.PowerShell --source winget --installer-type wix 로 설치한다.',
   'key-missing': 'SSH 개인키 파일이 없다. 개발PC에서 setup\\New-RenewSshKey.ps1 로 키를 만들고 PC 설정의 키 파일 경로를 확인한다.',
   error: '원격 연결에 실패했다. 아래 원문 오류를 확인한다.'
 }

@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1
 
 ```powershell
 pwsh -v
-winget install --id Microsoft.PowerShell -e
+winget install --id Microsoft.PowerShell --source winget --installer-type wix
 .\setup\New-RenewSshKey.ps1
 ```
 
@@ -125,6 +125,7 @@ winget install --id Microsoft.PowerShell -e
 powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>
 ```
 
+- PowerShell 7 은 `C:\Program Files\PowerShell\7\pwsh.exe` 에 있어야 한다. 스크립트가 winget 으로 설치하다 실패하면 `winget install --id Microsoft.PowerShell --source winget --installer-type wix`(MSI 판)로 직접 설치한 뒤 다시 실행한다. Microsoft Store 판은 다른 폴더에 설치돼 쓸 수 없다.
 - OpenSSH 서버와 PowerShell 7 설치는 시스템에 따라 **최대 20분 정도** 걸릴 수 있다. 진행 표시 없이 멈춘 것처럼 보여도 끝날 때까지 창을 닫지 않는다.
 
 공개키 문자열을 그대로 넘기려면 `-PublicKey 'ssh-ed25519 AAAA… renew-test'` 로 쓴다.
@@ -155,7 +156,7 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 | `ssh-off` | SSH(22)가 응답하지 않는다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행했는지, 방화벽이 22 를 막지 않는지 확인한다 |
 | `hostkey` | 원격PC의 호스트 키가 기록과 다르다 | 원격PC를 다시 설치했다면 개발PC에서 `ssh-keygen -R <호스트>` 로 옛 기록을 지운다 |
 | `ssh-subsystem` | 원격PC sshd 에 PowerShell 서브시스템이 없다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행한다 |
-| `pwsh-missing` | 개발PC에 PowerShell 7 이 없다 | PC 카드의 「설정」 을 누른다. 안 되면 `winget install --id Microsoft.PowerShell -e` 로 설치한다 |
+| `pwsh-missing` | 개발PC에 PowerShell 7 이 없다 | PC 카드의 「설정」 을 누른다. 안 되면 `winget install --id Microsoft.PowerShell --source winget --installer-type wix` 로 설치한다 |
 | `key-missing` | 개인키 파일이 없다 | PC 카드의 「설정」 을 누른다(그 경로에 키를 만든다). 이미 만든 키가 있으면 PC 설정의 「개인키 파일」 경로를 확인한다 |
 
 ## 되돌리기
