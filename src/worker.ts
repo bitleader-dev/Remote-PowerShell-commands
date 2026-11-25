@@ -5,7 +5,18 @@ import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { parseSet, type Command, type CommandSet } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
-import { missingDevSetup, openFolder, readDevEnv, runDevSetup, SETUP_DIR, type DevEnv, type DevSetupItem } from './infra/devSetup'
+import {
+  missingDevSetup,
+  openFolder,
+  readDevEnv,
+  readWinRmState,
+  runDevSetup,
+  setWinRm,
+  SETUP_DIR,
+  type DevEnv,
+  type DevSetupItem,
+  type ServiceState
+} from './infra/devSetup'
 import { writeHelpCopy } from './infra/helpDoc'
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
@@ -24,6 +35,8 @@ export interface Deps {
   devEnv: () => DevEnv
   runDevSetup: (pc: PcInfo, items: DevSetupItem[]) => Promise<void>
   openFolder: (path: string) => void
+  winRmState: () => ServiceState
+  setWinRm: (on: boolean) => Promise<void>
 }
 
 let overrides: Partial<Deps> = {}
@@ -83,6 +96,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     devEnv: () => readDevEnv(),
     runDevSetup: (pc, items) => runDevSetup(pc, items),
     openFolder,
+    winRmState: readWinRmState,
+    setWinRm: (on) => setWinRm(on),
     ...overrides
   }
   const pcs = new PcStore(orca.storage as never, orca.secrets)
@@ -185,8 +200,13 @@ export default function activate(orca: OrcaWorkerApi): void {
       ...p,
       connected: sessions.has(p.id),
       running: runs.get(p.id)?.runner.state.state === 'running',
-      devSetup: missingDevSetup(p, env)
+      devSetup: missingDevSetup(p, env),
+      ...(p.local ? { winrm: deps.winRmState() } : {})
     }))
+  })
+  orca.panels.handle('pcs.winrm', async ({ on }: { on: boolean }) => {
+    await deps.setWinRm(on)
+    return { ok: true, winrm: deps.winRmState() }
   })
   orca.panels.handle('pcs.devSetup', async ({ id }: { id: string }) => {
     const pc = await requirePc(id)

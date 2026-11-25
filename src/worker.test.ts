@@ -368,6 +368,45 @@ test('setup.openFolder 는 플러그인 setup 폴더를 연다', async () => {
   await worker.deactivate()
 })
 
+function configureWinRm(o: { state: () => string; set?: (on: boolean) => Promise<void> }) {
+  main.configure({
+    now: () => (t += 1000),
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => fakeSession({}),
+    devEnv: () => ({ trustedHosts: '*', pwshPath: 'C:\\pwsh.exe', fileExists: () => true }),
+    winRmState: () => o.state() as never,
+    setWinRm: async (on) => o.set?.(on)
+  })
+}
+
+test('pcs.list 는 개발PC 행에만 WinRM 상태를 싣는다', async () => {
+  configureWinRm({ state: () => 'stopped' })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  const list = (await worker.request('pcs.list')) as { id: string; winrm?: string }[]
+  assert.deepEqual(list.map((p) => [p.id, p.winrm]), [['localhost', 'stopped'], ['test-pc-01', undefined]])
+  await worker.deactivate()
+})
+
+test('pcs.winrm 은 켜기/끄기를 실행하고 다시 읽은 상태를 돌려준다', async () => {
+  let state = 'stopped'
+  const sets: boolean[] = []
+  configureWinRm({ state: () => state, set: async (on) => { sets.push(on); state = on ? 'running' : 'stopped' } })
+  const worker = await mountWorker(main, { host: mockHost() })
+  assert.deepEqual(await worker.request('pcs.winrm', { on: true }), { ok: true, winrm: 'running' })
+  assert.deepEqual(await worker.request('pcs.winrm', { on: false }), { ok: true, winrm: 'stopped' })
+  assert.deepEqual(sets, [true, false])
+  await worker.deactivate()
+})
+
+test('pcs.winrm 실행이 실패하면 그 문장으로 거부한다', async () => {
+  configureWinRm({ state: () => 'stopped', set: async () => { throw new Error('WinRM 서비스: 관리자 권한 확인을 취소됨') } })
+  const worker = await mountWorker(main, { host: mockHost() })
+  await assert.rejects(worker.request('pcs.winrm', { on: true }), /WinRM 서비스: 관리자 권한 확인을 취소됨/)
+  await worker.deactivate()
+})
+
 test('정리', () => {
   rmSync(root, { recursive: true, force: true })
 })
