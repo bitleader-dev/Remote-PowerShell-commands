@@ -5,7 +5,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
   let pcs = [
     { id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false },
     { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false, connected: true, running: true },
-    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', local: false, connected: false, running: false }
+    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', local: false, connected: false, running: false, devSetup: ['pwsh', 'sshkey'] }
   ]
   const record = (name: string) => (input: unknown) => {
     calls.push({ name, input })
@@ -27,7 +27,12 @@ function hostWith(calls: { name: string; input: unknown }[]) {
         return { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }
       },
       'sets.open': record('sets.open'),
-      'help.open': record('help.open')
+      'help.open': record('help.open'),
+      'setup.openFolder': record('setup.openFolder'),
+      'pcs.devSetup': (input: unknown) => {
+        calls.push({ name: 'pcs.devSetup', input })
+        return { ok: true, devSetup: [] }
+      }
     }
   })
 }
@@ -111,6 +116,27 @@ test('help.open 이 실패하면 오류 문장을 보인다', async () => {
   const view = await mount(panel, { host })
   await view.press({ text: '도움말' })
   assert.ok(view.find({ text: /열린 작업 폴더가 없다/ }))
+  await view.unmount()
+})
+
+test('머리와 PC 추가 폼의 「setup 폴더」 버튼은 setup.openFolder 를 부른다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ text: 'setup 폴더' })
+  await view.press({ text: '＋ PC' })
+  await view.press({ text: 'setup 폴더 열기' })
+  assert.equal(calls.filter((c) => c.name === 'setup.openFolder').length, 2)
+  await view.unmount()
+})
+
+test('빠진 개발PC 설정이 있는 카드에만 안내와 「설정」 버튼이 보이고, 누르면 pcs.devSetup 을 부른다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  assert.ok(view.find({ text: '개발PC 설정 필요: PowerShell 7 · SSH 키' }))
+  assert.equal(view.findAll({ text: '설정' }).length, 1)
+  await view.press({ text: '설정' })
+  assert.deepEqual(calls.filter((c) => c.name === 'pcs.devSetup').map((c) => c.input), [{ id: 'ssh-pc-03' }])
+  assert.ok(view.find({ text: /테스트 3: 개발PC 설정을 마쳤다/ }))
   await view.unmount()
 })
 

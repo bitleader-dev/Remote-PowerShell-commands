@@ -29,7 +29,10 @@ interface PcRow {
   local: boolean
   connected: boolean
   running: boolean
+  devSetup?: string[]
 }
+
+const DEV_SETUP_LABELS: Record<string, string> = { trustedhosts: 'TrustedHosts', pwsh: 'PowerShell 7', sshkey: 'SSH 키' }
 
 interface SetList {
   workspaceId: string | null
@@ -118,6 +121,22 @@ async function openHelp(): Promise<void> {
   await request('help.open')
 }
 
+async function openSetupFolder(): Promise<void> {
+  await request('setup.openFolder')
+}
+
+async function runDevSetup(pc: PcRow): Promise<void> {
+  set(message, { tone: 'neutral', text: `${pc.name}: 개발PC 설정 중… 관리자 확인 창이 뜨면 「예」를 누른다.` })
+  const r = await request<{ ok: boolean; devSetup: string[] }>('pcs.devSetup', { id: pc.id })
+  set(
+    message,
+    r.devSetup.length
+      ? { tone: 'danger', text: `${pc.name}: 아직 빠진 설정이 있다 — ${r.devSetup.map((k) => DEV_SETUP_LABELS[k] ?? k).join(' · ')}` }
+      : { tone: 'success', text: `${pc.name}: 개발PC 설정을 마쳤다. 「연결 확인」 으로 시험한다.` }
+  )
+  await refresh()
+}
+
 async function removePc(pc: PcRow): Promise<void> {
   await request('pcs.remove', { id: pc.id })
   set(message, { tone: 'neutral', text: `${pc.name} 를 지웠다` })
@@ -142,6 +161,14 @@ function PcCard({ pc }: { pc: PcRow }) {
         <Text muted size="xs">
           {pc.local ? '개발PC · 원격 세션 없이 실행' : `${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}
         </Text>
+        {pc.devSetup?.length ? (
+          <Row gap="xs" align="center">
+            <Text size="xs" tone="warning">{`개발PC 설정 필요: ${pc.devSetup.map((k) => DEV_SETUP_LABELS[k] ?? k).join(' · ')}`}</Text>
+            <Button size="sm" variant="outline" tooltip="빠진 개발PC 설정을 실행한다(관리자 확인 창이 뜰 수 있다)" onPress={() => guarded(() => runDevSetup(pc))}>
+              설정
+            </Button>
+          </Row>
+        ) : null}
       </Stack>
       <Row gap="xs">
         <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" onPress={() => guarded(() => testPc(pc))} />
@@ -167,6 +194,11 @@ function PcForm() {
   return (
     <Card title={editing ? '원격PC 수정' : '원격PC 추가'} description={description}>
       <Stack gap="sm">
+        <Row>
+          <Button size="sm" variant="outline" icon="folder" tooltip="원격PC로 복사할 준비 스크립트 폴더를 탐색기로 연다" onPress={() => guarded(openSetupFolder)}>
+            setup 폴더 열기
+          </Button>
+        </Row>
         <RadioGroup
           label="연결 방식"
           orientation="horizontal"
@@ -206,9 +238,6 @@ export default function Panel() {
       <Row justify="between" align="center">
         <Text weight="semibold">원격PC</Text>
         <Row gap="xs">
-          <Button size="sm" variant="ghost" icon="book" tooltip="연결 설정 도움말을 탭으로 연다" onPress={() => guarded(openHelp)}>
-            도움말
-          </Button>
           <Button size="sm" variant="ghost" onPress={() => guarded(refresh)}>
             새로고침
           </Button>
@@ -216,6 +245,14 @@ export default function Panel() {
             ＋ PC
           </Button>
         </Row>
+      </Row>
+      <Row gap="xs">
+        <Button size="sm" variant="ghost" icon="book" tooltip="연결 설정 도움말을 탭으로 연다" onPress={() => guarded(openHelp)}>
+          도움말
+        </Button>
+        <Button size="sm" variant="ghost" icon="folder" tooltip="원격PC로 복사할 준비 스크립트 폴더를 탐색기로 연다" onPress={() => guarded(openSetupFolder)}>
+          setup 폴더
+        </Button>
       </Row>
       {msg ? <Callout tone={msg.tone === 'neutral' ? undefined : msg.tone}>{msg.text}</Callout> : null}
       {read(formOpen) ? <PcForm /> : null}
