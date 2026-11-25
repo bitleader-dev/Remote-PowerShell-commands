@@ -27,6 +27,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
         return { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }
       },
       'sets.open': record('sets.open'),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\Users\\tester\\.ssh\\renew_ed25519' }),
       'help.open': record('help.open'),
       'setup.openFolder': record('setup.openFolder'),
       'pcs.winrm': (input: { on: boolean }) => {
@@ -79,6 +80,7 @@ test('연결 방식을 SSH 로 고르면 비밀번호 대신 개인키 파일을
   assert.ok(view.find({ label: '개인키 파일' }))
   await view.type({ label: '호스트' }, 'ssh-pc-01')
   await view.type({ label: '사용자' }, 'tester')
+  await view.type({ label: '개인키 파일' }, '', { replace: true })
   await view.press({ text: '추가' })
   assert.equal(calls.filter((c) => c.name === 'pcs.add').length, 0, '키 경로가 비면 보내지 않는다')
   await view.type({ label: '개인키 파일' }, 'C:\\keys\\renew_ed25519')
@@ -87,6 +89,20 @@ test('연결 방식을 SSH 로 고르면 비밀번호 대신 개인키 파일을
   assert.equal(add.pc.transport, 'ssh')
   assert.equal(add.pc.keyPath, 'C:\\keys\\renew_ed25519')
   assert.equal(add.password, undefined)
+  await view.unmount()
+})
+
+test('SSH 를 고르면 개인키 파일 칸에 개발PC의 실제 기본 키 경로가 들어가고 그대로 추가된다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ text: '＋ PC' })
+  await view.select({ label: '연결 방식' }, 'ssh')
+  assert.equal(view.valueOf({ label: '개인키 파일' }), 'C:\\Users\\tester\\.ssh\\renew_ed25519')
+  await view.type({ label: '호스트' }, 'ssh-pc-02')
+  await view.type({ label: '사용자' }, 'tester')
+  await view.press({ text: '추가' })
+  const add = calls.find((c) => c.name === 'pcs.add')?.input as { pc: { keyPath: string } }
+  assert.equal(add.pc.keyPath, 'C:\\Users\\tester\\.ssh\\renew_ed25519')
   await view.unmount()
 })
 

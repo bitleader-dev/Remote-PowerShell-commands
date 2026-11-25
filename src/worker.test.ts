@@ -368,6 +368,14 @@ test('setup.openFolder 는 플러그인 setup 폴더를 연다', async () => {
   await worker.deactivate()
 })
 
+test('pcs.defaultKeyPath 는 개발PC 사용자 폴더의 .ssh\\renew_ed25519 를 돌려준다', async () => {
+  main.configure({ homeDir: () => 'C:\\Users\\tester' })
+  const worker = await mountWorker(main, { host: mockHost() })
+  const r = (await worker.request('pcs.defaultKeyPath')) as { path: string }
+  assert.equal(r.path, 'C:\\Users\\tester\\.ssh\\renew_ed25519')
+  await worker.deactivate()
+})
+
 function configureWinRm(o: { state: () => string; set?: (on: boolean) => Promise<void> }) {
   main.configure({
     now: () => (t += 1000),

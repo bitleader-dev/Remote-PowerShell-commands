@@ -37,6 +37,7 @@ export interface Deps {
   openFolder: (path: string) => void
   winRmState: () => ServiceState
   setWinRm: (on: boolean) => Promise<void>
+  homeDir: () => string
 }
 
 let overrides: Partial<Deps> = {}
@@ -98,6 +99,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     openFolder,
     winRmState: readWinRmState,
     setWinRm: (on) => setWinRm(on),
+    homeDir: homedir,
     ...overrides
   }
   const pcs = new PcStore(orca.storage as never, orca.secrets)
@@ -214,6 +216,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (missing.length) await deps.runDevSetup(pc, missing)
     return { ok: true, devSetup: missingDevSetup(pc, deps.devEnv()) }
   })
+  orca.panels.handle('pcs.defaultKeyPath', async () => ({ path: join(deps.homeDir(), '.ssh', 'renew_ed25519') }))
   orca.panels.handle('setup.openFolder', async () => {
     deps.openFolder(SETUP_DIR)
     return { ok: true, path: SETUP_DIR }

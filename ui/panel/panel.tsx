@@ -52,6 +52,7 @@ const sets = atom<SetList>({ workspaceId: null, root: null, files: [] })
 const formOpen = atom(false)
 const editingId = atom<string | null>(null)
 const form = atom({ ...EMPTY_FORM })
+const defaultKeyPath = atom('')
 const message = atom<{ tone: 'success' | 'danger' | 'neutral'; text: string } | null>(null)
 
 const request = <T,>(name: string, input?: unknown) => plugin.request(name as never, input as never) as unknown as Promise<T>
@@ -70,7 +71,9 @@ async function guarded(fn: () => Promise<void>): Promise<void> {
 }
 
 function patchForm(key: keyof typeof EMPTY_FORM, value: string): void {
-  set(form, { ...read(form), [key]: value })
+  const next = { ...read(form), [key]: value }
+  if (key === 'transport' && value === 'ssh' && !next.keyPath.trim()) next.keyPath = read(defaultKeyPath)
+  set(form, next)
 }
 
 function openAdd(): void {
@@ -164,6 +167,7 @@ export function setup(ctx: PanelContext): void {
   const onRun = () => void refresh()
   ctx.subscriptions.push(plugin.on('run.changed' as never, onRun as never), plugin.on('run.finished' as never, onRun as never))
   void guarded(refresh)
+  void guarded(async () => set(defaultKeyPath, (await request<{ path: string }>('pcs.defaultKeyPath')).path))
 }
 
 function PcCard({ pc }: { pc: PcRow }) {
