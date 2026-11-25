@@ -103,6 +103,19 @@ test('되돌리기는 넣은 줄만 빼고 원래 줄은 남긴다', () => {
   assert.equal(undone.text, CONFIG)
 })
 
+test('Enable-RenewSsh.ps1 은 공개키 파일이 없으면 관리자 확인 전에 그 경로를 말하고 종료코드 1', () => {
+  const r = runScript('Enable-RenewSsh.ps1', ['-PublicKeyFile', join(keyDir, 'no-such.pub')])
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.ok(r.stdout.includes('공개키 파일을 찾지 못했다'), r.stdout + r.stderr)
+})
+
+test('Enable-RenewSsh.ps1 은 따옴표째 넘어온 공개키 파일 경로도 읽는다(Get-Content -Raw 오류 없음)', () => {
+  const pub = `${join(keyDir, 'k')}.pub`
+  const r = runScript('Enable-RenewSsh.ps1', ['-PublicKeyFile', ` "${pub}" `])
+  assert.ok(!/Raw|NamedParameterNotFound/.test(r.stdout + r.stderr), r.stdout + r.stderr)
+  assert.equal(r.status, admin ? 0 : 2, r.stdout + r.stderr)
+})
+
 test('Install-RenewPwsh.ps1 은 대상 pwsh.exe 가 이미 있으면 관리자 없이도 아무것도 하지 않고 0', () => {
   const target = join(keyDir, 'pwsh.exe')
   writeFileSync(target, '')

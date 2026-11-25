@@ -2,6 +2,22 @@
 
 $ErrorActionPreference = 'Stop'
 
+if (-not $Undo) {
+    if ($PublicKeyFile) {
+        $PublicKeyFile = $PublicKeyFile.Trim().Trim('"', "'").Trim()
+        if (-not (Test-Path -LiteralPath $PublicKeyFile -PathType Leaf)) {
+            Write-Host "공개키 파일을 찾지 못했다: $PublicKeyFile — 개발PC의 .pub 파일을 이 PC로 복사한 경로를 넘긴다. 아무것도 바꾸지 않았다."
+            exit 1
+        }
+        $PublicKey = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $PublicKeyFile).ProviderPath)
+    }
+    $PublicKey = ([string]$PublicKey).Trim()
+    if ($PublicKey -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-\S+)\s+\S+') {
+        Write-Host '공개키가 없거나 형식이 아니다. 개발PC에서 setup\New-RenewSshKey.ps1 이 출력한 줄을 -PublicKey 로, 또는 .pub 파일 경로를 -PublicKeyFile 로 넘긴다. 아무것도 바꾸지 않았다.'
+        exit 1
+    }
+}
+
 $principal = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host '관리자 권한이 필요하다. 관리자 PowerShell 에서 다시 실행한다. 아무것도 바꾸지 않았다.'
@@ -79,12 +95,6 @@ if ($Undo) {
     exit 0
 }
 
-if ($PublicKeyFile) { $PublicKey = (Get-Content -LiteralPath $PublicKeyFile -Raw) }
-$PublicKey = ([string]$PublicKey).Trim()
-if ($PublicKey -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-\S+)\s+\S+') {
-    Write-Host '공개키가 없거나 형식이 아니다. 개발PC에서 setup\New-RenewSshKey.ps1 이 출력한 줄을 -PublicKey 로 넘긴다. 아무것도 바꾸지 않았다.'
-    exit 1
-}
 
 if (Test-Path -LiteralPath $stateFile) {
     $loaded = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
