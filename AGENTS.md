@@ -18,7 +18,7 @@
 - **빌드 산출물**: 없음 / **런타임 생성물**: 결과 폴더 설정 `resultsDir`(기본 `%LOCALAPPDATA%\RenewTest\results`) / **임시·캐시**: `.orca/`(타입·촬영)
 
 ## Conventions
-- **아키텍처**: 3계층 — src/domain(세트 모델·실행기·판정, Node·Orca·PowerShell 미참조) ← src/infra(PowerShell 브리지·WinRM·파일·로그·저장소) ← src/worker.ts·ui/(Orca 배선·화면). 의존은 이 방향만
+- **아키텍처**: 3계층 — src/domain(세트 모델·실행기·판정, Node·Orca·PowerShell 미참조) ← src/infra(PowerShell 브리지·WinRM·SSH·파일·로그·저장소) ← src/worker.ts·ui/(Orca 배선·화면). 의존은 이 방향만
 - **인코딩**: UTF-8(BOM 없음), `.ps1` 은 UTF-8 BOM(Windows PowerShell 5.1 한글 처리) / **줄바꿈**: LF(`.gitattributes`) / **주석 언어**: 한글 / **테스트 위치**: 대상 파일 옆 `*.test.ts(x)`
 
 ## DO NOT
@@ -29,4 +29,4 @@
 - PC 의 실행 정책을 영구 변경 — `setup/` 스크립트만 한다. 브리지·래퍼 프로세스 기동 인자 `-ExecutionPolicy Bypass` 는 허용(그 프로세스에만 적용)
 
 ## OS/플랫폼
-- Windows 전용 · Orca `>=1.4.259` · 원격 연결 WinRM(PSRemoting)
+- Windows 전용 · Orca `>=1.4.259` · 원격 연결 WinRM(PSRemoting) 또는 SSH(pwsh 7)
