@@ -1,7 +1,7 @@
 import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, uploadStatus, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -56,6 +56,7 @@ const state = {
   files: [] as FileRow[],
   filesError: '',
   localPath: '',
+  upload: null as (UploadSnapshot & { pcId: string }) | null,
   history: [] as HistoryRow[],
   historyDetail: null as HistoryRow | null,
   consoleOpenFor: '',
@@ -336,11 +337,19 @@ function renderFiles(): void {
         <td>${f.dir ? '' : `<button class="s" data-act="file-down" data-name="${esc(f.name)}">내려받기</button> <button class="s" data-act="file-tail" data-name="${esc(f.name)}">로그로 보기</button>`} ${del}</td></tr>`
     })
     .join('')
+  const up = state.upload && state.upload.pcId === state.pcId ? state.upload : null
+  const st = up ? uploadStatus(up) : null
+  const upBar =
+    up && st
+      ? `<div class="row"><div class="bar ${up.state === 'done' ? 'completed' : up.state === 'running' ? '' : 'stopped'}"><i style="width:${st.percent}%"></i></div><span class="mono mute">${st.percent}%</span>${st.busy ? '<button class="s d" data-act="file-upload-cancel" title="올리기를 바로 멈춘다(보내던 파일은 지우고 이미 올린 파일은 남긴다)">취소</button>' : ''}</div>
+      <div class="mono mute upload-text">${esc(st.text)}</div>`
+      : ''
   $('#leftBody').innerHTML = `
     <div class="card">
       <div class="row"><span class="mute">원격 경로</span><input class="mono" data-change="filesPath" value="${esc(state.filesPath)}" style="flex:1"><button data-act="file-up-dir" title="한 단계 위 폴더로">상위</button><button class="p" data-act="file-list" title="원격 경로의 파일·폴더를 본다">목록</button></div>
-      <div class="row"><span class="mute">개발PC 경로</span><input class="mono" data-change="localPath" value="${esc(state.localPath)}" placeholder="올릴 파일·폴더, 또는 내려받을 폴더" style="flex:1"><button data-act="file-pick" data-mode="file" title="개발PC 파일을 선택 창에서 고른다">파일</button><button data-act="file-pick" data-mode="folder" title="개발PC 폴더를 선택 창에서 고른다">폴더</button><button data-act="file-upload" title="개발PC 경로의 파일·폴더를 원격 경로로 올린다">올리기</button></div>
+      <div class="row"><span class="mute">개발PC 경로</span><input class="mono" data-change="localPath" value="${esc(state.localPath)}" placeholder="올릴 파일·폴더, 또는 내려받을 폴더" style="flex:1"><button data-act="file-pick" data-mode="file" title="개발PC 파일을 선택 창에서 고른다">파일</button><button data-act="file-pick" data-mode="folder" title="개발PC 폴더를 선택 창에서 고른다">폴더</button><button data-act="file-upload" title="개발PC 경로의 파일·폴더를 원격 경로로 올린다" ${st?.busy ? 'disabled' : ''}>올리기</button></div>
       <div class="row"><input data-change="newDir" id="newDir" placeholder="새 폴더 이름 — 원격 경로 안에 만든다" style="flex:1"><button data-act="file-mkdir" title="원격 경로 안에 이 이름의 폴더를 만든다">새 폴더</button></div>
+      ${upBar}
       ${state.filesError ? `<div class="err mono">${esc(state.filesError)}</div>` : ''}
     </div>
     <table class="files">${rows || '<tr><td class="mute">「목록」 을 누른다</td></tr>'}</table>`
@@ -832,11 +841,20 @@ async function onClick(e: MouseEvent): Promise<void> {
       case 'file-upload': {
         if (!state.localPath) throw new Error('올릴 개발PC 경로를 적는다')
         const name = state.localPath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
-        await request('files.upload', { pcId: state.pcId, local: state.localPath, remote: joinRemote(state.filesPath, name) }, 120_000)
-        notify(`올림: ${state.localPath} → ${joinRemote(state.filesPath, name)}`)
-        await listFiles()
+        state.upload = { pcId: state.pcId, state: 'running', doneFiles: 0, totalFiles: 0, doneBytes: 0, totalBytes: 0, current: '' }
+        renderFiles()
+        try {
+          await request('files.upload', { pcId: state.pcId, local: state.localPath, remote: joinRemote(state.filesPath, name) }, 120_000)
+        } catch (e) {
+          state.upload = null
+          renderFiles()
+          throw e
+        }
         return
       }
+      case 'file-upload-cancel':
+        await request('files.uploadCancel', { pcId: state.pcId })
+        return
       case 'file-down': {
         if (!state.localPath) throw new Error('내려받을 개발PC 폴더를 「개발PC 경로」 에 적는다')
         const name = target.dataset.name ?? ''
@@ -963,6 +981,15 @@ async function main(): Promise<void> {
   }) as never)
   plugin.on('run.error' as never, ((p: { pcId: string; message: string }) => {
     if (p.pcId === state.pcId) notify(p.message)
+  }) as never)
+  plugin.on('files.progress' as never, ((p: UploadSnapshot & { pcId: string }) => {
+    state.upload = p
+    if (p.pcId !== state.pcId) return
+    if (p.state !== 'running') {
+      notify(`올리기: ${uploadStatus(p).text}`)
+      if (state.tab === 'files') void listFiles()
+    }
+    if (state.tab === 'files') renderFiles()
   }) as never)
   restartLogPolling()
   setInterval(() => {

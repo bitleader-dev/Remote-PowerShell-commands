@@ -24,6 +24,25 @@ export interface ViewModel {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+export interface UploadSnapshot {
+  state: 'running' | 'done' | 'cancelled' | 'error'
+  doneFiles: number
+  totalFiles: number
+  doneBytes: number
+  totalBytes: number
+  current: string
+  message?: string
+}
+
+export function uploadStatus(p: UploadSnapshot): { percent: number; text: string; busy: boolean } {
+  const percent = p.state === 'done' ? 100 : p.totalBytes > 0 ? Math.floor((p.doneBytes / p.totalBytes) * 100) : 0
+  const count = `${p.doneFiles}/${p.totalFiles}`
+  if (p.state === 'running') return { percent, text: p.current ? `${count} · ${p.current}` : count, busy: true }
+  if (p.state === 'done') return { percent, text: `올리기 완료 · ${count}`, busy: false }
+  if (p.state === 'cancelled') return { percent, text: `취소됨 · ${count} 올림`, busy: false }
+  return { percent, text: `오류 · ${p.message ?? ''}`, busy: false }
+}
+
 export function rightPaneRows(folded: { console: boolean; log: boolean }): string {
   if (folded.console && folded.log) return 'auto 0 auto 1fr'
   if (folded.console) return 'auto 0 minmax(0, 1fr)'

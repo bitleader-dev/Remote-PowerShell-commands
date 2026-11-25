@@ -1,6 +1,15 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, uploadStatus, type RunSnapshot } from './view'
+
+test('올리기 진행 문구와 비율은 전체 크기 기준이고 상태마다 문구가 다르다', () => {
+  const base = { doneFiles: 1, totalFiles: 3, doneBytes: 250, totalBytes: 1000, current: 'sub\\b.txt' }
+  assert.deepEqual(uploadStatus({ ...base, state: 'running' }), { percent: 25, text: '1/3 · sub\\b.txt', busy: true })
+  assert.deepEqual(uploadStatus({ ...base, state: 'running', doneBytes: 0, totalBytes: 0, current: '' }), { percent: 0, text: '1/3', busy: true })
+  assert.deepEqual(uploadStatus({ ...base, state: 'done', doneFiles: 3, doneBytes: 1000, current: '' }), { percent: 100, text: '올리기 완료 · 3/3', busy: false })
+  assert.deepEqual(uploadStatus({ ...base, state: 'cancelled', current: '' }), { percent: 25, text: '취소됨 · 1/3 올림', busy: false })
+  assert.deepEqual(uploadStatus({ ...base, state: 'error', message: '남은 원격 파일: R:\\x' }), { percent: 25, text: '오류 · 남은 원격 파일: R:\\x', busy: false })
+})
 
 test('오른쪽 PowerShell·로그 창은 접힌 쪽을 머리 높이로 줄이고 남은 쪽이 나머지를 채운다', () => {
   assert.equal(rightPaneRows({ console: false, log: false }), '', '둘 다 펼치면 기본 배치(끌어서 정한 높이·좁은 화면 배치)를 그대로 쓴다')
