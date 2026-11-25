@@ -17,6 +17,7 @@ $sshdConfig = Join-Path $sshDir 'sshd_config'
 $adminKeys = Join-Path $sshDir 'administrators_authorized_keys'
 $ruleName = 'RenewTest-SSH-In-TCP'
 $pwshPath = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
+$keptMsi = Join-Path $stateDir 'pwsh-installer.msi'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
 function Read-TextFile([string]$Path) {
@@ -66,7 +67,12 @@ if ($Undo) {
         if ($state.sshdWasRunning) { Restart-Service sshd -Force } else { Stop-Service sshd -Force }
     }
     if ($state.pwshInstalled) {
-        & winget.exe uninstall --id Microsoft.PowerShell -e --silent --accept-source-agreements | Out-Null
+        if (Test-Path -LiteralPath $keptMsi) {
+            Start-Process -FilePath msiexec.exe -ArgumentList "/x `"$keptMsi`" /qn /norestart" -Wait | Out-Null
+            Remove-Item -LiteralPath $keptMsi -Force
+        } else {
+            & winget.exe uninstall --id Microsoft.PowerShell -e --silent --accept-source-agreements | Out-Null
+        }
     }
     Remove-Item -LiteralPath $stateFile -Force
     Write-Host 'SSH 설정을 되돌렸다: 이 스크립트가 넣은 서브시스템 줄·공개키·방화벽 규칙을 지우고, 설치한 OpenSSH 서버·PowerShell 7 을 제거하거나 sshd 시작 유형을 원래대로 돌렸다.'
@@ -123,11 +129,7 @@ if (-not $existingRule) {
 }
 
 if (-not (Test-Path -LiteralPath $pwshPath)) {
-    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-        Write-Host "PowerShell 7 이 없고 winget 도 없다. $pwshPath 에 PowerShell 7 을 설치한 뒤 다시 실행한다."
-        exit 1
-    }
-    & winget.exe install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent --accept-source-agreements --accept-package-agreements | Out-Null
+    & (Join-Path $PSScriptRoot 'Install-RenewPwsh.ps1') -Target $pwshPath -MsiKeepPath $keptMsi
     if (-not (Test-Path -LiteralPath $pwshPath)) { Write-Host "PowerShell 7 설치에 실패했다: $pwshPath"; exit 1 }
     $state.pwshInstalled = $true
     & $saveState

@@ -14,7 +14,7 @@ LG Update & Renew 빌드 산출물을 원격PC(실기기)에 복사하고, 등�
 - **사이드바 패널** — 원격PC 추가(연결 방식 WinRM/SSH 선택)·수정·연결 확인·삭제, 작업 폴더의 `*.renewtest` 목록과 열기
 - **상태바·알림** — 진행 상태(`<PC> · 통과/전체 상태`)와 세트 완료·멈춤 알림
 - **setup 폴더** — 사이드바 패널의 「setup 폴더」 버튼이 원격PC로 복사할 준비 스크립트 폴더(`setup\`)를 탐색기로 연다.
-- **개발PC 설정** — PC 카드마다 그 PC에 연결하려면 개발PC에 필요한 설정(WinRM: TrustedHosts 등록 · SSH: PowerShell 7·개인키 파일)을 점검해 빠졌으면 「개발PC 설정 필요: …」 와 「설정」 버튼을 보인다. 「설정」 은 빠진 것만 실행한다 — TrustedHosts 는 관리자 확인(UAC) 창을 거쳐 `Add-DevTrustedHost.ps1`, PowerShell 7 은 `winget install`, 키는 `New-RenewSshKey.ps1`. 개발PC(localhost) 카드에는 개발PC WinRM 서비스 상태와 「WinRM 서비스」 토글이 있다(켜기/끄기는 관리자 확인 · 시작 유형은 그대로).
+- **개발PC 설정** — PC 카드마다 그 PC에 연결하려면 개발PC에 필요한 설정(WinRM: TrustedHosts 등록 · SSH: PowerShell 7·개인키 파일)을 점검해 빠졌으면 「개발PC 설정 필요: …」 와 「설정」 버튼을 보인다. 「설정」 은 빠진 것만 실행한다 — TrustedHosts 는 관리자 확인(UAC) 창을 거쳐 `Add-DevTrustedHost.ps1`, PowerShell 7 은 관리자 확인을 거쳐 `Install-RenewPwsh.ps1`(winget MSI 판, 실패하면 GitHub 릴리스의 MSI), 키는 `New-RenewSshKey.ps1`. 개발PC(localhost) 카드에는 개발PC WinRM 서비스 상태와 「WinRM 서비스」 토글이 있다(켜기/끄기는 관리자 확인 · 시작 유형은 그대로).
 - **도움말** — 사이드바 패널 머리와 명령 세트 편집기 상단의 「도움말」 버튼이 연결 설정 문서(`docs/help.md`)를 Orca 탭으로 연다. Orca 는 열린 작업 폴더 안의 파일만 탭으로 열 수 있어, 누를 때마다 그 작업 폴더의 `.renew-help\help.md` 로 복사해 연다. 그 폴더에는 `*` 한 줄짜리 `.gitignore` 를 함께 두어 작업 폴더 레포의 git 에 잡히지 않는다. 작업 폴더가 없거나 원격 작업 폴더면 안내만 보인다.
 
 ## 설치 (개발 폴더로 로드)
@@ -54,10 +54,10 @@ orca plugin dev load . --approve <지문>
 비밀번호 대신 키 파일로 인증한다. 암호가 걸린 키·비밀번호 인증은 지원하지 않는다.
 
 1. 사이드바 패널 「＋ PC」 에서 연결 방식 `SSH` 를 고르고 이름·호스트·사용자(원격PC 관리자 계정)·개인키 파일(키를 둘 경로 — SSH 를 고르면 개발PC 의 `%USERPROFILE%\.ssh\renew_ed25519` 실제 경로가 기본으로 들어간다. 아직 키가 없어도 되고, 환경변수를 적으면 저장할 때 풀어서 전체 경로로 바꾼다)·원격 작업 폴더를 넣어 추가한다.
-2. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: …」 가 보이면 「설정」 을 누른다. PowerShell 7 이 없으면 `winget` 으로 설치하고, 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 을 만든다(관리자 불필요). 직접 하려면 `setup\New-RenewSshKey.ps1`
+2. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: …」 가 보이면 「설정」 을 누른다. PowerShell 7 이 없으면 관리자 확인 뒤 `Install-RenewPwsh.ps1` 로 설치하고, 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 을 만든다(키는 관리자 불필요). 직접 하려면 `setup\New-RenewSshKey.ps1`
    - 스크립트는 `%USERPROFILE%\.ssh\renew_ed25519`(암호 없음)를 만들고 공개키 한 줄을 출력한다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. `-Path` 로 위치를 바꿀 수 있다.
 3. **원격PC** — `.pub` 파일을 복사해 스크립트 폴더에서 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>` (또는 `-PublicKey '<공개키 한 줄>'`)
-   - OpenSSH 서버 설치·sshd 자동 시작, 방화벽 22, PowerShell 7 이 없으면 `winget` 으로 설치, `sshd_config` 에 PowerShell 서브시스템 줄, `administrators_authorized_keys` 에 공개키(권한은 Administrators·SYSTEM 만)
+   - OpenSSH 서버 설치·sshd 자동 시작, 방화벽 22, PowerShell 7 이 없으면 옆의 `Install-RenewPwsh.ps1` 로 설치(winget `--source winget --installer-type wix` → 실패하면 GitHub 릴리스에서 MSI 가 있는 최신 정식 버전), `sshd_config` 에 PowerShell 서브시스템 줄, `administrators_authorized_keys` 에 공개키(권한은 Administrators·SYSTEM 만)
    - 되돌리기: `setup\Enable-RenewSsh.ps1 -Undo` — 이 스크립트가 넣은 줄·규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌리며, 이 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다
 4. 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / SSH 꺼짐 / 키 거부 / 호스트 키 바뀜 / 서브시스템 없음 / 개발PC pwsh 없음 / 키 파일 없음)을 안내한다.
 

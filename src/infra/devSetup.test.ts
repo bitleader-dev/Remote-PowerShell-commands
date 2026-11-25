@@ -68,15 +68,14 @@ test('관리자 TrustedHosts 명령은 UAC·Bypass·-File·-Hosts 로 구성된�
   }
 })
 
-test('winget 명령은 winget 출처의 MSI(wix) 판을 동의 질문 없이 조용히 설치한다', () => {
-  const [c] = devSetupCommands(sshPc, ['pwsh'], SETUP_DIR)
+test('PowerShell 7 설치는 UAC 를 거쳐 원격PC와 같은 Install-RenewPwsh.ps1 로 한다(winget 실패 시 MSI 대체 경로)', () => {
+  const [c] = devSetupCommands(sshPc, ['pwsh'], 'D:\\Plug in\\setup')
   const text = [c.file, ...c.args].join(' ')
-  assert.ok(text.includes('install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent --accept-source-agreements --accept-package-agreements'), text)
-})
-
-test('원격PC 준비 스크립트도 같은 winget 출처·MSI(wix) 판으로 설치한다', () => {
-  const script = readFileSync(join(SETUP_DIR, 'Enable-RenewSsh.ps1'), 'utf8')
-  assert.ok(script.includes('install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent'), 'Enable-RenewSsh.ps1 설치 명령')
+  for (const part of ['-Verb RunAs', "'-ExecutionPolicy','Bypass'", "'-File'", 'Install-RenewPwsh.ps1']) {
+    assert.ok(text.includes(part), `${part} 없음: ${text}`)
+  }
+  assert.ok(existsSync(join(SETUP_DIR, 'Install-RenewPwsh.ps1')))
+  assert.ok(c.timeoutMs >= 900_000, '내려받기·설치 시간')
 })
 
 test('위험 문자가 든 호스트는 실행하지 않는다', () => {

@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test as nodeTest } from 'node:test'
@@ -30,7 +30,8 @@ for (const [name, args] of [
   ['Add-DevTrustedHost.ps1', ['-Hosts', 'test-pc-01']],
   ['Add-DevTrustedHost.ps1', ['-Undo']],
   ['Enable-RenewSsh.ps1', ['-PublicKey', 'ssh-ed25519 AAAATESTONLY renew-test']],
-  ['Enable-RenewSsh.ps1', ['-Undo']]
+  ['Enable-RenewSsh.ps1', ['-Undo']],
+  ['Install-RenewPwsh.ps1', ['-Target', 'C:\\renew-no-such-dir\\pwsh.exe']]
 ] as const) {
   const title = `비관리자 셸에서 ${name} ${args.join(' ')} 는 아무것도 바꾸지 않고 종료코드 2`
   const run = () => {
@@ -100,6 +101,27 @@ test('되돌리기는 넣은 줄만 빼고 원래 줄은 남긴다', () => {
   const undone = textOp('Remove-AddedLine', added, SUBSYSTEM)
   assert.equal(undone.changed, true)
   assert.equal(undone.text, CONFIG)
+})
+
+test('Install-RenewPwsh.ps1 은 대상 pwsh.exe 가 이미 있으면 관리자 없이도 아무것도 하지 않고 0', () => {
+  const target = join(keyDir, 'pwsh.exe')
+  writeFileSync(target, '')
+  const r = runScript('Install-RenewPwsh.ps1', ['-Target', target])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(r.stdout.includes('이미 있다'), r.stdout)
+})
+
+test('Install-RenewPwsh.ps1 은 winget 출처 MSI(wix) 판을 먼저 시도하고, 안 되면 MSI 가 있는 최신 정식 릴리스를 GitHub 에서 받는다', () => {
+  const script = readFileSync(fileURLToPath(new URL('./Install-RenewPwsh.ps1', import.meta.url)), 'utf8')
+  assert.ok(script.includes('install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent'), 'winget 명령')
+  assert.ok(script.includes('api.github.com/repos/PowerShell/PowerShell/releases'), 'GitHub 릴리스 대체 경로')
+  assert.ok(/prerelease/.test(script) && /win-\$arch\.msi/.test(script), '정식 릴리스의 MSI 자산만 고른다')
+})
+
+test('Enable-RenewSsh.ps1 은 PowerShell 7 설치를 Install-RenewPwsh.ps1 에 맡기고, 되돌릴 때 받아 둔 MSI 로 제거한다', () => {
+  const script = readFileSync(fileURLToPath(new URL('./Enable-RenewSsh.ps1', import.meta.url)), 'utf8')
+  assert.ok(script.includes("Install-RenewPwsh.ps1"), 'Install-RenewPwsh.ps1 호출')
+  assert.ok(script.includes('/x'), 'msiexec /x 로 제거')
 })
 
 test('정리', () => {

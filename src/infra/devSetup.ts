@@ -80,12 +80,8 @@ export function devSetupCommands(pc: PcInfo, items: DevSetupItem[], dir: string 
       return elevated(item, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`, '-Hosts', pc.host], 120_000)
     }
     if (item === 'pwsh') {
-      return {
-        item,
-        file: 'winget',
-        args: ['install', '--id', 'Microsoft.PowerShell', '--source', 'winget', '--installer-type', 'wix', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements'],
-        timeoutMs: 600_000
-      }
+      const script = join(dir, 'Install-RenewPwsh.ps1')
+      return elevated(item, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`], 1_200_000)
     }
     if (!pc.keyPath) throw new Error('SSH 개인키 파일 경로가 비었다')
     const command = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ${psQuote(join(dir, 'New-RenewSshKey.ps1'))} -Path ${psQuote(pc.keyPath)}; exit $LASTEXITCODE`

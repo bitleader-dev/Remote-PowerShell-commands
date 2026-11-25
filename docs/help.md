@@ -16,9 +16,9 @@
 - 원격PC 쪽 스크립트는 모두 **원격PC의 관리자 PowerShell** 에서 실행한다. 관리자가 아니면 아무것도 바꾸지 않고 종료코드 2 로 끝난다.
 - 스크립트는 바꾼 것을 `%ProgramData%\RenewTest\` 에 기록하고, `-Undo` 로 그것만 되돌린다.
 - 스크립트는 이 플러그인 폴더의 `setup\` 에 있다. 사이드바 패널의 「setup 폴더」 버튼을 누르면 탐색기로 그 폴더가 열린다.
-- 원격PC용 스크립트는 원격PC로 복사해서 실행한다(USB·공유 폴더 등). WinRM 은 `Enable-RenewRemote.ps1` 하나, SSH 는 `Enable-RenewSsh.ps1` 과 `RenewSsh.Text.ps1` 둘을 **같은 폴더**에 복사한다(`Enable-RenewSsh.ps1` 이 옆의 `RenewSsh.Text.ps1` 을 불러 쓴다).
+- 원격PC용 스크립트는 원격PC로 복사해서 실행한다(USB·공유 폴더 등). WinRM 은 `Enable-RenewRemote.ps1` 하나, SSH 는 `Enable-RenewSsh.ps1`·`RenewSsh.Text.ps1`·`Install-RenewPwsh.ps1` 셋을 **같은 폴더**에 복사한다(`Enable-RenewSsh.ps1` 이 옆의 두 파일을 불러 쓴다). `setup` 폴더를 통째로 복사해도 된다.
 - 원격PC에서는 실행 정책이나 「다른 PC에서 받은 파일」 표시 때문에 `.\Enable-RenewRemote.ps1` 처럼 바로 실행하면 「파일을 로드할 수 없습니다」 가 날 수 있다. 복사한 폴더로 `cd` 한 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1` 처럼 실행한다 — `Bypass` 는 이 실행에만 적용되고 PC 의 실행 정책은 바꾸지 않는다. 예: `cd C:\Temp` 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1`.
-- **개발PC 쪽 준비는 PC 를 추가한 뒤 PC 카드의 「설정」 버튼으로 한다.** 카드에 「개발PC 설정 필요: …」 가 보이면 누른다 — TrustedHosts 등록은 관리자 확인(UAC) 창에서 「예」를 눌러야 하고, PowerShell 7 이 없으면 winget 으로 설치하며, SSH 키가 없으면 그 PC 의 개인키 경로에 만든다. 버튼이 실패할 때만 각 절의 「직접 하려면」 명령을 쓴다.
+- **개발PC 쪽 준비는 PC 를 추가한 뒤 PC 카드의 「설정」 버튼으로 한다.** 카드에 「개발PC 설정 필요: …」 가 보이면 누른다 — TrustedHosts 등록은 관리자 확인(UAC) 창에서 「예」를 눌러야 하고, PowerShell 7 이 없으면 관리자 확인(UAC) 뒤 winget 으로 설치하고 안 되면 GitHub 에서 MSI 를 받아 설치하며, SSH 키가 없으면 그 PC 의 개인키 경로에 만든다. 버튼이 실패할 때만 각 절의 「직접 하려면」 명령을 쓴다.
 
 ## 개발PC (localhost) — 로컬 실행
 
@@ -103,7 +103,7 @@ powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1
 ### 2. 개발PC 준비 — PC 카드의 「설정」 버튼
 
 1. 추가한 PC 카드에 「개발PC 설정 필요: PowerShell 7 · SSH 키」 처럼 빠진 것이 보이면 「설정」 을 누른다.
-2. PowerShell 7 이 없으면 winget 으로 설치하고, 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 공개키를 만든다. 관리자 확인 창은 뜨지 않는다. 끝나면 카드의 안내가 사라진다.
+2. PowerShell 7 이 없으면 관리자 확인(UAC) 창에서 「예」를 누른 뒤 `setup\Install-RenewPwsh.ps1` 로 설치한다(아래 3단계와 같은 방식). 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 공개키를 만든다 — 키 생성에는 관리자 확인 창이 뜨지 않는다. 끝나면 카드의 안내가 사라진다.
 3. 공개키는 개인키 경로 뒤에 `.pub` 을 붙인 파일이다(예: `C:\Users\<나>\.ssh\renew_ed25519.pub`). 다음 단계에서 원격PC로 복사한다.
 
 직접 하려면 (일반 PowerShell, 플러그인 폴더에서):
@@ -125,7 +125,7 @@ winget install --id Microsoft.PowerShell --source winget --installer-type wix
 powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>
 ```
 
-- PowerShell 7 은 `C:\Program Files\PowerShell\7\pwsh.exe` 에 있어야 한다. 스크립트가 winget 으로 설치하다 실패하면 `winget install --id Microsoft.PowerShell --source winget --installer-type wix`(MSI 판)로 직접 설치한 뒤 다시 실행한다. Microsoft Store 판은 다른 폴더에 설치돼 쓸 수 없다.
+- PowerShell 7 은 `C:\Program Files\PowerShell\7\pwsh.exe` 에 있어야 한다. 없으면 스크립트가 옆의 `Install-RenewPwsh.ps1` 로 설치한다 — 먼저 `winget install --id Microsoft.PowerShell --source winget --installer-type wix`(MSI 판)를 시도하고, 실패하거나 winget 이 없으면 GitHub 릴리스에서 MSI 가 있는 최신 정식 버전(7.7 부터는 MSI 를 배포하지 않아 7.6.x)을 받아 설치한다. 인터넷 연결이 필요하다. Microsoft Store 판은 다른 폴더에 설치돼 쓸 수 없다.
 - OpenSSH 서버와 PowerShell 7 설치는 시스템에 따라 **최대 20분 정도** 걸릴 수 있다. 진행 표시 없이 멈춘 것처럼 보여도 끝날 때까지 창을 닫지 않는다.
 
 공개키 문자열을 그대로 넘기려면 `-PublicKey 'ssh-ed25519 AAAA… renew-test'` 로 쓴다.
