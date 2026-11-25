@@ -47,3 +47,13 @@ function Remove-AddedLine([string]$Text, [string]$Line) {
     $parts.Lines = $kept
     return [pscustomobject]@{ Text = (Join-ConfigText $parts); Changed = $true }
 }
+
+function Test-RuleCoversNetwork([string]$RuleProfile, [string[]]$Categories) {
+    if ($RuleProfile -match '\bAny\b') { return $true }
+    $allowed = @($RuleProfile -split '\s*,\s*' | Where-Object { $_ })
+    foreach ($c in $Categories) {
+        $name = if ($c -eq 'DomainAuthenticated') { 'Domain' } else { $c }
+        if ($allowed -notcontains $name) { return $false }
+    }
+    return $true
+}

@@ -131,9 +131,14 @@ if ($cap.State -ne 'Installed') {
 Set-Service sshd -StartupType Automatic
 Start-Service sshd
 
-$existingRule = Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @('OpenSSH-Server-In-TCP', $ruleName) -and $_.Enabled -eq 'True' }
-if (-not $existingRule) {
-    New-NetFirewallRule -Name $ruleName -DisplayName 'Renew Test SSH (TCP 22)' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow | Out-Null
+$categories = @(Get-NetConnectionProfile -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.NetworkCategory })
+$existingRule = Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object {
+    $_.Name -in @('OpenSSH-Server-In-TCP', $ruleName) -and $_.Enabled -eq 'True' -and (Test-RuleCoversNetwork -RuleProfile ([string]$_.Profile) -Categories $categories)
+}
+if (-not $existingRule -and (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue)) {
+    Set-NetFirewallRule -Name $ruleName -Enabled True -Profile Any
+} elseif (-not $existingRule) {
+    New-NetFirewallRule -Name $ruleName -DisplayName 'Renew Test SSH (TCP 22)' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow -Profile Any | Out-Null
     $state.firewallRuleAdded = $true
     & $saveState
 }

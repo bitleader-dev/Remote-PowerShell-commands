@@ -137,6 +137,29 @@ test('Enable-RenewSsh.ps1 은 PowerShell 7 설치를 Install-RenewPwsh.ps1 에 �
   assert.ok(script.includes('/x'), 'msiexec /x 로 제거')
 })
 
+function ruleCovers(profile: string, categories: string[]): boolean {
+  const lib = fileURLToPath(new URL('./RenewSsh.Text.ps1', import.meta.url))
+  const cats = categories.map((c) => `'${c}'`).join(',')
+  const command = `. '${lib.replace(/'/g, "''")}'; Test-RuleCoversNetwork -RuleProfile '${profile}' -Categories @(${cats})`
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  return r.stdout.trim() === 'True'
+}
+
+test('방화벽 규칙은 지금 연결된 네트워크 종류를 모두 덮을 때만 이미 열린 것으로 본다', () => {
+  assert.equal(ruleCovers('Private', ['Public']), false, '개인 전용 규칙 + 공용 네트워크 (실제 보고된 상황)')
+  assert.equal(ruleCovers('Private', ['Private']), true)
+  assert.equal(ruleCovers('Any', ['Public']), true)
+  assert.equal(ruleCovers('Domain, Private', ['Private', 'DomainAuthenticated']), true)
+  assert.equal(ruleCovers('Domain, Private', ['Private', 'Public']), false)
+})
+
+test('Enable-RenewSsh.ps1 은 이 판정으로 규칙을 고르고, 새로 만드는 규칙은 모든 네트워크(Any)에 연다', () => {
+  const script = readFileSync(fileURLToPath(new URL('./Enable-RenewSsh.ps1', import.meta.url)), 'utf8')
+  assert.ok(script.includes('Test-RuleCoversNetwork'), '판정 사용')
+  assert.ok(/New-NetFirewallRule[^\n]*-Profile Any/.test(script), '-Profile Any')
+})
+
 test('정리', () => {
   rmSync(keyDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })
