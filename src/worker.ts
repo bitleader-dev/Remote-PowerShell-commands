@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { parseSet, type Command, type CommandSet } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
+import { missingDevSetup, openFolder, readDevEnv, runDevSetup, SETUP_DIR, type DevEnv, type DevSetupItem } from './infra/devSetup'
 import { writeHelpCopy } from './infra/helpDoc'
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
@@ -20,6 +21,9 @@ export interface Deps {
   pollMs: number
   resultsRoot: () => Promise<string>
   openSession: (pc: PcInfo, password: string | null) => Promise<PcSession>
+  devEnv: () => DevEnv
+  runDevSetup: (pc: PcInfo, items: DevSetupItem[]) => Promise<void>
+  openFolder: (path: string) => void
 }
 
 let overrides: Partial<Deps> = {}
@@ -76,6 +80,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       return configured && configured.trim() ? configured.trim() : defaultResultsRoot(process.env, homedir())
     },
     openSession: (pc, password) => openPcSession(pc, password, (line) => orca.log(line)),
+    devEnv: () => readDevEnv(),
+    runDevSetup: (pc, items) => runDevSetup(pc, items),
+    openFolder,
     ...overrides
   }
   const pcs = new PcStore(orca.storage as never, orca.secrets)
@@ -172,7 +179,25 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('ping', async () => ({ version: manifest.version }))
 
-  orca.panels.handle('pcs.list', async () => (await pcs.list()).map((p) => ({ ...p, connected: sessions.has(p.id), running: runs.get(p.id)?.runner.state.state === 'running' })))
+  orca.panels.handle('pcs.list', async () => {
+    const env = deps.devEnv()
+    return (await pcs.list()).map((p) => ({
+      ...p,
+      connected: sessions.has(p.id),
+      running: runs.get(p.id)?.runner.state.state === 'running',
+      devSetup: missingDevSetup(p, env)
+    }))
+  })
+  orca.panels.handle('pcs.devSetup', async ({ id }: { id: string }) => {
+    const pc = await requirePc(id)
+    const missing = missingDevSetup(pc, deps.devEnv())
+    if (missing.length) await deps.runDevSetup(pc, missing)
+    return { ok: true, devSetup: missingDevSetup(pc, deps.devEnv()) }
+  })
+  orca.panels.handle('setup.openFolder', async () => {
+    deps.openFolder(SETUP_DIR)
+    return { ok: true, path: SETUP_DIR }
+  })
   orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password?: string }) => pcs.add(pc, password ?? ''))
   orca.panels.handle('pcs.update', async ({ id, patch, password }: { id: string; patch: Partial<PcInput>; password?: string }) => {
     await dropSession(id)

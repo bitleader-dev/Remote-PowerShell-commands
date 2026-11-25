@@ -316,6 +316,58 @@ test('pcs.add 는 SSH PC 를 비밀번호 없이 받는다', async () => {
   await worker.deactivate()
 })
 
+function configureDev(o: { trusted: () => string; run?: (pc: { id: string }, items: string[]) => Promise<void>; opened?: string[] }) {
+  main.configure({
+    now: () => (t += 1000),
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => fakeSession({}),
+    devEnv: () => ({ trustedHosts: o.trusted(), pwshPath: 'C:\\pwsh.exe', fileExists: () => true }),
+    runDevSetup: async (pc, items) => o.run?.(pc, items),
+    openFolder: (path) => void o.opened?.push(path)
+  })
+}
+
+const devStorage = { pcs: [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'winrm', keyPath: '', local: false }] }
+
+test('pcs.list 는 PC마다 빠진 개발PC 설정을 싣는다', async () => {
+  configureDev({ trusted: () => 'other-pc' })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  const list = (await worker.request('pcs.list')) as { id: string; devSetup: string[] }[]
+  assert.deepEqual(list.map((p) => [p.id, p.devSetup]), [['localhost', []], ['test-pc-01', ['trustedhosts']]])
+  await worker.deactivate()
+})
+
+test('pcs.devSetup 은 빠진 것만 실행하고 다시 점검한 값을 돌려준다', async () => {
+  let trusted = ''
+  const ran: string[][] = []
+  configureDev({ trusted: () => trusted, run: async (_pc, items) => { ran.push(items); trusted = 'test-pc-01' } })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  const r = (await worker.request('pcs.devSetup', { id: 'test-pc-01' })) as { ok: boolean; devSetup: string[] }
+  assert.deepEqual(ran, [['trustedhosts']])
+  assert.deepEqual(r, { ok: true, devSetup: [] })
+  await worker.deactivate()
+})
+
+test('pcs.devSetup 실행이 실패하면 그 문장으로 거부한다', async () => {
+  configureDev({ trusted: () => '', run: async () => { throw new Error('TrustedHosts 등록: 관리자 권한 확인을 취소됨') } })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  await assert.rejects(worker.request('pcs.devSetup', { id: 'test-pc-01' }), /취소됨/)
+  await worker.deactivate()
+})
+
+test('setup.openFolder 는 플러그인 setup 폴더를 연다', async () => {
+  const opened: string[] = []
+  configureDev({ trusted: () => '', opened })
+  const worker = await mountWorker(main, { host: mockHost() })
+  const r = (await worker.request('setup.openFolder')) as { ok: boolean; path: string }
+  assert.equal(r.ok, true)
+  assert.ok(/[\\/]setup$/.test(r.path), r.path)
+  assert.deepEqual(opened, [r.path])
+  await worker.deactivate()
+})
+
 test('정리', () => {
   rmSync(root, { recursive: true, force: true })
 })
