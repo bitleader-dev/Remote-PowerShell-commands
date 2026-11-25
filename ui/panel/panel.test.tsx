@@ -26,7 +26,8 @@ function hostWith(calls: { name: string; input: unknown }[]) {
         calls.push({ name: 'pcs.test', input })
         return { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }
       },
-      'sets.open': record('sets.open')
+      'sets.open': record('sets.open'),
+      'help.open': record('help.open')
     }
   })
 }
@@ -86,6 +87,30 @@ test('SSH PC 를 WinRM 으로 바꾸는 수정 폼은 비밀번호가 필요하�
   await view.select({ label: '연결 방식' }, 'winrm')
   assert.ok(view.find({ text: /비밀번호를 입력해야 한다/ }))
   assert.equal(view.find({ text: /저장된 비밀번호를 그대로 쓴다/ }), null)
+  await view.unmount()
+})
+
+test('「도움말」 을 누르면 help.open 요청을 보낸다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ text: '도움말' })
+  assert.equal(calls.filter((c) => c.name === 'help.open').length, 1)
+  await view.unmount()
+})
+
+test('help.open 이 실패하면 오류 문장을 보인다', async () => {
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [],
+      'sets.list': () => ({ workspaceId: null, root: null, files: [] }),
+      'help.open': () => {
+        throw new Error('열린 작업 폴더가 없다. Orca 에서 작업 폴더를 연 뒤 다시 누른다.')
+      }
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ text: '도움말' })
+  assert.ok(view.find({ text: /열린 작업 폴더가 없다/ }))
   await view.unmount()
 })
 

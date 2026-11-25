@@ -1,4 +1,4 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -9,6 +9,6 @@ export async function writeHelpCopy(workspaceRoot: string): Promise<string> {
   const dir = join(workspaceRoot, HELP_DIR)
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, '.gitignore'), '*\n', 'utf8')
-  await copyFile(HELP_SOURCE, join(dir, 'help.md'))
+  await writeFile(join(dir, 'help.md'), await readFile(HELP_SOURCE))
   return `${HELP_DIR}/help.md`
 }

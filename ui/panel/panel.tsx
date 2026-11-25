@@ -114,6 +114,10 @@ async function testPc(pc: PcRow): Promise<void> {
   await refresh()
 }
 
+async function openHelp(): Promise<void> {
+  await request('help.open')
+}
+
 async function removePc(pc: PcRow): Promise<void> {
   await request('pcs.remove', { id: pc.id })
   set(message, { tone: 'neutral', text: `${pc.name} 를 지웠다` })
@@ -202,6 +206,9 @@ export default function Panel() {
       <Row justify="between" align="center">
         <Text weight="semibold">원격PC</Text>
         <Row gap="xs">
+          <Button size="sm" variant="ghost" icon="book" tooltip="연결 설정 도움말을 탭으로 연다" onPress={() => guarded(openHelp)}>
+            도움말
+          </Button>
           <Button size="sm" variant="ghost" onPress={() => guarded(refresh)}>
             새로고침
           </Button>
