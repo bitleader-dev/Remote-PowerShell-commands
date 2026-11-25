@@ -117,5 +117,5 @@ test('알 수 없는 연산은 unknown_op 오류', async () => {
 
 test('정리', async () => {
   await bridge.close()
-  rmSync(work, { recursive: true, force: true })
+  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })
