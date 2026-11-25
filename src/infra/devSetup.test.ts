@@ -60,7 +60,7 @@ test('winget 명령은 동의 질문 없이 조용히 설치한다', () => {
 })
 
 test('위험 문자가 든 호스트는 실행하지 않는다', () => {
-  assert.throws(() => devSetupCommands({ ...winrmPc, host: "x';calc" }, ['trustedhosts'], SETUP_DIR))
+  assert.throws(() => devSetupCommands({ ...winrmPc, host: "x';calc" }, ['trustedhosts'], SETUP_DIR), /쓸 수 없는 문자/)
 })
 
 test('시간 제한을 넘기면 시간 초과 오류', async () => {
@@ -70,7 +70,7 @@ test('시간 제한을 넘기면 시간 초과 오류', async () => {
 
 test('UAC 를 취소하면 취소됨 오류', async () => {
   const run = async (_c: CommandSpec) => ({ code: 1, timedOut: false, output: 'Start-Process : 작업이 사용자에 의해 취소되었습니다.' })
-  await assert.rejects(runDevSetup(winrmPc, ['trustedhosts'], run), /취소/)
+  await assert.rejects(runDevSetup(winrmPc, ['trustedhosts'], run), /관리자 권한 확인을 취소됨/)
 })
 
 test('reg.exe 출력에서 trusted_hosts 값을 읽는다', () => {
@@ -89,7 +89,12 @@ test('관리자 실행 명령은 PowerShell 문법으로 해석된다', () => {
 })
 
 test('실제 reg.exe 조회는 값이 없으면 빈 문자열을 돌려준다', () => {
-  assert.equal(typeof readTrustedHosts(), 'string')
+  const r = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-Command', "[string](Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WSMAN\\Client' -Name trusted_hosts -ErrorAction SilentlyContinue).trusted_hosts"],
+    { encoding: 'utf8' }
+  )
+  assert.equal(readTrustedHosts(), r.stdout.trim())
 })
 
 test('실제 New-RenewSshKey.ps1 실행으로 키 경로에 키를 만든다', async () => {
