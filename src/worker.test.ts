@@ -259,6 +259,17 @@ test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => 
   await worker.deactivate()
 })
 
+test('pcs.add 는 SSH PC 를 비밀번호 없이 받는다', async () => {
+  const host = mockHost()
+  const worker = await mountWorker(main, { host })
+  await worker.request('pcs.add', { pc: { name: 'SSH', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\renew_ed25519' } })
+  const list = (await worker.request('pcs.list')) as { id: string; transport: string; keyPath: string }[]
+  assert.equal(list[1].transport, 'ssh')
+  assert.equal(list[1].keyPath, 'C:\\keys\\renew_ed25519')
+  assert.equal(Object.keys(host.data().secrets ?? {}).length, 0)
+  await worker.deactivate()
+})
+
 test('정리', () => {
   rmSync(root, { recursive: true, force: true })
 })

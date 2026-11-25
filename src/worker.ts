@@ -172,7 +172,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('ping', async () => ({ version: manifest.version }))
 
   orca.panels.handle('pcs.list', async () => (await pcs.list()).map((p) => ({ ...p, connected: sessions.has(p.id), running: runs.get(p.id)?.runner.state.state === 'running' })))
-  orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password: string }) => pcs.add(pc, password))
+  orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password?: string }) => pcs.add(pc, password ?? ''))
   orca.panels.handle('pcs.update', async ({ id, patch, password }: { id: string; patch: Partial<PcInput>; password?: string }) => {
     await dropSession(id)
     return pcs.update(id, patch, password)

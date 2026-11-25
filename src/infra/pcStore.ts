@@ -13,24 +13,33 @@ export interface SecretStore {
   delete(key: string): Promise<void>
 }
 
+export type Transport = 'winrm' | 'ssh'
+
 export interface PcInfo {
   id: string
   name: string
   host: string
   user: string
   workDir: string
+  transport: Transport
+  keyPath: string
   local: boolean
 }
 
-export type PcInput = Omit<PcInfo, 'id' | 'local'>
+export type PcInput = Omit<PcInfo, 'id' | 'local' | 'transport' | 'keyPath'> & { transport?: Transport; keyPath?: string }
 
-const LOCALHOST: PcInfo = { id: LOCALHOST_ID, name: '개발PC (localhost)', host: 'localhost', user: '', workDir: DEFAULT_WORK_DIR, local: true }
+const LOCALHOST: PcInfo = { id: LOCALHOST_ID, name: '개발PC (localhost)', host: 'localhost', user: '', workDir: DEFAULT_WORK_DIR, transport: 'winrm', keyPath: '', local: true }
 
 const secretKey = (id: string) => `pc:${id}:password`
 
-function validate(input: PcInput): void {
-  if (!input.host.trim()) throw new Error('호스트가 비었다')
-  if (!input.user.trim()) throw new Error('사용자가 비었다')
+function normalize(p: Partial<PcInfo> & Pick<PcInfo, 'id'>): PcInfo {
+  return { ...p, transport: p.transport === 'ssh' ? 'ssh' : 'winrm', keyPath: (p.keyPath ?? '').trim() } as PcInfo
+}
+
+function validate(pc: PcInfo): void {
+  if (!pc.host.trim()) throw new Error('호스트가 비었다')
+  if (!pc.user.trim()) throw new Error('사용자가 비었다')
+  if (pc.transport === 'ssh' && !pc.keyPath) throw new Error('SSH 개인키 파일 경로가 비었다')
 }
 
 export class PcStore {
@@ -41,7 +50,7 @@ export class PcStore {
 
   private async saved(): Promise<PcInfo[]> {
     const raw = await this.kv.get(PCS_KEY)
-    return Array.isArray(raw) ? (raw as PcInfo[]) : []
+    return Array.isArray(raw) ? (raw as PcInfo[]).map(normalize) : []
   }
 
   private async save(list: PcInfo[]): Promise<void> {
@@ -59,14 +68,14 @@ export class PcStore {
   }
 
   async add(input: PcInput, password: string): Promise<PcInfo> {
-    validate(input)
     const saved = await this.saved()
     const taken = new Set([LOCALHOST_ID, ...saved.map((p) => p.id)])
     const base = input.host.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'pc'
     let id = base
     for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
-    const pc: PcInfo = { ...input, host: input.host.trim(), user: input.user.trim(), workDir: input.workDir || DEFAULT_WORK_DIR, id, local: false }
-    await this.secrets.set(secretKey(id), password)
+    const pc = normalize({ ...input, host: input.host.trim(), user: input.user.trim(), workDir: input.workDir || DEFAULT_WORK_DIR, id, local: false })
+    validate(pc)
+    if (pc.transport === 'winrm') await this.secrets.set(secretKey(id), password)
     await this.save([...saved, pc])
     return pc
   }
@@ -75,9 +84,13 @@ export class PcStore {
     const list = await this.list()
     const current = list.find((p) => p.id === id)
     if (!current) throw new Error(`PC ${id} 가 없다`)
-    const next: PcInfo = { ...current, ...patch, id, local: current.local }
-    if (!next.local) validate(next)
-    if (password !== undefined && !next.local) await this.secrets.set(secretKey(id), password)
+    const next = normalize({ ...current, ...patch, id, local: current.local })
+    if (!next.local) {
+      validate(next)
+      if (next.transport === 'ssh') await this.secrets.delete(secretKey(id))
+      else if (password !== undefined) await this.secrets.set(secretKey(id), password)
+      else if ((await this.secrets.get(secretKey(id))) === null) throw new Error('WinRM 연결에는 비밀번호가 필요하다')
+    }
     await this.save(list.map((p) => (p.id === id ? next : p)))
     return next
   }
