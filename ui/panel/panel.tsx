@@ -213,7 +213,7 @@ function PcForm() {
   const ssh = f.transport === 'ssh'
   const wasSsh = editing && read(pcs).find((p) => p.id === read(editingId))?.transport === 'ssh'
   const description = ssh
-    ? '개발PC에서 setup\\New-RenewSshKey.ps1 로 키를 만들고, 원격PC에서 setup\\Enable-RenewSsh.ps1 로 공개키를 등록한다. 개발PC에 PowerShell 7 이 필요하다.'
+    ? '추가한 뒤 PC 카드의 「설정」 으로 개발PC 준비(PowerShell 7·키)를 하고, 원격PC에서 setup\\Enable-RenewSsh.ps1 로 공개키(.pub)를 등록한다.'
     : wasSsh
       ? 'SSH 에서 WinRM 으로 바꾸면 저장된 비밀번호가 없어 비밀번호를 입력해야 한다. 원격PC에서 setup\\Enable-RenewRemote.ps1 을 먼저 실행한다.'
       : editing

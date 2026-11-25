@@ -41,10 +41,11 @@ orca plugin dev load . --approve <지문>
 1. **원격PC** — `setup\Enable-RenewRemote.ps1`
    - `Enable-PSRemoting`(WinRM 서비스·방화벽 5985), `LocalAccountTokenFilterPolicy=1`(로컬 관리자 계정의 원격 관리자 권한), 실행 정책이 Restricted·AllSigned·Undefined 면 `RemoteSigned`
    - 되돌리기: `setup\Enable-RenewRemote.ps1 -Undo`
-2. **개발PC** — `setup\Add-DevTrustedHost.ps1 -Hosts <원격PC 이름>`
+2. 사이드바 패널 「＋ PC」 에서 연결 방식 `WinRM` 을 고르고 이름·호스트·사용자·비밀번호·원격 작업 폴더를 넣어 추가한다.
+3. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: TrustedHosts」 가 보이면 「설정」 을 누른다(관리자 확인 창에서 「예」). 직접 하려면 개발PC 관리자 PowerShell 에서 `setup\Add-DevTrustedHost.ps1 -Hosts <원격PC 이름>`
    - 워크그룹에서는 개발PC가 원격PC를 TrustedHosts 에 올려야 접속된다(WinRM 서비스가 꺼져 있으면 켠다)
    - 되돌리기: `setup\Add-DevTrustedHost.ps1 -Undo`
-3. 사이드바 패널 「＋ PC」 에서 연결 방식 `WinRM` 을 고르고 이름·호스트·사용자·비밀번호·원격 작업 폴더를 넣은 뒤 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / WinRM 꺼짐 / TrustedHosts / 계정)을 안내한다.
+4. 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / WinRM 꺼짐 / TrustedHosts / 계정)을 안내한다.
 
 비밀번호는 Orca 암호화 저장소(`secrets`)에만 두고, PowerShell 브리지에는 표준 입력으로만 넘긴다. 「터미널로 열기」 는 비밀번호를 넘기지 않고 `Get-Credential` 로 다시 묻는다.
 
@@ -52,12 +53,13 @@ orca plugin dev load . --approve <지문>
 
 비밀번호 대신 키 파일로 인증한다. 암호가 걸린 키·비밀번호 인증은 지원하지 않는다.
 
-1. **개발PC** — `setup\New-RenewSshKey.ps1` (관리자 불필요)
-   - `%USERPROFILE%\.ssh\renew_ed25519`(암호 없음)를 만들고 공개키 한 줄을 출력한다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. `-Path` 로 위치를 바꿀 수 있다.
-2. **원격PC** — `setup\Enable-RenewSsh.ps1 -PublicKey '<1번이 출력한 줄>'` (또는 `-PublicKeyFile <.pub 경로>`)
+1. 사이드바 패널 「＋ PC」 에서 연결 방식 `SSH` 를 고르고 이름·호스트·사용자(원격PC 관리자 계정)·개인키 파일(키를 둘 전체 경로 — 아직 없어도 된다)·원격 작업 폴더를 넣어 추가한다.
+2. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: …」 가 보이면 「설정」 을 누른다. PowerShell 7 이 없으면 `winget` 으로 설치하고, 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 을 만든다(관리자 불필요). 직접 하려면 `setup\New-RenewSshKey.ps1`
+   - 스크립트는 `%USERPROFILE%\.ssh\renew_ed25519`(암호 없음)를 만들고 공개키 한 줄을 출력한다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. `-Path` 로 위치를 바꿀 수 있다.
+3. **원격PC** — `.pub` 파일을 복사해 `setup\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>` (또는 `-PublicKey '<공개키 한 줄>'`)
    - OpenSSH 서버 설치·sshd 자동 시작, 방화벽 22, PowerShell 7 이 없으면 `winget` 으로 설치, `sshd_config` 에 PowerShell 서브시스템 줄, `administrators_authorized_keys` 에 공개키(권한은 Administrators·SYSTEM 만)
    - 되돌리기: `setup\Enable-RenewSsh.ps1 -Undo` — 이 스크립트가 넣은 줄·규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌리며, 이 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다
-3. 사이드바 패널 「＋ PC」 에서 연결 방식 `SSH` 를 고르고 이름·호스트·사용자(원격PC 관리자 계정)·개인키 파일(1번의 전체 경로)·원격 작업 폴더를 넣은 뒤 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / SSH 꺼짐 / 키 거부 / 호스트 키 바뀜 / 서브시스템 없음 / 개발PC pwsh 없음 / 키 파일 없음)을 안내한다.
+4. 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / SSH 꺼짐 / 키 거부 / 호스트 키 바뀜 / 서브시스템 없음 / 개발PC pwsh 없음 / 키 파일 없음)을 안내한다.
 
 처음 연결하는 원격PC의 호스트 키는 개발PC `known_hosts` 에 자동으로 등록하고, 그 뒤 바뀐 키는 거부한다(원격PC를 다시 설치했으면 `ssh-keygen -R <호스트>`). 「터미널로 열기」 는 `pwsh` 에서 `Enter-PSSession -HostName … -KeyFilePath …` 로 연다. 명령 실행·복사·로그·콘솔·재부팅 대기는 WinRM 과 같게 동작한다.
 
