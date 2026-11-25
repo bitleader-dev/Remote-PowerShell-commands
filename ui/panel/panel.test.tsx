@@ -3,7 +3,7 @@ import * as panel from './panel'
 
 function hostWith(calls: { name: string; input: unknown }[]) {
   let pcs = [
-    { id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false },
+    { id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false, winrm: 'stopped' },
     { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false, connected: true, running: true },
     { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', local: false, connected: false, running: false, devSetup: ['pwsh', 'sshkey'] }
   ]
@@ -29,6 +29,11 @@ function hostWith(calls: { name: string; input: unknown }[]) {
       'sets.open': record('sets.open'),
       'help.open': record('help.open'),
       'setup.openFolder': record('setup.openFolder'),
+      'pcs.winrm': (input: { on: boolean }) => {
+        calls.push({ name: 'pcs.winrm', input })
+        pcs = pcs.map((p) => (p.local ? { ...p, winrm: input.on ? 'running' : 'stopped' } : p))
+        return { ok: true, winrm: input.on ? 'running' : 'stopped' }
+      },
       'pcs.devSetup': (input: unknown) => {
         calls.push({ name: 'pcs.devSetup', input })
         return { ok: true, devSetup: [] }
@@ -137,6 +142,19 @@ test('빠진 개발PC 설정이 있는 카드에만 안내와 「설정」 버�
   await view.press({ text: '설정' })
   assert.deepEqual(calls.filter((c) => c.name === 'pcs.devSetup').map((c) => c.input), [{ id: 'ssh-pc-03' }])
   assert.ok(view.find({ text: /테스트 3: 개발PC 설정을 마쳤다/ }))
+  await view.unmount()
+})
+
+test('개발PC 카드에만 WinRM 서비스 상태와 토글이 보이고, 토글하면 pcs.winrm 을 부른다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  assert.ok(view.find({ text: '중지됨' }))
+  assert.equal(view.findAll({ label: 'WinRM 서비스' }).length, 1)
+  assert.equal(view.valueOf({ label: 'WinRM 서비스' }), false)
+  await view.toggle({ label: 'WinRM 서비스' })
+  assert.deepEqual(calls.filter((c) => c.name === 'pcs.winrm').map((c) => c.input), [{ on: true }])
+  assert.ok(view.find({ text: '실행 중' }))
+  assert.equal(view.valueOf({ label: 'WinRM 서비스' }), true)
   await view.unmount()
 })
 

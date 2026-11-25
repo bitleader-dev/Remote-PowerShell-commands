@@ -14,6 +14,7 @@ import {
   Row,
   set,
   Stack,
+  Switch,
   Text,
   type PanelContext
 } from 'orca'
@@ -30,7 +31,11 @@ interface PcRow {
   connected: boolean
   running: boolean
   devSetup?: string[]
+  winrm?: 'running' | 'stopped' | 'starting' | 'stopping' | 'unknown'
 }
+
+const WINRM_LABELS: Record<string, string> = { running: '실행 중', stopped: '중지됨', starting: '시작 중', stopping: '중지 중', unknown: '알 수 없음' }
+const winRmBusy = atom(false)
 
 const DEV_SETUP_LABELS: Record<string, string> = { trustedhosts: 'TrustedHosts', pwsh: 'PowerShell 7', sshkey: 'SSH 키' }
 
@@ -121,6 +126,18 @@ async function openHelp(): Promise<void> {
   await request('help.open')
 }
 
+async function toggleWinRm(on: boolean): Promise<void> {
+  set(winRmBusy, true)
+  set(message, { tone: 'neutral', text: `WinRM 서비스를 ${on ? '켜는' : '끄는'} 중… 관리자 확인 창이 뜨면 「예」를 누른다.` })
+  try {
+    const r = await request<{ ok: boolean; winrm: string }>('pcs.winrm', { on })
+    set(message, { tone: 'success', text: `WinRM 서비스: ${WINRM_LABELS[r.winrm] ?? r.winrm}` })
+    await refresh()
+  } finally {
+    set(winRmBusy, false)
+  }
+}
+
 async function openSetupFolder(): Promise<void> {
   await request('setup.openFolder')
 }
@@ -161,6 +178,17 @@ function PcCard({ pc }: { pc: PcRow }) {
         <Text muted size="xs">
           {pc.local ? '개발PC · 원격 세션 없이 실행' : `${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}
         </Text>
+        {pc.local && pc.winrm ? (
+          <Row gap="xs" align="center">
+            <Switch
+              label="WinRM 서비스"
+              checked={pc.winrm === 'running'}
+              disabled={read(winRmBusy) || pc.winrm === 'starting' || pc.winrm === 'stopping'}
+              onChange={(on) => guarded(() => toggleWinRm(on))}
+            />
+            <Text muted size="xs">{WINRM_LABELS[pc.winrm] ?? pc.winrm}</Text>
+          </Row>
+        ) : null}
         {pc.devSetup?.length ? (
           <Row gap="xs" align="center">
             <Text size="xs" tone="warning">{`개발PC 설정 필요: ${pc.devSetup.map((k) => DEV_SETUP_LABELS[k] ?? k).join(' · ')}`}</Text>
