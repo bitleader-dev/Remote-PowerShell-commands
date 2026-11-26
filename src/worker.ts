@@ -114,6 +114,15 @@ export default function activate(orca: OrcaWorkerApi): void {
   const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
   const uploads = new Map<string, UploadJob | null>()
   const cancelRequested = new Set<string>()
+  const starting = new Set<string>()
+
+  function busy(pcId: string): boolean {
+    return starting.has(pcId) || runs.get(pcId)?.runner.state.state === 'running'
+  }
+
+  function requireNotBusy(pcId: string, what: string): void {
+    if (busy(pcId)) throw new Error(`실행 중에는 ${what} 할 수 없다 — 실행이 끝나거나 중지한 뒤 다시 한다`)
+  }
 
   async function requirePc(pcId: string): Promise<PcInfo> {
     const pc = await pcs.get(pcId)
@@ -201,7 +210,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   function requireIdleRun(pcId: string): RunEntry {
     const e = runs.get(pcId)
     if (!e) throw new Error('이 PC 에 실행 기록이 없다')
-    if (e.runner.state.state === 'running') throw new Error('실행 중이다')
+    if (busy(pcId)) throw new Error('실행 중이다')
     return e
   }
 
@@ -212,7 +221,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return (await pcs.list()).map((p) => ({
       ...p,
       connected: sessions.has(p.id),
-      running: runs.get(p.id)?.runner.state.state === 'running',
+      running: busy(p.id),
       devSetup: missingDevSetup(p, env)
     }))
   })
@@ -237,15 +246,18 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password?: string }) => pcs.add(pc, password ?? ''))
   orca.panels.handle('pcs.update', async ({ id, patch, password }: { id: string; patch: Partial<PcInput>; password?: string }) => {
+    requireNotBusy(id, 'PC 를 수정')
     await dropSession(id)
     return pcs.update(id, patch, password)
   })
   orca.panels.handle('pcs.remove', async ({ id }: { id: string }) => {
+    requireNotBusy(id, 'PC 를 삭제')
     await dropSession(id)
     await pcs.remove(id)
     return { ok: true }
   })
   orca.panels.handle('pcs.test', async ({ id }: { id: string }) => {
+    if (busy(id)) return { ok: false, kind: 'error', message: '실행 중에는 연결 확인을 할 수 없다 — 실행이 끝나거나 중지한 뒤 다시 한다' }
     await dropSession(id)
     try {
       await session(id)
@@ -259,29 +271,36 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('run.start', async ({ pcId, setText }: { pcId: string; setText: string }) => {
     const parsed = parseSet(setText)
     if (!parsed.ok) return { ok: false, errors: parsed.errors }
-    if (runs.get(pcId)?.runner.state.state === 'running') return { ok: false, errors: ['이 PC 에서 이미 실행 중이다'] }
-    const pc = await requirePc(pcId)
-    let s: PcSession
+    if (busy(pcId)) return { ok: false, errors: ['이 PC 에서 이미 실행 중이다'] }
+    starting.add(pcId)
+    orca.panels.post('pcs.changed', { pcId })
     try {
-      s = await session(pcId)
-    } catch (e) {
-      return { ok: false, errors: [(e as Error).message] }
-    }
-    const runId = makeRunId(deps.now())
-    const collectDir = new ResultStore(await deps.resultsRoot()).runDir(pcId, runId)
-    const entry: RunEntry = { pc, set: parsed.set, runId, collectDir, runner: undefined as never }
-    entry.runner = new Runner(parsed.set, s.executor(runId, parsed.set.remoteDir, collectDir), {
-      now: deps.now,
-      sleep: deps.sleep,
-      pollMs: deps.pollMs,
-      onChange: () => {
-        orca.panels.post('run.changed', { pcId, run: view(entry) })
-        void updateStatusBar(entry)
+      const pc = await requirePc(pcId)
+      let s: PcSession
+      try {
+        s = await session(pcId)
+      } catch (e) {
+        return { ok: false, errors: [(e as Error).message] }
       }
-    })
-    runs.set(pcId, entry)
-    launch(entry, () => entry.runner.start())
-    return { ok: true, runId }
+      const runId = makeRunId(deps.now())
+      const collectDir = new ResultStore(await deps.resultsRoot()).runDir(pcId, runId)
+      const entry: RunEntry = { pc, set: parsed.set, runId, collectDir, runner: undefined as never }
+      entry.runner = new Runner(parsed.set, s.executor(runId, parsed.set.remoteDir, collectDir), {
+        now: deps.now,
+        sleep: deps.sleep,
+        pollMs: deps.pollMs,
+        onChange: () => {
+          orca.panels.post('run.changed', { pcId, run: view(entry) })
+          void updateStatusBar(entry)
+        }
+      })
+      runs.set(pcId, entry)
+      launch(entry, () => entry.runner.start())
+      return { ok: true, runId }
+    } finally {
+      starting.delete(pcId)
+      orca.panels.post('pcs.changed', { pcId })
+    }
   })
   orca.panels.handle('run.status', async ({ pcId }: { pcId: string }) => {
     const e = runs.get(pcId)

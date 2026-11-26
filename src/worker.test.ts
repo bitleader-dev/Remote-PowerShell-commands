@@ -560,6 +560,145 @@ test('pcs.winrm 실행이 실패하면 그 문장으로 거부한다', async () 
   await worker.deactivate()
 })
 
+function holdSession(closes: string[], id = 'hold'): PcSession {
+  let cancelled = false
+  const giveUp = Date.now() + 5000
+  return {
+    ...fakeSession({}),
+    executor: () =>
+      ({
+        start: async (cmd: Command) => ({ id: cmd.id }),
+        poll: async () => (cancelled || Date.now() > giveUp ? { state: 'done', exitCode: -1, stdout: '', stderr: '' } : { state: 'running' }),
+        cancel: async () => {
+          cancelled = true
+        },
+        reboot: async () => {},
+        waitReboot: async () => true
+      }) as Executor,
+    close: async () => {
+      closes.push(id)
+    }
+  }
+}
+
+function gatedOpen(make: () => PcSession) {
+  const waiters: (() => void)[] = []
+  const gate = {
+    opens: 0,
+    fail: false,
+    release: null as (() => void) | null
+  }
+  main.configure({
+    now: () => (t += 1),
+    sleep: () => new Promise((r) => setTimeout(r, 2)),
+    pollMs: 1,
+    openSession: async () => {
+      gate.opens++
+      await new Promise<void>((r) => {
+        waiters.push(r)
+        gate.release = () => {
+          gate.release = null
+          waiters.splice(0).forEach((w) => w())
+        }
+      })
+      if (gate.fail) throw new Error('연결 실패')
+      return make()
+    }
+  })
+  return gate
+}
+
+const changedCount = (worker: { posts: { event: string }[] }) => worker.posts.filter((p) => p.event === 'pcs.changed').length
+
+test('연결이 열리는 중 같은 PC 의 run.start·retryFrom·skip 은 거부되고 연결은 한 번만 열린다', async () => {
+  const closes: string[] = []
+  const gate = gatedOpen(() => holdSession(closes))
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const first = worker.request('run.start', { pcId: PC, setText: smoke }) as Promise<{ ok: boolean }>
+  await waitFor(() => (gate.release ? true : undefined), 'opening')
+  const second = (await Promise.race([
+    worker.request('run.start', { pcId: PC, setText: smoke }),
+    new Promise((r) => setTimeout(() => r({ ok: 'pending' }), 300))
+  ])) as { ok: boolean; errors?: string[] }
+  assert.equal(second.ok, false)
+  assert.match(second.errors?.join(' ') ?? '', /이미 실행 중/)
+  gate.release!()
+  assert.equal((await first).ok, true)
+  assert.equal(gate.opens, 1)
+  await worker.request('run.stop', { pcId: PC })
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+
+  await worker.request('pcs.update', { id: PC, patch: {} })
+  const again = worker.request('run.start', { pcId: PC, setText: smoke }) as Promise<{ ok: boolean }>
+  await waitFor(() => (gate.release ? true : undefined), 'opening again')
+  await assert.rejects(worker.request('run.retryFrom', { pcId: PC, id: 'c1' }), /실행 중/)
+  await assert.rejects(worker.request('run.skip', { pcId: PC, id: 'c1' }), /실행 중/)
+  gate.release!()
+  assert.equal((await again).ok, true)
+  await worker.request('run.stop', { pcId: PC })
+  await waitFor(() => worker.posts.filter((p) => p.event === 'run.finished').length === 2 || undefined, 'finished again')
+  await worker.deactivate()
+})
+
+test('연결이 열리는 중 pcs.list 는 그 PC 를 실행 중으로 보이고, 시작 중 표시를 잡을 때 pcs.changed 를 보낸다', async () => {
+  const gate = gatedOpen(() => holdSession([]))
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const before = changedCount(worker)
+  const started = worker.request('run.start', { pcId: PC, setText: smoke }) as Promise<{ ok: boolean }>
+  await waitFor(() => (gate.release ? true : undefined), 'opening')
+  const rows = (await worker.request('pcs.list')) as { id: string; running: boolean }[]
+  assert.equal(rows.find((r) => r.id === PC)?.running, true)
+  assert.ok(changedCount(worker) > before, '시작 중 표시를 잡을 때 pcs.changed 가 없다')
+  gate.release!()
+  await started
+  await worker.request('run.stop', { pcId: PC })
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+  await worker.deactivate()
+})
+
+test('연결 실패로 끝난 run.start 는 시작 중 표시를 풀고 pcs.changed 를 보내며, 다시 run.start 할 수 있다', async () => {
+  const gate = gatedOpen(() => holdSession([]))
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  gate.fail = true
+  const failed = worker.request('run.start', { pcId: PC, setText: smoke }) as Promise<{ ok: boolean }>
+  await waitFor(() => (gate.release ? true : undefined), 'opening')
+  const before = changedCount(worker)
+  gate.release!()
+  assert.equal((await failed).ok, false)
+  assert.ok(changedCount(worker) > before, '시작 중 표시를 풀 때 pcs.changed 가 없다')
+  const rows = (await worker.request('pcs.list')) as { id: string; running: boolean }[]
+  assert.equal(rows.find((r) => r.id === PC)?.running, false)
+  gate.fail = false
+  const again = worker.request('run.start', { pcId: PC, setText: smoke }) as Promise<{ ok: boolean }>
+  await waitFor(() => (gate.release ? true : undefined), 'opening again')
+  gate.release!()
+  assert.equal((await again).ok, true)
+  await worker.request('run.stop', { pcId: PC })
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+  await worker.deactivate()
+})
+
+test('실행 중인 PC 의 pcs.test·pcs.update·pcs.remove 는 세션을 닫지 않고 거부되며, 실행이 끝나면 pcs.test 가 다시 연결한다', async () => {
+  const closes: string[] = []
+  main.configure({ now: () => (t += 1), sleep: () => new Promise((r) => setTimeout(r, 2)), pollMs: 1, openSession: async () => holdSession(closes) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  assert.equal(((await worker.request('run.start', { pcId: PC, setText: smoke })) as { ok: boolean }).ok, true)
+  const test1 = (await worker.request('pcs.test', { id: PC })) as { ok: boolean; message?: string }
+  assert.equal(test1.ok, false)
+  assert.match(test1.message ?? '', /실행 중/)
+  await assert.rejects(worker.request('pcs.update', { id: PC, patch: { name: '바뀜' } }), /실행 중/)
+  await assert.rejects(worker.request('pcs.remove', { id: PC }), /실행 중/)
+  assert.deepEqual(closes, [])
+  const rows = (await worker.request('pcs.list')) as { id: string; name: string }[]
+  assert.equal(rows.find((r) => r.id === PC)?.name, 'SSH 테스트')
+  await worker.request('run.stop', { pcId: PC })
+  const done = await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+  assert.equal((done.payload as { run: { state: string } }).run.state, 'cancelled')
+  assert.equal(((await worker.request('pcs.test', { id: PC })) as { ok: boolean }).ok, true)
+  assert.deepEqual(closes, ['hold'])
+  await worker.deactivate()
+})
+
 test('정리', () => {
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })
