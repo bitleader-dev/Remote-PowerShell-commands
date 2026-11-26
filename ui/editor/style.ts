@@ -58,9 +58,9 @@ input.invalid { border-color: var(--err); }
 .q li.running, .q li.rebooting { border-color: var(--run); }
 .q li.failed { border-color: var(--err); }
 .q li.disabled { opacity: .55; }
-.q li.drop { outline: 2px dashed var(--pri); }
 .q li[data-drag] { cursor: grab; }
-.q li.lifted { opacity: .5; }
+.q.sorting li { transition: transform .18s ease; }
+.q.sorting li.lifted { transition: none; position: relative; z-index: 2; box-shadow: 0 6px 18px rgba(0,0,0,.45); border-color: var(--pri); }
 body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
 .q .head { display: flex; align-items: center; gap: 6px; }
 .q .grip { color: var(--mute); cursor: grab; user-select: none; }

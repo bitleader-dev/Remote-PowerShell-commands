@@ -715,37 +715,43 @@ function wireSplitters(): void {
 }
 
 function wireDrag(): void {
-  const rowAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('#list li[data-drag]') as HTMLElement | null
   document.body.addEventListener('mousedown', (down) => {
     if (down.button !== 0 || (down.target as HTMLElement).closest('input,button,select,textarea,a')) return
     const src = (down.target as HTMLElement).closest('#list li[data-drag]') as HTMLElement | null
     if (!src) return
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('#list > li[data-id]'))
+    const from = rows.indexOf(src)
+    const mids = rows.map((li) => { const r = li.getBoundingClientRect(); return r.top + r.height / 2 })
+    const step = src.getBoundingClientRect().height + parseFloat(getComputedStyle(src).marginBottom)
     let dragging = false
-    let over: HTMLElement | null = null
+    let to = from
     const move = (e: MouseEvent) => {
       if (!dragging) {
         if (Math.abs(e.clientX - down.clientX) + Math.abs(e.clientY - down.clientY) < 5) return
         dragging = true
         window.getSelection()?.removeAllRanges()
         document.body.classList.add('dragging')
+        $('#list').classList.add('sorting')
         src.classList.add('lifted')
       }
       e.preventDefault()
-      const li = rowAt(e.clientX, e.clientY)
-      if (li === over) return
-      over?.classList.remove('drop')
-      over = li && li !== src ? li : null
-      over?.classList.add('drop')
+      const dy = e.clientY - down.clientY
+      src.style.transform = `translateY(${dy}px)`
+      to = mids.filter((m, i) => i !== from && m < mids[from] + dy).length
+      rows.forEach((li, i) => {
+        if (i === from) return
+        const shift = i < from ? (i >= to ? step : 0) : i - 1 < to ? -step : 0
+        li.style.transform = shift ? `translateY(${shift}px)` : ''
+      })
     }
     const up = () => {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
       document.body.classList.remove('dragging')
+      document.getElementById('list')?.classList.remove('sorting')
       src.classList.remove('lifted')
-      over?.classList.remove('drop')
-      const s = set()
-      if (!dragging || !over || !s) return
-      const to = s.commands.findIndex((c) => c.id === over?.dataset.id)
+      rows.forEach((li) => (li.style.transform = ''))
+      if (!dragging || to === from) return
       editSet(state.doc, (x) => moveCommand(x, src.dataset.id ?? '', to))
       renderCommands()
     }
