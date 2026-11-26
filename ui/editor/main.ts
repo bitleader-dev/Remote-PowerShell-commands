@@ -1,7 +1,7 @@
 import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, targetGate, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -38,7 +38,6 @@ const plugin = orca.plugin
 const request = <T>(name: string, input?: unknown, timeoutMs?: number) =>
   plugin.request(name as never, input as never, (timeoutMs ? { timeoutMs } : undefined) as never) as unknown as Promise<T>
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T
 
 const state = {
@@ -47,6 +46,7 @@ const state = {
   pcId: localStorage.getItem('renew.pc') ?? '',
   run: null as RunSnapshot | null,
   starting: false,
+  sacWarning: null as string | null,
   tab: 'commands' as Tab,
   editing: null as Command | 'new' | null,
   notice: '',
@@ -86,6 +86,25 @@ function pc(): PcRow | undefined {
 
 function running(): boolean {
   return state.run?.state === 'running'
+}
+
+function stepSac(ev: SacEvent): void {
+  state.sacWarning = sacStep(state.sacWarning, ev).warning
+  renderLeft()
+}
+
+async function startRun(extra: { allowSmartAppControl?: true }): Promise<void> {
+  state.runLines = []
+  state.starting = true
+  renderLeft()
+  try {
+    const r = await request<{ ok: boolean; smartAppControl?: string; errors?: string[] }>('run.start', { pcId: state.pcId, setText: state.doc.value.text, ...extra }, 90_000)
+    state.sacWarning = sacStep(state.sacWarning, { kind: 'response', pcName: pc()?.name ?? state.pcId, ok: r.ok, smartAppControl: r.smartAppControl }).warning
+    if (!r.ok && state.sacWarning === null) notify((r.errors ?? []).join(' / '))
+  } finally {
+    state.starting = false
+    renderLeft()
+  }
 }
 
 function notify(text: string): void {
@@ -231,7 +250,7 @@ function renderCommands(): void {
         ${times}${fail}</li>`
     })
     .join('')
-  body.innerHTML = `
+  body.innerHTML = `${state.sacWarning !== null ? sacWarningCard(state.sacWarning) : ''}
     <div class="card">
       <div class="row"><b>명령 세트</b><span class="mute">원격 작업 폴더</span><input class="mono" data-change="remoteDir" value="${esc(s.remoteDir)}" ${ro ? 'disabled' : ''} style="flex:1"><button data-act="new" ${ro ? 'disabled' : ''}>＋ 명령</button></div>
       <div class="row"><span class="mute">오류 시</span>
@@ -781,6 +800,7 @@ async function refreshPcs(): Promise<void> {
 
 async function selectPc(id: string): Promise<void> {
   state.pcId = id
+  state.sacWarning = sacStep(state.sacWarning, { kind: 'pc-change' }).warning
   localStorage.setItem('renew.pc', id)
   state.files = []
   state.filesPath = ''
@@ -820,19 +840,19 @@ async function onClick(e: MouseEvent): Promise<void> {
         await refreshPcs()
         return
       }
-      case 'start': {
-        state.runLines = []
-        state.starting = true
-        renderLeft()
-        try {
-          const r = await request<{ ok: boolean; errors?: string[] }>('run.start', { pcId: state.pcId, setText: state.doc.value.text }, 90_000)
-          if (!r.ok) notify((r.errors ?? []).join(' / '))
-        } finally {
-          state.starting = false
-          renderLeft()
-        }
+      case 'start':
+        await startRun({})
+        return
+      case 'start-sac': {
+        const next = sacStep(state.sacWarning, { kind: 'confirm' })
+        state.sacWarning = next.warning
+        if (next.retry) await startRun(next.retry)
+        else renderLeft()
         return
       }
+      case 'sac-cancel':
+        stepSac({ kind: 'cancel' })
+        return
       case 'stop':
         await request('run.stop', { pcId: state.pcId })
         return

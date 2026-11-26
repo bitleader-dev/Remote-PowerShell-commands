@@ -44,6 +44,26 @@ export function pickPcId(saved: string | null, ids: string[]): string {
   return saved && ids.includes(saved) ? saved : (ids[0] ?? '')
 }
 
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+
+export type SacEvent =
+  | { kind: 'response'; pcName: string; ok: boolean; smartAppControl?: string }
+  | { kind: 'confirm' }
+  | { kind: 'cancel' }
+  | { kind: 'pc-change' }
+
+export function sacStep(warning: string | null, ev: SacEvent): { warning: string | null; retry: { allowSmartAppControl: true } | null } {
+  if (ev.kind === 'response') return { warning: !ev.ok && ev.smartAppControl === 'on' ? ev.pcName : null, retry: null }
+  if (ev.kind === 'confirm' && warning !== null) return { warning: null, retry: { allowSmartAppControl: true } }
+  return { warning: null, retry: null }
+}
+
+export function sacWarningCard(pcName: string): string {
+  return `<div class="card errors"><div class="row"><b class="err">⚠ ${esc(pcName)}: 스마트 앱 컨트롤이 켜져 있다</b></div>
+    <div class="mute">서명 없는 실행 파일·스크립트가 막힐 수 있다.</div>
+    <div class="row"><span class="sp"></span><button data-act="sac-cancel">취소</button><button class="p" data-act="start-sac">그래도 실행</button></div></div>`
+}
+
 export const NO_PC_NOTICE = '원격PC가 없다 — 사이드바 패널 「＋ PC」 에서 원격PC를 추가한다'
 
 export function targetGate(pcCount: number): { notice: string; disabled: boolean } {

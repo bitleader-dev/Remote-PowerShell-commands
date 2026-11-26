@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
 
 test('대상 PC — 저장된 선택이 목록에 있으면 그것, 없으면 첫 PC, 목록이 비면 빈 값', () => {
   assert.equal(pickPcId('pc-b', ['pc-a', 'pc-b']), 'pc-b')
@@ -142,4 +142,23 @@ test('여러 줄 stderr 는 첫 의미 있는 줄을 카드에 싣는다(PowerSh
 test('실패 사유가 timeout·output 이면 그 사유를 카드에 적는다', () => {
   const timed: RunSnapshot = { ...run, steps: [run.steps[0], { ...run.steps[1], reason: 'timeout', exitCode: undefined }, run.steps[2], run.steps[3]] }
   assert.ok(buildModel(set, timed, t0).items[1].failCard?.detail.includes('타임아웃'))
+})
+
+test('스마트 앱 컨트롤 경고 카드 — PC 이름·「그래도 실행」(start-sac)·「취소」(sac-cancel)를 담고 이름을 escape 한다', () => {
+  const html = sacWarningCard('<b>테스트 5</b>')
+  assert.ok(html.includes('&lt;b&gt;테스트 5&lt;/b&gt;'), html)
+  assert.ok(!html.includes('<b>테스트 5'), html)
+  assert.match(html, /스마트 앱 컨트롤이 켜져 있다/)
+  assert.match(html, /data-act="start-sac"[^>]*>그래도 실행</)
+  assert.match(html, /data-act="sac-cancel"[^>]*>취소</)
+})
+
+test('스마트 앱 컨트롤 경고 전이 — 켬 거부면 카드, 그래도 실행은 표시를 붙여 다시, 취소·PC 변경은 닫기, 그 밖 응답은 카드 없음', () => {
+  assert.deepEqual(sacStep(null, { kind: 'response', pcName: '테스트 5', ok: false, smartAppControl: 'on' }), { warning: '테스트 5', retry: null })
+  assert.deepEqual(sacStep('테스트 5', { kind: 'confirm' }), { warning: null, retry: { allowSmartAppControl: true } })
+  assert.deepEqual(sacStep('테스트 5', { kind: 'cancel' }), { warning: null, retry: null })
+  assert.deepEqual(sacStep('테스트 5', { kind: 'pc-change' }), { warning: null, retry: null })
+  assert.deepEqual(sacStep(null, { kind: 'response', pcName: '테스트 5', ok: true }), { warning: null, retry: null })
+  assert.deepEqual(sacStep(null, { kind: 'response', pcName: '테스트 5', ok: false }), { warning: null, retry: null })
+  assert.deepEqual(sacStep(null, { kind: 'confirm' }), { warning: null, retry: null })
 })
