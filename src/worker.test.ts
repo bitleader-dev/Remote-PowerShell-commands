@@ -805,6 +805,52 @@ test('스마트 앱 컨트롤 읽기가 실패해도 연결은 성공하고 상�
   await worker.deactivate()
 })
 
+function sacRunSession(state: 'on' | 'eval' | 'off', started: string[]): PcSession {
+  return {
+    ...fakeSession({}),
+    smartAppControl: async () => state,
+    executor: () =>
+      ({
+        start: async (cmd: Command) => {
+          started.push(cmd.id)
+          return { id: cmd.id }
+        },
+        poll: async () => ({ state: 'done', exitCode: 0, stdout: '', stderr: '' }),
+        cancel: async () => {},
+        reboot: async () => {},
+        waitReboot: async () => true
+      }) as Executor
+  }
+}
+
+test('스마트 앱 컨트롤이 켜진 PC 의 run.start 는 확인 표시 없이 거부되고 명령을 시작하지 않으며, 표시가 있으면 시작한다', async () => {
+  const started: string[] = []
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => sacRunSession('on', started) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const refused = (await worker.request('run.start', { pcId: PC, setText: smoke })) as { ok: boolean; smartAppControl?: string; errors?: string[] }
+  assert.deepEqual([refused.ok, refused.smartAppControl], [false, 'on'])
+  assert.match(refused.errors?.join(' ') ?? '', /스마트 앱 컨트롤/)
+  await new Promise((r) => setTimeout(r, 20))
+  assert.deepEqual(started, [])
+  const allowed = (await worker.request('run.start', { pcId: PC, setText: smoke, allowSmartAppControl: true })) as { ok: boolean }
+  assert.equal(allowed.ok, true)
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+  assert.ok(started.length > 0, '표시가 있으면 명령이 시작돼야 한다')
+  await worker.deactivate()
+})
+
+test('스마트 앱 컨트롤이 평가·끔인 PC 의 run.start 는 표시 없이 시작한다', async () => {
+  for (const state of ['eval', 'off'] as const) {
+    const started: string[] = []
+    main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => sacRunSession(state, started) })
+    const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+    assert.equal(((await worker.request('run.start', { pcId: PC, setText: smoke })) as { ok: boolean }).ok, true, state)
+    await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), `finished ${state}`)
+    assert.ok(started.length > 0, state)
+    await worker.deactivate()
+  }
+})
+
 test('정리', () => {
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
 })

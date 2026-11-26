@@ -82,7 +82,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 · 그 PC 가 실행 중이면 오류로 거부한다 |
 | `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.renewtest` 상대 경로 |
 | `sets.open` | `{path}` | `{ok}` | 그 세트를 Orca 편집기 탭으로 연다(사용자에게 보여줄 때) |
-| `run.start` | `{pcId,setText}` | `{ok:true,runId}` 또는 `{ok:false,errors}` | `setText` 는 세트 파일 **내용**(문자열). 바로 돌아온다 |
+| `run.start` | `{pcId,setText,allowSmartAppControl?}` | `{ok:true,runId}` 또는 `{ok:false,errors}` · 스마트 앱 컨트롤이 켜진 PC 면 `{ok:false,smartAppControl:'on',errors}` | `setText` 는 세트 파일 **내용**(문자열). 바로 돌아온다 · 켜진 PC 는 `allowSmartAppControl:true` 일 때만 시작한다 |
 | `run.status` | `{pcId}` | 실행 상태 또는 `null` | 8절 |
 | `run.stop` | `{pcId}` | `{ok}` | 지금 명령을 끊고 멈춘다 |
 | `run.retryFrom` | `{pcId,id}` | `{ok}` | 멈춘 실행을 명령 `id` 부터 다시 |
@@ -111,7 +111,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 1. 대상 PC 를 정한다 — `pcs.list` 에서 id. 원격PC 면 3절대로 확인받는다.
 2. 연결을 확인한다 — `pcs.test {id}`. 실패면 9절 표로 원인과 조치를 사용자에게 말하고 멈춘다.
 3. 세트 파일을 읽는다 — 경로를 모르면 `sets.list` 의 `root` + `files[i]`. 파일 내용을 그대로 `setText` 로 넘긴다.
-4. `run.start {pcId, setText}` — `ok:false` 면 `errors`(세트 형식 오류·이미 실행 중)를 보고한다.
+4. `run.start {pcId, setText}` — `ok:false` 면 `errors`(세트 형식 오류·이미 실행 중)를 보고한다. `smartAppControl:'on'` 이 붙은 거부면 그 `errors` 문장(스마트 앱 컨트롤이 켜져 서명 없는 파일이 막힐 수 있다)을 사용자에게 전하고, 그래도 실행하라는 답을 받은 뒤에만 `allowSmartAppControl:true` 를 더해 다시 부른다.
 5. 상태를 읽는다 — `run.status {pcId}` 를 2~5초 간격으로, `state` 가 `running` 이 아닐 때까지. 오래 걸리는 명령은 그 명령의 `timeoutSec`(0 이면 무제한)만큼 걸릴 수 있다.
 6. 결과를 보고한다 — 명령마다 `status`·`exitCode`·`reason`·소요(`endedAt-startedAt`). 실패한 명령은 출력(8절)을 함께 보인다.
 

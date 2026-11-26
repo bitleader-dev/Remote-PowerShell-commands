@@ -304,7 +304,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
-  orca.panels.handle('run.start', async ({ pcId, setText }: { pcId: string; setText: string }) => {
+  orca.panels.handle('run.start', async ({ pcId, setText, allowSmartAppControl }: { pcId: string; setText: string; allowSmartAppControl?: boolean }) => {
     const parsed = parseSet(setText)
     if (!parsed.ok) return { ok: false, errors: parsed.errors }
     if (busy(pcId)) return { ok: false, errors: ['이 PC 에서 이미 실행 중이다'] }
@@ -317,6 +317,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         s = await session(pcId)
       } catch (e) {
         return { ok: false, errors: [(e as Error).message] }
+      }
+      if (sacStates.get(pcId) === 'on' && !allowSmartAppControl) {
+        return { ok: false, smartAppControl: 'on', errors: [`${pc.name}: 스마트 앱 컨트롤이 켜져 있다 — 서명 없는 실행 파일·스크립트가 막힐 수 있다`] }
       }
       const runId = makeRunId(deps.now())
       const collectDir = new ResultStore(await deps.resultsRoot()).runDir(pcId, runId)
