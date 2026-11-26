@@ -4,7 +4,8 @@ import * as panel from './panel'
 function hostWith(calls: { name: string; input: unknown }[]) {
   let winrm = 'stopped'
   let pcs = [
-    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: true },
+    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: false },
+    { id: 'test-pc-04', name: '테스트 4', host: 'test-pc-04', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: true },
     { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', connected: false, running: false, devSetup: ['pwsh', 'sshkey'] }
   ]
   const record = (name: string) => (input: unknown) => {
@@ -51,6 +52,15 @@ test('원격PC 목록과 연결·실행 상태, 세트 목록이 보이고 개�
   assert.ok(view.find({ text: '실행 중' }))
   assert.ok(view.find({ text: 'samples/smoke.renewtest' }))
   assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('실행 중인 PC 카드는 연결 확인·수정·삭제 단추가 꺼지고, 실행 중이 아닌 PC 카드는 켜져 있다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  for (const action of ['연결 확인', '수정', '삭제']) {
+    assert.equal(view.find({ label: `테스트 4 ${action}` })?.disabled, true, `테스트 4 ${action}`)
+    assert.equal(view.find({ label: `테스트 1 ${action}` })?.disabled, false, `테스트 1 ${action}`)
+  }
   await view.unmount()
 })
 

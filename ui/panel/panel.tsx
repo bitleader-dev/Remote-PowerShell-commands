@@ -196,9 +196,9 @@ function PcCard({ pc }: { pc: PcRow }) {
         ) : null}
       </Stack>
       <Row gap="xs">
-        <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" onPress={() => guarded(() => testPc(pc))} />
-        <IconButton icon="edit" label={`${pc.name} 수정`} variant="ghost" onPress={() => openEdit(pc)} />
-        <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" onPress={() => guarded(() => removePc(pc))} />
+        <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" disabled={pc.running} onPress={() => guarded(() => testPc(pc))} />
+        <IconButton icon="edit" label={`${pc.name} 수정`} variant="ghost" disabled={pc.running} onPress={() => openEdit(pc)} />
+        <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" disabled={pc.running} onPress={() => guarded(() => removePc(pc))} />
       </Row>
     </Row>
   )

@@ -46,6 +46,7 @@ const state = {
   pcs: [] as PcRow[],
   pcId: localStorage.getItem('renew.pc') ?? '',
   run: null as RunSnapshot | null,
+  starting: false,
   tab: 'commands' as Tab,
   editing: null as Command | 'new' | null,
   notice: '',
@@ -169,7 +170,7 @@ function renderTop(): void {
     <b>${esc(s?.name ?? 'Renew 명령 세트')}</b><span class="mute">${esc(s?.description ?? '')}</span><span class="sp"></span>
     <span class="dot ${p?.running ? 'busy' : p?.connected ? 'on' : ''}"></span>
     <select data-change="pc" ${running() || gate.disabled ? 'disabled' : ''}>${options}</select>
-    <button class="s" data-act="pc-test" ${gate.disabled ? 'disabled' : ''}>연결 확인</button>
+    <button class="s" data-act="pc-test" ${gate.disabled || running() ? 'disabled' : ''}>연결 확인</button>
     <button class="s" data-act="help" title="연결 설정 도움말을 탭으로 연다">도움말</button>`
   const notice = $('#notice')
   notice.hidden = !state.notice && !gate.notice
@@ -238,7 +239,7 @@ function renderCommands(): void {
         <label><input type="checkbox" data-change="resume" ${s.resumeAfterReboot ? 'checked' : ''} ${ro ? 'disabled' : ''}> 재부팅 후 이어서</label>
         <span class="sp"></span>
         <button class="d" data-act="stop" ${busy ? '' : 'disabled'}>■ 중지</button>
-        <button class="p" data-act="start" ${busy || h.runnable === 0 || targetGate(state.pcs.length).disabled ? 'disabled' : ''}>▶ 실행 (${h.runnable})</button></div>
+        <button class="p" data-act="start" ${busy || state.starting || h.runnable === 0 || targetGate(state.pcs.length).disabled ? 'disabled' : ''}>▶ 실행 (${h.runnable})</button></div>
       <div class="row"><div class="bar ${esc(state.run?.state ?? '')}"><i style="width:${h.percent}%"></i></div><span>${h.progress} · ${h.stateLabel}</span></div>
       <div class="row mono"><span class="mute">전체</span> 시작 <b>${h.start}</b> · 종료 <b>${h.end}</b> · 소요 <b>${h.elapsed || '—'}</b></div>
     </div>
@@ -810,8 +811,15 @@ async function onClick(e: MouseEvent): Promise<void> {
       }
       case 'start': {
         state.runLines = []
-        const r = await request<{ ok: boolean; errors?: string[] }>('run.start', { pcId: state.pcId, setText: state.doc.value.text }, 90_000)
-        if (!r.ok) notify((r.errors ?? []).join(' / '))
+        state.starting = true
+        renderLeft()
+        try {
+          const r = await request<{ ok: boolean; errors?: string[] }>('run.start', { pcId: state.pcId, setText: state.doc.value.text }, 90_000)
+          if (!r.ok) notify((r.errors ?? []).join(' / '))
+        } finally {
+          state.starting = false
+          renderLeft()
+        }
         return
       }
       case 'stop':
