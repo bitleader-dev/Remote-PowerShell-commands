@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Command } from './domain/commandSet'
 import type { ExecHandle, Executor, PollResult } from './domain/runner'
 import type { PcSession } from './infra/sessions'
+import { ConnectFailure } from './infra/remote'
 import * as main from './worker'
 
 const root = mkdtempSync(join(tmpdir(), 'renew-worker-test-'))
@@ -698,6 +699,77 @@ test('실행 중인 PC 의 pcs.test·pcs.update·pcs.remove 는 세션을 닫지
   assert.equal((done.payload as { run: { state: string } }).run.state, 'cancelled')
   assert.equal(((await worker.request('pcs.test', { id: PC })) as { ok: boolean }).ok, true)
   assert.deepEqual(closes, ['hold'])
+  await worker.deactivate()
+})
+
+test('pcs.test 는 연결 실패를 kind·message 로 돌려준다(ConnectFailure 는 그 kind, 그 밖은 error)', async () => {
+  main.configure({ openSession: async () => { throw new ConnectFailure('auth', '거부됨') } })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const auth = (await worker.request('pcs.test', { id: PC })) as { ok: boolean; kind: string; message: string }
+  assert.equal(auth.ok, false)
+  assert.equal(auth.kind, 'auth')
+  assert.match(auth.message, /거부됨/)
+  await worker.deactivate()
+  main.configure({ openSession: async () => { throw new Error('그 밖의 실패') } })
+  const other = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  assert.deepEqual(await other.request('pcs.test', { id: PC }), { ok: false, kind: 'error', message: '그 밖의 실패' })
+  await other.deactivate()
+})
+
+test('연결을 여는 중에 같은 PC 연결을 또 부르면 연결은 한 번만 열리고 같은 연결을 쓴다', async () => {
+  const gate = gatedOpen(() => holdSession([]))
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const started = worker.request('run.start', { pcId: PC, setText: smoke }) as Promise<{ ok: boolean }>
+  await waitFor(() => (gate.release ? true : undefined), 'opening')
+  const read = worker.request('logs.read', { pcId: PC, path: 'C:\\x.log' })
+  await new Promise((r) => setTimeout(r, 20))
+  gate.release!()
+  await read
+  assert.equal((await started).ok, true)
+  assert.equal(gate.opens, 1)
+  await worker.request('run.stop', { pcId: PC })
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+  await worker.deactivate()
+})
+
+const threePcs = () => ({
+  pcs: ['pc-a', 'pc-b', 'pc-c'].map((id, i) => ({ id, name: `PC ${i + 1}`, host: id, user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' }))
+})
+
+test('pcs.connectAll 은 모든 PC 연결을 열고, 한 PC 실패는 그 PC 결과에만 남는다', async () => {
+  const opens: string[] = []
+  main.configure({
+    openSession: async (pc) => {
+      opens.push(pc.id)
+      if (pc.id === 'pc-b') throw new ConnectFailure('unreachable', '응답 없음')
+      return fakeSession({})
+    }
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: threePcs() }) })
+  const r = (await worker.request('pcs.connectAll')) as { id: string; ok: boolean; kind?: string; message?: string }[]
+  assert.deepEqual(r.map((x) => [x.id, x.ok, x.kind]), [['pc-a', true, undefined], ['pc-b', false, 'unreachable'], ['pc-c', true, undefined]])
+  assert.match(r[1].message ?? '', /응답 없음/)
+  assert.deepEqual([...opens].sort(), ['pc-a', 'pc-b', 'pc-c'])
+  const rows = (await worker.request('pcs.list')) as { id: string; connected: boolean }[]
+  assert.deepEqual(rows.map((x) => [x.id, x.connected]), [['pc-a', true], ['pc-b', false], ['pc-c', true]])
+  await worker.deactivate()
+})
+
+test('pcs.connectAll 은 이미 열린 연결을 다시 열지도 닫지도 않는다', async () => {
+  const opens: string[] = []
+  const closes: string[] = []
+  main.configure({
+    openSession: async (pc) => {
+      opens.push(pc.id)
+      return { ...fakeSession({}), close: async () => { closes.push(pc.id) } }
+    }
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: threePcs() }) })
+  await worker.request('logs.read', { pcId: 'pc-a', path: 'C:\\x.log' })
+  const r = (await worker.request('pcs.connectAll')) as { id: string; ok: boolean }[]
+  assert.equal(r.every((x) => x.ok), true)
+  assert.deepEqual([...opens].sort(), ['pc-a', 'pc-b', 'pc-c'])
+  assert.deepEqual(closes, [])
   await worker.deactivate()
 })
 

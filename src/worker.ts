@@ -110,6 +110,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
   const pcs = new PcStore(orca.storage as never, orca.secrets)
   const sessions = new Map<string, PcSession>()
+  const opening = new Map<string, Promise<PcSession>>()
   const runs = new Map<string, RunEntry>()
   const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
   const uploads = new Map<string, UploadJob | null>()
@@ -130,9 +131,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return pc
   }
 
-  async function session(pcId: string): Promise<PcSession> {
-    const existing = sessions.get(pcId)
-    if (existing) return existing
+  async function openNew(pcId: string): Promise<PcSession> {
     const pc = await requirePc(pcId)
     const s = await deps.openSession(pc, await pcs.password(pc.id))
     sessions.set(pcId, s)
@@ -140,7 +139,25 @@ export default function activate(orca: OrcaWorkerApi): void {
     return s
   }
 
+  async function session(pcId: string): Promise<PcSession> {
+    const existing = sessions.get(pcId) ?? opening.get(pcId)
+    if (existing) return existing
+    const pending = openNew(pcId)
+    opening.set(pcId, pending)
+    try {
+      return await pending
+    } finally {
+      opening.delete(pcId)
+    }
+  }
+
+  function connectFailure(e: unknown): { ok: false; kind: string; message: string } {
+    if (e instanceof ConnectFailure) return { ok: false, kind: e.kind, message: e.message }
+    return { ok: false, kind: 'error', message: (e as Error).message }
+  }
+
   async function dropSession(pcId: string): Promise<void> {
+    await opening.get(pcId)?.catch(() => undefined)
     const s = sessions.get(pcId)
     if (!s) return
     sessions.delete(pcId)
@@ -256,6 +273,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     await pcs.remove(id)
     return { ok: true }
   })
+  orca.panels.handle('pcs.connectAll', async () =>
+    Promise.all(
+      (await pcs.list()).map(async (p) => {
+        try {
+          await session(p.id)
+          return { id: p.id, ok: true }
+        } catch (e) {
+          return { id: p.id, ...connectFailure(e) }
+        }
+      })
+    )
+  )
   orca.panels.handle('pcs.test', async ({ id }: { id: string }) => {
     if (busy(id)) return { ok: false, kind: 'error', message: '실행 중에는 연결 확인을 할 수 없다 — 실행이 끝나거나 중지한 뒤 다시 한다' }
     await dropSession(id)
@@ -263,8 +292,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       await session(id)
       return { ok: true }
     } catch (e) {
-      if (e instanceof ConnectFailure) return { ok: false, kind: e.kind, message: e.message }
-      return { ok: false, kind: 'error', message: (e as Error).message }
+      return connectFailure(e)
     }
   })
 

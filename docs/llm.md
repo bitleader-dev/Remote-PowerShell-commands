@@ -24,7 +24,7 @@ orca plugin dev request local.renew-remote-test ping --json   # result.result.ve
 
 ## 3. 안전 규칙
 
-**묻지 않고 해도 되는 것** — 읽기(`pcs.list`·`run.status`·`history.*`·`files.list`·`logs.*`·`sets.list`), 연결 확인(`pcs.test`), 개발PC WinRM 상태 읽기(`dev.winrmState`).
+**묻지 않고 해도 되는 것** — 읽기(`pcs.list`·`run.status`·`history.*`·`files.list`·`logs.*`·`sets.list`), 연결 확인(`pcs.test`), 전체 연결(`pcs.connectAll`), 개발PC WinRM 상태 읽기(`dev.winrmState`).
 
 **실행 직전에 사용자 확인을 받는 것** — 무엇을·어느 PC 에·어떤 결과가 남는지 한 문장으로 말하고 답을 받은 뒤 실행한다.
 
@@ -77,6 +77,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 |
 | `dev.winrmState` | 없음 | `{winrm}` | 개발PC WinRM 서비스 상태(`running`·`stopped`·`starting`·`stopping`·`unknown`) — WinRM 원격PC 접속에 필요 |
 | `pcs.test` | `{id}` | `{ok:true}` 또는 `{ok:false,kind,message}` | 연결을 새로 연다. `kind` 는 9절 · 그 PC 가 실행 중(`running`)이면 연결을 건드리지 않고 `{ok:false,kind:'error',message}` 로 거부한다 |
+| `pcs.connectAll` | 없음 | `[{id,ok:true}` 또는 `{id,ok:false,kind,message}]` | 저장된 PC 모두의 연결을 동시에 연다. 이미 열린 연결은 그대로 쓴다(끊지 않는다). `kind` 는 9절 |
 | `pcs.add` | `{pc:{name,host,user,workDir,transport:'ssh',keyPath}}` | 저장된 PC | SSH 만 CLI 로 — 3절 |
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 · 그 PC 가 실행 중이면 오류로 거부한다 |
 | `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.renewtest` 상대 경로 |
