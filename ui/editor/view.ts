@@ -34,6 +34,14 @@ export interface UploadSnapshot {
   message?: string
 }
 
+export const TIMEOUT_INPUT_ERROR = '0 이상의 정수(초)만 — 0 = 무제한'
+
+export function parseTimeoutInput(text: string): { ok: true; value: number } | { ok: false; error: string } {
+  const t = text.trim()
+  if (t === '') return { ok: true, value: 0 }
+  return /^\d+$/.test(t) ? { ok: true, value: Number(t) } : { ok: false, error: TIMEOUT_INPUT_ERROR }
+}
+
 export function uploadStatus(p: UploadSnapshot): { percent: number; text: string; busy: boolean } {
   const percent = p.state === 'done' ? 100 : p.totalBytes > 0 ? Math.floor((p.doneBytes / p.totalBytes) * 100) : 0
   const count = `${p.doneFiles}/${p.totalFiles}`

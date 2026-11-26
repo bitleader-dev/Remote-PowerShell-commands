@@ -27,6 +27,8 @@ button.d { color: var(--err); }
 button.s { padding: 1px 6px; }
 select, input, textarea { padding: 3px 6px; }
 textarea { width: 100%; resize: vertical; }
+input.invalid { border-color: var(--err); }
+.field-err { font-size: 11px; margin-top: 2px; }
 .mono { font-family: var(--mono); font-size: 11px; }
 .mute { color: var(--mute); } .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); } .run { color: var(--run); }
 .sp { flex: 1; }

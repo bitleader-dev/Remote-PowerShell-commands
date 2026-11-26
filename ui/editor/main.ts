@@ -1,7 +1,7 @@
 import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, uploadStatus, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, uploadStatus, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -254,7 +254,7 @@ function renderForm(): void {
     host.innerHTML = ''
     return
   }
-  const c: Partial<Command> = e === 'new' ? { kind: 'ps', runAs: 'remote', successExitCodes: [0], timeoutSec: 600, onError: 'inherit' } : e
+  const c: Partial<Command> = e === 'new' ? { kind: 'ps', runAs: 'remote', successExitCodes: [0], timeoutSec: 0, onError: 'inherit' } : e
   const kind = (c.kind ?? 'ps') as CommandKind
   const field = (label: string, name: string, value: unknown, mono = false, placeholder = '') =>
     `<label>${label}</label><input name="${name}" class="${mono ? 'mono' : ''}" value="${esc(value ?? '')}" placeholder="${esc(placeholder)}">`
@@ -273,12 +273,32 @@ function renderForm(): void {
     ${kindFields[kind]}
     <div class="grid2">
       <div>${field('성공 종료코드', 'successExitCodes', (c.successExitCodes ?? [0]).join(', '), true)}</div>
-      <div>${field('타임아웃(초)', 'timeoutSec', c.timeoutSec ?? 600, true)}</div>
+      <div>${field('타임아웃(초, 0 = 무제한)', 'timeoutSec', c.timeoutSec ?? 0, true, '0 = 무제한')}</div>
       <div><label>실행 위치</label><select name="runAs"><option value="remote" ${c.runAs !== 'user' ? 'selected' : ''}>원격 세션(관리자)</option><option value="user" ${c.runAs === 'user' ? 'selected' : ''}>사용자 세션(토스트 확인용)</option></select></div>
       <div><label>오류 시</label><select name="onError"><option value="inherit" ${c.onError === 'inherit' ? 'selected' : ''}>세트 설정 따름</option><option value="stop" ${c.onError === 'stop' ? 'selected' : ''}>멈춤</option><option value="continue" ${c.onError === 'continue' ? 'selected' : ''}>계속</option></select></div>
     </div>
     ${field('출력 검증(선택 — 이 문자열이 출력에 있어야 통과)', 'expectOutput', c.expectOutput, true)}
   </div>`
+}
+
+function markTimeoutField(): boolean {
+  const input = $('#form').querySelector('[name="timeoutSec"]') as HTMLInputElement | null
+  if (!input) return true
+  const clear = () => {
+    input.classList.remove('invalid')
+    if (input.nextElementSibling?.classList.contains('field-err')) input.nextElementSibling.remove()
+  }
+  clear()
+  const r = parseTimeoutInput(input.value)
+  if (r.ok) return true
+  input.classList.add('invalid')
+  const msg = document.createElement('div')
+  msg.className = 'field-err err'
+  msg.textContent = r.error
+  input.after(msg)
+  input.addEventListener('input', clear, { once: true })
+  input.focus()
+  return false
 }
 
 function readForm(): Partial<Command> & { name: string; kind: CommandKind } {
@@ -291,14 +311,14 @@ function readForm(): Partial<Command> & { name: string; kind: CommandKind } {
     .map((x) => Number(x))
   if (!v('name')) throw new Error('이름을 적는다')
   if (codes.length === 0 || codes.some((n) => !Number.isInteger(n))) throw new Error('성공 종료코드는 정수 목록이다(예: 0, 3010)')
-  const timeout = Number(v('timeoutSec'))
-  if (!Number.isInteger(timeout) || timeout <= 0) throw new Error('타임아웃은 양의 정수(초)다')
+  const timeout = parseTimeoutInput(v('timeoutSec'))
+  if (!timeout.ok) throw new Error(timeout.error)
   const out: Partial<Command> & { name: string; kind: CommandKind } = {
     name: v('name'),
     description: v('description'),
     kind,
     successExitCodes: codes,
-    timeoutSec: timeout,
+    timeoutSec: timeout.value,
     runAs: v('runAs') === 'user' ? 'user' : 'remote',
     onError: v('onError') as Command['onError'],
     expectOutput: v('expectOutput') || undefined,
@@ -795,6 +815,7 @@ async function onClick(e: MouseEvent): Promise<void> {
         renderCommands()
         return
       case 'form-save': {
+        if (!markTimeoutField()) return
         const data = readForm()
         const editing = state.editing
         if (editing === 'new') editSet(state.doc, (x) => addCommand(x, stripUndefined(data)))

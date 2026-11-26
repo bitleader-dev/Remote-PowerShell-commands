@@ -1,6 +1,11 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, formatClock, formatDuration, rightPaneRows, uploadStatus, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+
+test('타임아웃 입력 — 빈칸·0 은 무제한(0), 0 이상 정수만 받고 나머지는 오류', () => {
+  for (const [text, value] of [['', 0], ['   ', 0], ['0', 0], ['30', 30], [' 45 ', 45]] as const) assert.deepEqual(parseTimeoutInput(text), { ok: true, value }, text)
+  for (const text of ['-1', 'abc', '1.5', '10초']) assert.deepEqual(parseTimeoutInput(text), { ok: false, error: TIMEOUT_INPUT_ERROR }, text)
+})
 
 test('올리기 진행 문구와 비율은 전체 크기 기준이고 상태마다 문구가 다르다', () => {
   const base = { doneFiles: 1, totalFiles: 3, doneBytes: 250, totalBytes: 1000, current: 'sub\\b.txt' }
