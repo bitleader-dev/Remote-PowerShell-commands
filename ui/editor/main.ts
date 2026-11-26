@@ -296,7 +296,10 @@ function markTimeoutField(): boolean {
   msg.className = 'field-err err'
   msg.textContent = r.error
   input.after(msg)
-  input.addEventListener('input', clear, { once: true })
+  input.oninput = () => {
+    clear()
+    input.oninput = null
+  }
   input.focus()
   return false
 }
