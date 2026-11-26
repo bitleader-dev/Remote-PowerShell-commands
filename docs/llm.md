@@ -74,7 +74,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | 기능 | `--data` | 반환 | 비고 |
 |---|---|---|---|
 | `ping` | 없음 | `{version}` | 준비 확인 |
-| `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 |
+| `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup,smartAppControl?}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 · `smartAppControl` 은 연결을 열 때 읽은 원격PC 스마트 앱 컨트롤 상태(`on` 켬 · `eval` 평가 · `off` 끔 · `unsupported` 미지원 · `unknown` 읽기 실패) — 연결이 없으면 빠진다 |
 | `dev.winrmState` | 없음 | `{winrm}` | 개발PC WinRM 서비스 상태(`running`·`stopped`·`starting`·`stopping`·`unknown`) — WinRM 원격PC 접속에 필요 |
 | `pcs.test` | `{id}` | `{ok:true}` 또는 `{ok:false,kind,message}` | 연결을 새로 연다. `kind` 는 9절 · 그 PC 가 실행 중(`running`)이면 연결을 건드리지 않고 `{ok:false,kind:'error',message}` 로 거부한다 |
 | `pcs.connectAll` | 없음 | `[{id,ok:true}` 또는 `{id,ok:false,kind,message}]` | 저장된 PC 모두의 연결을 동시에 연다. 이미 열린 연결은 그대로 쓴다(끊지 않는다). `kind` 는 9절 |

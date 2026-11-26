@@ -24,6 +24,7 @@ import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
 import { defaultResultsRoot, makeRunId, ResultStore } from './infra/results'
 import { ConnectFailure } from './infra/remote'
 import { openPcSession, type PcSession } from './infra/sessions'
+import type { SacState } from './infra/smartAppControl'
 import { buildTerminalCommand } from './infra/terminalCommand'
 
 const UPLOAD_POST_MS = 250
@@ -111,6 +112,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const pcs = new PcStore(orca.storage as never, orca.secrets)
   const sessions = new Map<string, PcSession>()
   const opening = new Map<string, Promise<PcSession>>()
+  const sacStates = new Map<string, SacState>()
   const runs = new Map<string, RunEntry>()
   const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
   const uploads = new Map<string, UploadJob | null>()
@@ -134,6 +136,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function openNew(pcId: string): Promise<PcSession> {
     const pc = await requirePc(pcId)
     const s = await deps.openSession(pc, await pcs.password(pc.id))
+    sacStates.set(pcId, await s.smartAppControl().catch((e: Error): SacState => {
+      orca.log(`스마트 앱 컨트롤 읽기 실패 ${pcId}: ${e.message}`)
+      return 'unknown'
+    }))
     sessions.set(pcId, s)
     orca.panels.post('pcs.changed', { pcId })
     return s
@@ -161,6 +167,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const s = sessions.get(pcId)
     if (!s) return
     sessions.delete(pcId)
+    sacStates.delete(pcId)
     orca.panels.post('pcs.changed', { pcId })
     await s.close().catch(() => undefined)
   }
@@ -238,6 +245,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return (await pcs.list()).map((p) => ({
       ...p,
       connected: sessions.has(p.id),
+      ...(sacStates.has(p.id) ? { smartAppControl: sacStates.get(p.id) } : {}),
       running: busy(p.id),
       devSetup: missingDevSetup(p, env)
     }))

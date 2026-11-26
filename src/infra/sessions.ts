@@ -6,6 +6,7 @@ import { LogTail, readEvents, type EventEntry } from './logTail'
 import type { PcInfo } from './pcStore'
 import { PsExecutor } from './psExecutor'
 import { connectTarget, targetFor } from './remote'
+import { readSmartAppControl, type SacState } from './smartAppControl'
 
 export interface Transfer {
   upload(local: string, remote: string): Promise<void>
@@ -26,6 +27,7 @@ export interface PcSession {
   openTransfer(): Promise<Transfer>
   tail(path: string): { read(): Promise<string[]> }
   events(q: { logName: string; sinceMs: number; max: number }): Promise<EventEntry[]>
+  smartAppControl(): Promise<SacState>
   console: {
     open(): Promise<{ prompt: string }>
     eval(code: string): Promise<ConsoleResult>
@@ -76,6 +78,7 @@ export async function openPcSession(pc: PcInfo, password: string | null, log: (l
       return t
     },
     events: (q) => readEvents(viewBridge, q),
+    smartAppControl: () => readSmartAppControl(viewBridge),
     console: {
       open: () => con.open(target),
       eval: (code) => con.eval(code),

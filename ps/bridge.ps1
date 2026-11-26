@@ -236,6 +236,11 @@ function Op-BootTime($a) {
     return @{ ms = [long](([DateTime]$boot).ToUniversalTime() - [DateTime]'1970-01-01Z').TotalMilliseconds }
 }
 
+function Op-SacState($a) {
+    $v = Invoke-OnTarget { (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState }
+    return @{ value = $(if ($null -eq $v) { $null } else { [int]$v }) }
+}
+
 function Op-Reboot($a) {
     if ($script:Target.Local) { throw (New-BridgeError 'local_reboot' 'refusing to reboot the development PC') }
     Invoke-OnTarget { & shutdown.exe /r /t 5 /c 'Renew remote test reboot' 2>&1 | Out-Null } | Out-Null
@@ -591,6 +596,7 @@ $Ops = @{
     'exec.startUser' = { param($a) Op-ExecStartUser $a }
     'boot.time'      = { param($a) Op-BootTime $a }
     'reboot'         = { param($a) Op-Reboot $a }
+    'sac.state'      = { param($a) Op-SacState $a }
     'reconnect'      = { param($a) Op-Reconnect $a }
     'snapshot'       = { param($a) Op-Snapshot $a }
     'collect'        = { param($a) Op-Collect $a }

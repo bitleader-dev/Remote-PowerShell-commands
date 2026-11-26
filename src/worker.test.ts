@@ -40,6 +40,7 @@ function fakeSession(codes: Record<string, number>): PcSession {
     files: null as never,
     tail: () => ({ read: async () => [] }),
     events: async () => [],
+    smartAppControl: async () => 'off',
     console: null as never,
     close: async () => {}
   }
@@ -770,6 +771,37 @@ test('pcs.connectAll 은 이미 열린 연결을 다시 열지도 닫지도 않�
   assert.equal(r.every((x) => x.ok), true)
   assert.deepEqual([...opens].sort(), ['pc-a', 'pc-b', 'pc-c'])
   assert.deepEqual(closes, [])
+  await worker.deactivate()
+})
+
+test('연결하면 pcs.list 에 스마트 앱 컨트롤 상태가 실리고, 연결이 닫히면 빠진다', async () => {
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, openSession: async () => ({ ...fakeSession({}), smartAppControl: async () => 'on' }) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const sac = async () => ((await worker.request('pcs.list')) as { id: string; smartAppControl?: string }[]).find((r) => r.id === PC)?.smartAppControl
+  assert.equal(await sac(), undefined)
+  assert.equal(((await worker.request('pcs.test', { id: PC })) as { ok: boolean }).ok, true)
+  assert.equal(await sac(), 'on')
+  await worker.request('pcs.update', { id: PC, patch: {} })
+  assert.equal(await sac(), undefined)
+  await worker.deactivate()
+})
+
+test('스마트 앱 컨트롤 읽기가 실패해도 연결은 성공하고 상태는 unknown 이다', async () => {
+  main.configure({
+    now: () => (t += 1),
+    sleep: async () => {},
+    pollMs: 1,
+    openSession: async () => ({
+      ...fakeSession({}),
+      smartAppControl: async () => {
+        throw new Error('레지스트리 읽기 실패')
+      }
+    })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  assert.equal(((await worker.request('pcs.test', { id: PC })) as { ok: boolean }).ok, true)
+  const row = ((await worker.request('pcs.list')) as { id: string; connected: boolean; smartAppControl?: string }[]).find((r) => r.id === PC)
+  assert.deepEqual([row?.connected, row?.smartAppControl], [true, 'unknown'])
   await worker.deactivate()
 })
 
