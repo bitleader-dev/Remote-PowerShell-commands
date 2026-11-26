@@ -336,6 +336,58 @@ function Compare-Trees([string]$Source, [string]$Dest) {
     return @{ files = $local.Count; mismatches = @($mismatches) }
 }
 
+function Get-ExtraStreams([string]$Path) {
+    try { return @(Get-Item -LiteralPath $Path -Stream * | Where-Object { $_.Stream -ne ':$DATA' }) } catch { return @() }
+}
+
+function Send-FileToSession([string]$Path, [string]$Dest) {
+    $streams = Get-ExtraStreams $Path
+    if (-not $streams.Count) { Copy-Item -LiteralPath $Path -Destination $Dest -Force -ToSession $script:Target.Session; return }
+    $src = Get-Item -LiteralPath $Path -Force
+    $tmp = Join-Path $env:TEMP ('renew-upload-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+    try {
+        $plain = Join-Path $tmp $src.Name
+        $in = [System.IO.File]::OpenRead($Path)
+        try {
+            $out = [System.IO.File]::Create($plain)
+            try { $in.CopyTo($out) } finally { $out.Close() }
+        } finally { $in.Close() }
+        (Get-Item -LiteralPath $plain).LastWriteTimeUtc = $src.LastWriteTimeUtc
+        Copy-Item -LiteralPath $plain -Destination $Dest -Force -ToSession $script:Target.Session
+        $read = if ($PSVersionTable.PSVersion.Major -ge 6) { @{ AsByteStream = $true } } else { @{ Encoding = 'Byte' } }
+        $data = @($streams | ForEach-Object {
+            $b = Get-Content -LiteralPath $Path -Stream $_.Stream -Raw @read
+            @{ name = $_.Stream; b64 = $(if ($null -eq $b) { '' } else { [Convert]::ToBase64String([byte[]]$b) }) }
+        })
+        Invoke-Command -Session $script:Target.Session -ArgumentList $Dest, $src.Name, $data -ScriptBlock {
+            param($dest, $leaf, $streams)
+            $target = if (Test-Path -LiteralPath $dest -PathType Container) { Join-Path $dest $leaf } else { $dest }
+            $write = if ($PSVersionTable.PSVersion.Major -ge 6) { @{ AsByteStream = $true } } else { @{ Encoding = 'Byte' } }
+            foreach ($s in $streams) { Set-Content -LiteralPath $target -Stream $s.name -Value ([Convert]::FromBase64String($s.b64)) @write }
+        } | Out-Null
+    } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Send-DirPerFile([string]$Path, [string]$Dest) {
+    $target = Invoke-Command -Session $script:Target.Session -ArgumentList $Dest, (Split-Path -Leaf $Path) -ScriptBlock {
+        param($d, $leaf)
+        $t = if (Test-Path -LiteralPath $d -PathType Container) { Join-Path $d $leaf } else { $d }
+        New-Item -ItemType Directory -Path $t -Force | Out-Null
+        $t
+    }
+    foreach ($c in Get-ChildItem -LiteralPath $Path -Force) {
+        if ($c.PSIsContainer) { Send-DirPerFile $c.FullName $target } else { Send-FileToSession $c.FullName $target }
+    }
+}
+
+function Send-ToSession([string]$Path, [string]$Dest) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { Send-FileToSession $Path $Dest; return }
+    $withStreams = @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force | Where-Object { (Get-ExtraStreams $_.FullName).Count })
+    if ($withStreams.Count) { Send-DirPerFile $Path $Dest }
+    else { Copy-Item -LiteralPath $Path -Destination $Dest -Recurse -Force -ToSession $script:Target.Session }
+}
+
 function Op-Copy($a) {
     $src = [string]$a.source
     $dest = [string]$a.dest
@@ -344,7 +396,7 @@ function Op-Copy($a) {
     $items = Get-ChildItem -LiteralPath $src -Force
     foreach ($item in $items) {
         if ($script:Target.Local) { Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force }
-        else { Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force -ToSession $script:Target.Session }
+        else { Send-ToSession $item.FullName $dest }
     }
     return Compare-Trees $src $dest
 }
@@ -388,7 +440,7 @@ function Op-FilesUpload($a) {
         Invoke-OnTarget { param($p) $d = Split-Path -Parent $p; if ($d -and -not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } } @($remote) | Out-Null
     }
     if ($script:Target.Local) { Copy-Item -LiteralPath ([string]$a.local) -Destination $remote -Recurse -Force }
-    else { Copy-Item -LiteralPath ([string]$a.local) -Destination $remote -Recurse -Force -ToSession $script:Target.Session }
+    else { Send-ToSession ([string]$a.local) $remote }
     return @{ ok = $true }
 }
 
