@@ -1,6 +1,20 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+
+test('대상 PC — 저장된 선택이 목록에 있으면 그것, 없으면 첫 PC, 목록이 비면 빈 값', () => {
+  assert.equal(pickPcId('pc-b', ['pc-a', 'pc-b']), 'pc-b')
+  assert.equal(pickPcId('localhost', ['pc-a', 'pc-b']), 'pc-a')
+  assert.equal(pickPcId(null, ['pc-a']), 'pc-a')
+  assert.equal(pickPcId('pc-a', []), '')
+})
+
+test('원격PC 가 없으면 추가 안내를 내고 실행·연결 확인을 막는다', () => {
+  const none = targetGate(0)
+  assert.equal(none.disabled, true)
+  assert.match(none.notice, /원격PC.*「＋ PC」/)
+  assert.deepEqual(targetGate(2), { notice: '', disabled: false })
+})
 
 test('실행 출력 줄을 명령 번호로 거른다 — 전체는 모두, 번호는 그 명령 줄만', () => {
   const lines = [

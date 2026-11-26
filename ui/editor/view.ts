@@ -40,6 +40,16 @@ export function filterRunLines(lines: RunLine[], no: number | null): RunLine[] {
   return no === null ? lines : lines.filter((l) => l.no === no)
 }
 
+export function pickPcId(saved: string | null, ids: string[]): string {
+  return saved && ids.includes(saved) ? saved : (ids[0] ?? '')
+}
+
+export const NO_PC_NOTICE = '원격PC가 없다 — 사이드바 패널 「＋ PC」 에서 원격PC를 추가한다'
+
+export function targetGate(pcCount: number): { notice: string; disabled: boolean } {
+  return pcCount > 0 ? { notice: '', disabled: false } : { notice: NO_PC_NOTICE, disabled: true }
+}
+
 export const TIMEOUT_INPUT_ERROR = '0 이상의 정수(초)만 — 0 = 무제한'
 
 export function parseTimeoutInput(text: string): { ok: true; value: number } | { ok: false; error: string } {

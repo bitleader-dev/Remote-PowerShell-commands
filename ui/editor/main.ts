@@ -1,14 +1,13 @@
 import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, targetGate, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
   name: string
   host: string
   user: string
-  local: boolean
   connected: boolean
   running: boolean
 }
@@ -45,7 +44,7 @@ const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => r
 const state = {
   doc: null as unknown as SetSession,
   pcs: [] as PcRow[],
-  pcId: localStorage.getItem('renew.pc') ?? 'localhost',
+  pcId: localStorage.getItem('renew.pc') ?? '',
   run: null as RunSnapshot | null,
   tab: 'commands' as Tab,
   editing: null as Command | 'new' | null,
@@ -163,19 +162,24 @@ function mount(): void {
 function renderTop(): void {
   const s = set()
   const p = pc()
+  const gate = targetGate(state.pcs.length)
   const options = state.pcs
-    .map((x) => `<option value="${esc(x.id)}" ${x.id === state.pcId ? 'selected' : ''}>${esc(x.name)}${x.local ? '' : ` (${esc(x.host)})`}</option>`)
+    .map((x) => `<option value="${esc(x.id)}" ${x.id === state.pcId ? 'selected' : ''}>${esc(x.name)} (${esc(x.host)})</option>`)
     .join('')
   $('#top').innerHTML = `
     <b>${esc(s?.name ?? 'Renew 명령 세트')}</b><span class="mute">${esc(s?.description ?? '')}</span><span class="sp"></span>
     <span class="dot ${p?.running ? 'busy' : p?.connected ? 'on' : ''}"></span>
-    <select data-change="pc" ${running() ? 'disabled' : ''}>${options}</select>
-    <button class="s" data-act="pc-test">연결 확인</button>
+    <select data-change="pc" ${running() || gate.disabled ? 'disabled' : ''}>${options}</select>
+    <button class="s" data-act="pc-test" ${gate.disabled ? 'disabled' : ''}>연결 확인</button>
     <button class="s" data-act="help" title="연결 설정 도움말을 탭으로 연다">도움말</button>`
   const notice = $('#notice')
-  notice.hidden = !state.notice
-  notice.innerHTML = state.notice ? `<span class="warn">${esc(state.notice)}</span> <button class="s" data-act="notice-close">닫기</button>` : ''
-  $('#conTarget').textContent = p ? (p.local ? '개발PC' : p.host) : ''
+  notice.hidden = !state.notice && !gate.notice
+  notice.innerHTML = state.notice
+    ? `<span class="warn">${esc(state.notice)}</span> <button class="s" data-act="notice-close">닫기</button>`
+    : gate.notice
+      ? `<span class="warn">${esc(gate.notice)}</span>`
+      : ''
+  $('#conTarget').textContent = p ? p.host : ''
 }
 
 function renderTabs(): void {
@@ -237,7 +241,7 @@ function renderCommands(): void {
         <label><input type="checkbox" data-change="resume" ${s.resumeAfterReboot ? 'checked' : ''} ${ro ? 'disabled' : ''}> 재부팅 후 이어서</label>
         <span class="sp"></span>
         <button class="d" data-act="stop" ${busy ? '' : 'disabled'}>■ 중지</button>
-        <button class="p" data-act="start" ${busy || h.runnable === 0 ? 'disabled' : ''}>▶ 실행 (${h.runnable})</button></div>
+        <button class="p" data-act="start" ${busy || h.runnable === 0 || targetGate(state.pcs.length).disabled ? 'disabled' : ''}>▶ 실행 (${h.runnable})</button></div>
       <div class="row"><div class="bar ${esc(state.run?.state ?? '')}"><i style="width:${h.percent}%"></i></div><span>${h.progress} · ${h.stateLabel}</span></div>
       <div class="row mono"><span class="mute">전체</span> 시작 <b>${h.start}</b> · 종료 <b>${h.end}</b> · 소요 <b>${h.elapsed || '—'}</b></div>
     </div>
@@ -741,8 +745,9 @@ function wireDrag(): void {
 
 async function refreshPcs(): Promise<void> {
   state.pcs = await request<PcRow[]>('pcs.list')
-  if (!state.pcs.some((p) => p.id === state.pcId)) state.pcId = 'localhost'
+  state.pcId = pickPcId(state.pcId, state.pcs.map((p) => p.id))
   renderTop()
+  if (state.tab === 'commands' && !state.editing) renderCommands()
 }
 
 async function selectPc(id: string): Promise<void> {
@@ -1046,7 +1051,7 @@ async function main(): Promise<void> {
   }, 1000)
   await guarded(async () => {
     await refreshPcs()
-    await selectPc(state.pcId)
+    if (state.pcId) await selectPc(state.pcId)
   })
 }
 
