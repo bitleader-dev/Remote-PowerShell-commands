@@ -20,6 +20,8 @@ export const css = `
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--fg); font: 12px/1.45 var(--orca-font-sans, "Segoe UI", "Malgun Gothic", sans-serif); overflow: hidden; }
 button, select, input, textarea { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 5px; }
+a { color: var(--fg); text-decoration: none; }
+a:hover { text-decoration: underline; }
 button { padding: 3px 8px; cursor: pointer; white-space: nowrap; }
 button:disabled { opacity: .45; cursor: default; }
 button.p { background: var(--pri); border-color: var(--pri); color: var(--pri-fg); }
