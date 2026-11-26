@@ -1,0 +1,36 @@
+# 패널 원격PC
+
+사용자는 오른쪽 사이드바 「Renew 테스트」 패널 위쪽에서 연결할 PC 를 관리한다 — 개발PC(localhost) 카드는 늘 맨 위에 있고 그 아래 구분선 뒤에 원격PC 카드가 온다. PC 를 추가(WinRM·SSH)·수정·삭제하고, 연결을 확인하고, 개발PC 의 WinRM 서비스를 켜고 끄고, 빠진 개발PC 설정을 「설정」 으로 실행한다.
+
+## Sub-features
+
+- `pc-list` — 카드마다 이름·상태 배지(대기·연결됨·실행 중)·연결 정보 줄, 「<이름> 연결 확인」·「<이름> 수정」·「<이름> 삭제」.
+- `pc-add` — 「＋ PC」 → 「원격PC 추가」 폼(연결 방식 WinRM/SSH · 이름 · 호스트 · 사용자 · 비밀번호 또는 개인키 파일 · 원격 작업 폴더) → 「추가」.
+- `pc-edit-remove` — 수정 폼 「저장」(비밀번호 비우면 유지), 삭제.
+- `pc-test` — 연결 확인 결과가 패널 위 알림 줄에 뜬다(오류 코드별 조치 문장).
+- `pc-winrm` — 개발PC 카드 「WinRM 서비스」 전환(관리자 확인 창).
+- `pc-dev-setup` — 「개발PC 설정 필요: …」 줄과 「설정」 단추.
+
+## How to get to it (user POV)
+
+- Orca 오른쪽 사이드바의 「Renew 원격 테스트: Renew 테스트」 단추로 패널을 연다(`orca plugin open local.renew-remote-test --panel renew` 와 같다).
+
+## Driving it with renew-verify
+
+Preconditions:
+
+- launch·doctor ok, 패널이 열려 있다. 모든 단계는 `-Scope window`.
+
+- **목록 촬영.** `$H shot -Run <id> -Name 01-panel -Panel renew -Width 420`. 개발PC 카드가 맨 위이고 원격PC 가 있으면 구분선 아래에 있다.
+- **추가(가짜 PC).** `$H act -Run <id> -Scope window -Name 02-pc-add -Steps '[{"click":{"name":"＋ PC","role":"단추"}},{"wait":"원격PC 추가"},{"set":{"role":"편집","after":"이름"},"value":"verify-<id>"},{"set":{"role":"편집","after":"호스트"},"value":"verify-host.invalid"},{"set":{"role":"편집","after":"사용자"},"value":"tester"},{"click":{"name":"추가","role":"단추","after":"원격 작업 폴더"}},{"wait":"verify-<id> 연결 확인"}]'`. 카드 「verify-<id>」 가 생긴다. 앱 밖 `orca plugin dev request <루트> pcs.list` 에 그 이름이 있다.
+- **연결 확인 실패.** `{"click":{"name":"verify-<id> 연결 확인","role":"단추"}}` 뒤 알림 줄의 오류 문장을 찍는다(없는 호스트라 실패가 정상).
+- **삭제.** `{"click":{"name":"verify-<id> 삭제","role":"단추"}}` → 카드가 사라지고 `pcs.list` 에서 빠진다. cleanup 도 `verify-<id>*` PC 를 지운다.
+
+## Gotchas
+
+- 이 기능의 조작 단계는 2026-11-26 트리의 단추 이름으로 썼고 폼 입력칸은 아직 돌리지 않았다 — 처음 돌릴 때 tree.txt 로 입력칸 이름을 맞춘다.
+- 사용자의 실제 PC 카드는 수정·삭제·연결 확인하지 않는다(연결 확인도 원격PC 에 접속한다). 이름이 `verify-<id>` 인 PC 만 만진다.
+- 가짜 PC 에 실제 비밀번호를 넣지 않는다. 비밀번호 칸은 비우거나 SSH 로 추가한다.
+- 「WinRM 서비스」 전환과 「설정」 은 관리자 확인(UAC) 창을 띄우고 개발PC 설정을 바꾼다 — 사용자 승인 없이 누르지 않는다. UAC 창은 하니스가 조작하지 않는다(사용자에게 넘긴다).
+- 「도움말」 은 Orca 자체에도 있다 — `"after":"원격PC"` 로 집는다.
+- `shot -Panel` 의 `--act` 는 Orca 창이 최소화일 때만 되므로 쓰지 않는다.
