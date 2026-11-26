@@ -34,6 +34,12 @@ export interface UploadSnapshot {
   message?: string
 }
 
+export type RunLine = { text: string; cls: string; no?: number }
+
+export function filterRunLines(lines: RunLine[], no: number | null): RunLine[] {
+  return no === null ? lines : lines.filter((l) => l.no === no)
+}
+
 export const TIMEOUT_INPUT_ERROR = '0 이상의 정수(초)만 — 0 = 무제한'
 
 export function parseTimeoutInput(text: string): { ok: true; value: number } | { ok: false; error: string } {

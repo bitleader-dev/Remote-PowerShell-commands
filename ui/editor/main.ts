@@ -1,7 +1,7 @@
 import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, uploadStatus, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -67,7 +67,8 @@ const state = {
   logSource: 'run' as LogSource,
   logPath: '',
   logLines: [] as { text: string; cls: string }[],
-  runLines: [] as { text: string; cls: string }[],
+  runLines: [] as RunLine[],
+  logCmd: null as number | null,
   logLevel: 'all',
   logSearch: '',
   follow: true,
@@ -138,6 +139,7 @@ function mount(): void {
               <option value="Application">이벤트 로그 (Application)</option>
               <option value="System">이벤트 로그 (System)</option>
             </select>
+            <select id="logCmd" title="실행 출력에서 볼 명령"></select>
             <input id="logPath" class="mono" placeholder="원격 로그 파일 경로" style="flex:1;min-width:140px" hidden>
             <select id="logLevel"><option value="all">전체</option><option value="warn">WARN 이상</option><option value="error">ERROR</option></select>
             <input id="logSearch" placeholder="검색" style="width:80px">
@@ -433,7 +435,7 @@ function onRunUpdate(run: RunSnapshot | null): void {
       const name = s.commands[i]?.name ?? step.id
       const at = formatClock(step.endedAt ?? step.startedAt ?? Date.now())
       if (step.status === 'running') {
-        pushRun(`${at} [${i + 1}] 시작 ${name}`, 'mute')
+        pushRun(`${at} [${i + 1}] 시작 ${name}`, 'mute', i + 1)
         state.liveTail = s.commands[i]?.kind === 'ps' ? joinRemote(joinRemote(joinRemote(s.remoteDir, '.runs'), run.runId), String(i)) : ''
       } else if (['passed', 'failed', 'skipped', 'cancelled'].includes(step.status)) {
         const dur = step.startedAt && step.endedAt ? formatDuration(step.endedAt - step.startedAt) : ''
@@ -441,13 +443,13 @@ function onRunUpdate(run: RunSnapshot | null): void {
         const live = state.liveTail
         state.liveTail = ''
         if (live) {
-          void flushLive(live, i + 1).then(() => pushRun(summary, step.status === 'passed' ? 'ok' : 'err'))
+          void flushLive(live, i + 1).then(() => pushRun(summary, step.status === 'passed' ? 'ok' : 'err', i + 1))
         } else {
-          if (step.status !== 'skipped') for (const line of step.stdout.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, classify(line))
-          for (const line of step.stderr.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, 'err')
-          pushRun(summary, step.status === 'passed' ? 'ok' : 'err')
+          if (step.status !== 'skipped') for (const line of step.stdout.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, classify(line), i + 1)
+          for (const line of step.stderr.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, 'err', i + 1)
+          pushRun(summary, step.status === 'passed' ? 'ok' : 'err', i + 1)
         }
-      } else if (step.status === 'rebooting') pushRun(`${at} [${i + 1}] 재부팅 — 재접속 대기`, 'run')
+      } else if (step.status === 'rebooting') pushRun(`${at} [${i + 1}] 재부팅 — 재접속 대기`, 'run', i + 1)
     }
     if (run.state !== 'running') pushRun(`${formatClock(run.endedAt)} 세트 ${run.state}`, run.state === 'completed' ? 'ok' : 'warn')
   }
@@ -455,10 +457,10 @@ function onRunUpdate(run: RunSnapshot | null): void {
   if (state.tab === 'commands' && !state.editing) renderCommands()
 }
 
-function pushRun(text: string, cls: string): void {
+function pushRun(text: string, cls: string, no?: number): void {
   const last = state.runLines[state.runLines.length - 1]
   if (last?.text === text) return
-  state.runLines.push({ text, cls })
+  state.runLines.push({ text, cls, no })
   if (state.runLines.length > 5000) state.runLines.splice(0, 1000)
   if (state.logSource === 'run') renderLog()
 }
@@ -475,8 +477,23 @@ function classify(text: string): string {
   return ''
 }
 
+function fillLogCmd(): void {
+  const sel = $<HTMLSelectElement>('#logCmd')
+  sel.hidden = state.logSource !== 'run'
+  const names = state.run ? state.run.steps.map((st) => (st as { name?: string }).name ?? st.id) : (set()?.commands.map((c) => c.name) ?? [])
+  const options = [['', '전체 명령'], ...names.map((n, i) => [String(i + 1), `${i + 1}. ${n}`])]
+  const sig = options.map((o) => o.join('=')).join('|')
+  if (state.logCmd !== null && state.logCmd > names.length) state.logCmd = null
+  if (sel.dataset.sig !== sig) {
+    sel.innerHTML = options.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')
+    sel.dataset.sig = sig
+  }
+  sel.value = state.logCmd === null ? '' : String(state.logCmd)
+}
+
 function renderLog(): void {
-  const lines = state.logSource === 'run' ? state.runLines : state.logLines
+  fillLogCmd()
+  const lines = state.logSource === 'run' ? filterRunLines(state.runLines, state.logCmd) : state.logLines
   const q = state.logSearch.toLowerCase()
   const el = $('#log')
   el.innerHTML = lines
@@ -500,7 +517,7 @@ async function readLive(dir: string, no: number): Promise<void> {
     ['err.txt', 'err']
   ] as const) {
     const r = await request<{ lines: string[] }>('logs.read', { pcId: state.pcId, path: joinRemote(dir, file) })
-    for (const line of r.lines) pushRun(`${formatClock(Date.now())} [${no}] ${line}`, cls || classify(line))
+    for (const line of r.lines) pushRun(`${formatClock(Date.now())} [${no}] ${line}`, cls || classify(line), no)
   }
 }
 
@@ -615,6 +632,11 @@ function wireRight(): void {
     $('#logPath').hidden = state.logSource !== 'file'
     state.logLines = []
     state.eventsSince = 0
+    renderLog()
+  })
+  $<HTMLSelectElement>('#logCmd').addEventListener('change', (e) => {
+    const v = (e.target as HTMLSelectElement).value
+    state.logCmd = v === '' ? null : Number(v)
     renderLog()
   })
   $<HTMLInputElement>('#logPath').addEventListener('change', (e) => {
@@ -783,8 +805,9 @@ async function onClick(e: MouseEvent): Promise<void> {
         state.logSource = 'run'
         $<HTMLSelectElement>('#logSource').value = 'run'
         $('#logPath').hidden = true
-        state.logSearch = `[${(s?.commands.findIndex((c) => c.id === id) ?? 0) + 1}]`
-        $<HTMLInputElement>('#logSearch').value = state.logSearch
+        state.logCmd = (s?.commands.findIndex((c) => c.id === id) ?? 0) + 1
+        state.logSearch = ''
+        $<HTMLInputElement>('#logSearch').value = ''
         renderLog()
         return
       }

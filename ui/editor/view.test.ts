@@ -1,6 +1,19 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, rightPaneRows, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+
+test('실행 출력 줄을 명령 번호로 거른다 — 전체는 모두, 번호는 그 명령 줄만', () => {
+  const lines = [
+    { text: '[1] 시작', cls: 'mute', no: 1 },
+    { text: '[1] out', cls: '', no: 1 },
+    { text: '[3] err', cls: 'err', no: 3 },
+    { text: '세트 stopped', cls: 'warn' }
+  ]
+  assert.deepEqual(filterRunLines(lines, null), lines)
+  assert.deepEqual(filterRunLines(lines, 1).map((l) => l.text), ['[1] 시작', '[1] out'])
+  assert.deepEqual(filterRunLines(lines, 3).map((l) => l.text), ['[3] err'])
+  assert.deepEqual(filterRunLines(lines, 2), [])
+})
 
 test('타임아웃 입력 — 빈칸·0 은 무제한(0), 0 이상 정수만 받고 나머지는 오류', () => {
   for (const [text, value] of [['', 0], ['   ', 0], ['0', 0], ['30', 30], [' 45 ', 45]] as const) assert.deepEqual(parseTimeoutInput(text), { ok: true, value }, text)
