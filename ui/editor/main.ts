@@ -49,7 +49,6 @@ const state = {
   tab: 'commands' as Tab,
   editing: null as Command | 'new' | null,
   notice: '',
-  dropTarget: '',
   confirmDelete: '',
   filesPath: '',
   files: [] as FileRow[],
@@ -221,12 +220,10 @@ function renderCommands(): void {
             <button class="s" data-act="skip" data-id="${it.id}" ${busy ? 'disabled' : ''}>건너뛰고 계속</button></div></div>`
         : ''
       const del = state.confirmDelete === it.id ? `<button class="s d" data-act="del-confirm" data-id="${it.id}">삭제 확인</button>` : `<button class="s" data-act="del" data-id="${it.id}" ${ro ? 'disabled' : ''} title="삭제">✕</button>`
-      return `<li class="${it.status}" draggable="${!ro}" data-id="${it.id}">
+      return `<li class="${it.status}" ${ro ? '' : 'data-drag'} data-id="${it.id}">
         <div class="head"><span class="grip">⠿</span><input type="checkbox" data-change="enabled" data-id="${it.id}" ${cmd.enabled ? 'checked' : ''} ${ro ? 'disabled' : ''}>
           <span class="no">${it.no ?? '–'}</span><span class="name" title="${esc(it.name)}">${esc(it.name)}</span>
           <span class="pill ${it.status}">${statusLabel[it.status] ?? it.status}</span>
-          <button class="s" data-act="up" data-id="${it.id}" ${ro ? 'disabled' : ''} title="위로">▲</button>
-          <button class="s" data-act="down" data-id="${it.id}" ${ro ? 'disabled' : ''} title="아래로">▼</button>
           <button class="s" data-act="edit" data-id="${it.id}" ${ro ? 'disabled' : ''} title="수정">✎</button>${del}</div>
         ${it.description ? `<div class="sub mute">${esc(it.description)}</div>` : ''}
         <div class="sub mono" style="color:#b9c2cc">${esc(it.command)}${cmd.runAs === 'user' ? ' <span class="pill">사용자 세션</span>' : ''}</div>
@@ -718,28 +715,42 @@ function wireSplitters(): void {
 }
 
 function wireDrag(): void {
-  document.body.addEventListener('dragstart', (e) => {
-    const li = (e.target as HTMLElement).closest('li[data-id]') as HTMLElement | null
-    if (!li) return
-    e.dataTransfer?.setData('text/plain', li.dataset.id ?? '')
-  })
-  document.body.addEventListener('dragover', (e) => {
-    const li = (e.target as HTMLElement).closest('li[data-id]') as HTMLElement | null
-    if (!li) return
-    e.preventDefault()
-    document.querySelectorAll('li.drop').forEach((x) => x.classList.remove('drop'))
-    li.classList.add('drop')
-  })
-  document.body.addEventListener('drop', (e) => {
-    const li = (e.target as HTMLElement).closest('li[data-id]') as HTMLElement | null
-    const id = e.dataTransfer?.getData('text/plain')
-    if (!li || !id) return
-    e.preventDefault()
-    const s = set()
-    if (!s) return
-    const to = s.commands.findIndex((c) => c.id === li.dataset.id)
-    editSet(state.doc, (x) => moveCommand(x, id, to))
-    renderCommands()
+  const rowAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('#list li[data-drag]') as HTMLElement | null
+  document.body.addEventListener('mousedown', (down) => {
+    if (down.button !== 0 || (down.target as HTMLElement).closest('input,button,select,textarea,a')) return
+    const src = (down.target as HTMLElement).closest('#list li[data-drag]') as HTMLElement | null
+    if (!src) return
+    let dragging = false
+    let over: HTMLElement | null = null
+    const move = (e: MouseEvent) => {
+      if (!dragging) {
+        if (Math.abs(e.clientX - down.clientX) + Math.abs(e.clientY - down.clientY) < 5) return
+        dragging = true
+        window.getSelection()?.removeAllRanges()
+        document.body.classList.add('dragging')
+        src.classList.add('lifted')
+      }
+      e.preventDefault()
+      const li = rowAt(e.clientX, e.clientY)
+      if (li === over) return
+      over?.classList.remove('drop')
+      over = li && li !== src ? li : null
+      over?.classList.add('drop')
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      document.body.classList.remove('dragging')
+      src.classList.remove('lifted')
+      over?.classList.remove('drop')
+      const s = set()
+      if (!dragging || !over || !s) return
+      const to = s.commands.findIndex((c) => c.id === over?.dataset.id)
+      editSet(state.doc, (x) => moveCommand(x, src.dataset.id ?? '', to))
+      renderCommands()
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
   })
 }
 
@@ -814,14 +825,6 @@ async function onClick(e: MouseEvent): Promise<void> {
         state.logSearch = ''
         $<HTMLInputElement>('#logSearch').value = ''
         renderLog()
-        return
-      }
-      case 'up':
-      case 'down': {
-        if (!s) return
-        const i = s.commands.findIndex((c) => c.id === id)
-        editSet(state.doc, (x) => moveCommand(x, id, act === 'up' ? i - 1 : i + 1))
-        renderCommands()
         return
       }
       case 'edit':

@@ -59,6 +59,9 @@ input.invalid { border-color: var(--err); }
 .q li.failed { border-color: var(--err); }
 .q li.disabled { opacity: .55; }
 .q li.drop { outline: 2px dashed var(--pri); }
+.q li[data-drag] { cursor: grab; }
+.q li.lifted { opacity: .5; }
+body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
 .q .head { display: flex; align-items: center; gap: 6px; }
 .q .grip { color: var(--mute); cursor: grab; user-select: none; }
 .q .no { color: var(--mute); width: 18px; text-align: right; }

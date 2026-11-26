@@ -127,6 +127,7 @@ act 단계(JSON 배열):
   {"click":{"name":"파일","role":"단추"}}                  이름·역할(트리의 한글 역할어 앞부분)·nth
   {"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RenewTest"}   after = 앞에 오는 라벨
   {"choose":{"role":"콤보 상자","nth":0},"key":"Up"}       select 는 click → 0.4초 → 키 → Return (Home·End 는 안 먹는다 — Up·Down)
+  {"drag":{"name":"마무리","role":"텍스트"},"to":{"name":"준비","role":"텍스트"}}   from 요소를 to 요소 위로 끌어 놓는다
   {"key":"Return"}  {"sleep":500}
   {"wait":"올리기 완료","timeoutMs":60000}                 범위 안 이름·값에 그 문자열이 나올 때까지
   {"wait":" · part-","shot":true}                          마지막 단계면 그 순간의 화면이 증거(지나가는 상태용)
@@ -235,12 +236,17 @@ act 단계(JSON 배열):
           if (-not $res.ok) { $res.error = "시간 안에 '$($s.wait)' 가 보이지 않았다" }
         }
         else {
-          $sel = if ($s.click) { $s.click } elseif ($s.set) { $s.set } elseif ($s.choose) { $s.choose } else { throw '알 수 없는 단계 — click·set·choose·key·wait·sleep 중 하나' }
+          $sel = if ($s.click) { $s.click } elseif ($s.set) { $s.set } elseif ($s.choose) { $s.choose } elseif ($s.drag) { $s.drag } else { throw '알 수 없는 단계 — click·set·choose·drag·key·wait·sleep 중 하나' }
           $nodes = Scope-Nodes (Parse-Tree (Observe $r.windowId).snapshot.treeText)
           $n = Find-Node $nodes $sel
           if (-not $n) { throw "요소를 찾지 못했다: $($sel | ConvertTo-Json -Compress) — 범위($Scope) 트리를 tree.txt 로 본다" }
           $res.element = "$($n.index) $($n.head)"
-          if ($s.set) {
+          if ($s.drag) {
+            $t = Find-Node $nodes $s.to
+            if (-not $t) { throw "끌어 놓을 요소를 찾지 못했다: $($s.to | ConvertTo-Json -Compress)" }
+            $res.element += " → $($t.index) $($t.head)"
+            $o = Karina @('computer', 'drag', '--app', 'orca', '--window-id', $r.windowId, '--from-element-index', [string]$n.index, '--to-element-index', [string]$t.index, '--restore-window', '--no-state')
+          } elseif ($s.set) {
             $o = Karina @('computer', 'set-value', '--app', 'orca', '--window-id', $r.windowId, '--element-index', [string]$n.index, '--value-stdin', '--no-state') ([string]$s.value)
           } else {
             $o = Karina @('computer', 'click', '--app', 'orca', '--window-id', $r.windowId, '--element-index', [string]$n.index, '--restore-window', '--no-state')

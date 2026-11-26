@@ -4,9 +4,9 @@
 
 ## Sub-features
 
-- `cmd-list` — 명령 목록(체크·번호·이름·상태·▲▼✎✕·설명·스크립트)과 「오류 시」·「재부팅 후 이어서」.
+- `cmd-list` — 명령 목록(체크·번호·이름·상태·✎✕·설명·스크립트)과 「오류 시」·「재부팅 후 이어서」.
 - `cmd-add-edit` — 「＋ 명령」/✎ → 「명령 등록」/「명령 수정」 폼(종류·이름·설명·PowerShell 명령·성공 종료코드·타임아웃·출력 검증) → 「추가」/「저장」.
-- `cmd-order-delete` — ▲▼ 로 순서, ✕ → 「삭제 확인」 으로 삭제. 체크로 포함/제외.
+- `cmd-order-delete` — 행을 마우스로 끌어 다른 행 위에 놓아 순서, ✕ → 「삭제 확인」 으로 삭제. 체크로 포함/제외.
 - `run-start-stop` — 「▶ 실행 (N)」·「■ 중지」, 진행 줄 「k/N · 상태」 와 전체 시작·종료·소요.
 - `run-fail-card` — 실패 카드의 「이 명령부터 다시」·「건너뛰고 계속」·「로그 위치로」.
 - `history` — 「이력」 탭 목록 → 행 → 상세, 「← 목록」·「새로고침」.
@@ -25,6 +25,7 @@ Preconditions:
 - **건너뛰고 계속.** `$H act -Run <id> -Name 02-run-skip -Steps '[{"click":{"name":"건너뛰고 계속","role":"단추"}},{"wait":"4/4","timeoutMs":60000}]'`. 4번 「마무리」 가 성공하고 진행 줄이 끝 상태다.
 - **명령 추가.** `$H act -Run <id> -Name 03-cmd-add -Steps '[{"click":{"name":"＋ 명령","role":"단추"}},{"wait":"명령 등록"},{"set":{"role":"편집","after":"이름"},"value":"verify 추가"},{"set":{"role":"편집","after":"PowerShell 명령"},"value":"''x''"},{"click":{"name":"추가","role":"단추"}},{"wait":"실행 (5)"}]'`. 목록 끝에 「verify 추가」 행이 생기고 「▶ 실행 (5)」 가 된다. 파일에 쓰려면 karina-cli `computer hotkey --app orca --window-id <창 id> --key CmdOrCtrl+S --restore-window` 로 저장한 뒤, 앱 밖에서 세트 사본 파일의 `commands` 길이가 5.
 - **타임아웃 칸.** 폼의 타임아웃 칸은 `{"role":"편집","after":"타임아웃(초, 0 = 무제한)"}` 이고 새 명령은 값 `0` 으로 열린다. `-1`·`abc`·`1.5` 로 「추가」 → 칸 아래 텍스트 「0 이상의 정수(초)만 — 0 = 무제한」 과 빨간 테두리, 명령 수는 그대로. `0` 으로 「추가」 → 저장 뒤 파일의 그 명령 `"timeoutSec": 0`(2026-11-26 실측).
+- **끌어서 순서 변경.** `$H act -Run <id> -Name 05-drag -Steps '[{"drag":{"name":"마무리","role":"텍스트"},"to":{"name":"PowerShell 판 확인","role":"텍스트"}},{"sleep":800}]'`. tree.txt 의 `목록 항목` 이 `⠿1마무리` 부터 시작한다. 위→아래로 끌면 놓은 행 다음 자리로 간다. 저장 뒤 파일 `commands` 순서도 같다(2026-11-26 실측 — HTML5 drag-and-drop 은 karina-cli drag 로 순서가 안 바뀌어 마우스 이벤트 방식으로 바꿨다).
 - **이력.** `$H act -Run <id> -Name 04-history -Steps '[{"click":{"name":"이력","role":"단추"}},{"wait":"실행 이력"}]'`. 위 실행이 목록 맨 위에 있다.
 
 ## Gotchas
