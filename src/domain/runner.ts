@@ -104,7 +104,7 @@ export class Runner {
     this.stopRequested = false
     this.state.state = 'running'
     if (fresh || this.state.startedAt === undefined) this.state.startedAt = this.opts.now()
-    this.state.endedAt = undefined
+    delete this.state.endedAt
     this.emit()
     for (let i = index; i < this.set.commands.length; i++) {
       const cmd = this.set.commands[i]
@@ -114,7 +114,7 @@ export class Runner {
       if (outcome === 'cancelled') return this.finish('cancelled')
       if (outcome === 'halt') return this.finish('stopped')
     }
-    this.state.current = undefined
+    delete this.state.current
     this.finish('completed')
   }
 
@@ -158,7 +158,7 @@ export class Runner {
     const step = this.state.steps[index]
     step.status = 'running'
     step.startedAt = this.opts.now()
-    step.endedAt = undefined
+    delete step.endedAt
     this.emit()
     if (cmd.kind === 'reboot') return this.afterReboot(step, cmd)
 

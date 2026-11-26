@@ -130,6 +130,13 @@ test('이 명령부터 다시·건너뛰고 계속', async () => {
   )
   assert.equal(second.payload.run.state, 'completed')
   assert.deepEqual(second.payload.run.steps.map((s) => s.status), ['passed', 'passed', 'skipped', 'passed'])
+  const status = await worker.request('run.status', { pcId: 'localhost' })
+  const undefinedKeys: string[] = []
+  const scan = (v: unknown, at: string) => {
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) x === undefined ? undefinedKeys.push(`${at}.${k}`) : scan(x, `${at}.${k}`)
+  }
+  scan(status, 'run')
+  assert.deepEqual(undefinedKeys, [], '끝난 실행의 run.status 에 값이 undefined 인 키가 있으면 Orca 가 JSON 이 아니라고 거부한다')
   await worker.deactivate()
 })
 
