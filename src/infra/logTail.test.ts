@@ -20,6 +20,14 @@ test('처음 읽으면 끝까지 읽고, 덧붙인 줄만 다음에 돌려준다
   assert.deepEqual(await tail.read(), ['넷째 줄'])
 })
 
+test('겹쳐 부른 읽기도 같은 줄을 두 번 돌려주지 않는다(느린 원격에서 폴링이 겹칠 때)', async () => {
+  const file = join(root, 'overlap.log')
+  writeFileSync(file, '오류 한 줄\n')
+  const tail = new LogTail(bridge, file)
+  const [a, b, c] = await Promise.all([tail.read(), tail.read(), tail.read()])
+  assert.deepEqual([...a, ...b, ...c], ['오류 한 줄'])
+})
+
 test('파일이 짧아지면(회전·잘림) 처음부터 다시 읽는다', async () => {
   const file = join(root, 'rot.log')
   writeFileSync(file, 'aaaaaaaaaa\nbbbbbbbbbb\n')

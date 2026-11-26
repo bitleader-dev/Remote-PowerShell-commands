@@ -18,13 +18,20 @@ interface TailReply {
 export class LogTail {
   resets = 0
   private offset = 0
+  private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
     private readonly bridge: PsBridge,
     readonly path: string
   ) {}
 
-  async read(): Promise<string[]> {
+  read(): Promise<string[]> {
+    const next = this.queue.then(() => this.readOnce())
+    this.queue = next.catch(() => undefined)
+    return next
+  }
+
+  private async readOnce(): Promise<string[]> {
     const r = await this.bridge.request<TailReply>('logs.tail', { path: this.path, offset: this.offset })
     if (r.reset) this.resets++
     this.offset = r.offset
