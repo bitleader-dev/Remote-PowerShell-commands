@@ -691,6 +691,8 @@ test('실행 중인 PC 의 pcs.test·pcs.update·pcs.remove 는 세션을 닫지
   assert.deepEqual(closes, [])
   const rows = (await worker.request('pcs.list')) as { id: string; name: string }[]
   assert.equal(rows.find((r) => r.id === PC)?.name, 'SSH 테스트')
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(((await worker.request('run.status', { pcId: PC })) as { state: string }).state, 'running')
   await worker.request('run.stop', { pcId: PC })
   const done = await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
   assert.equal((done.payload as { run: { state: string } }).run.state, 'cancelled')
