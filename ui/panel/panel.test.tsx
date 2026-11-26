@@ -6,7 +6,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
   let pcs = [
     { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: false, smartAppControl: 'on' },
     { id: 'test-pc-04', name: '테스트 4', host: 'test-pc-04', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: true, smartAppControl: 'unsupported' },
-    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', connected: false, running: false, devSetup: ['pwsh', 'sshkey'] }
+    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', connected: false, running: false, devSetup: ['pwsh', 'sshkey'], smartAppControl: 'on' }
   ]
   const record = (name: string) => (input: unknown) => {
     calls.push({ name, input })
@@ -68,6 +68,8 @@ test('연결된 PC 카드(실행 중 포함)에 스마트 앱 컨트롤 배지�
   assert.ok(view.find({ text: '스마트 앱 컨트롤: 켬' }), '테스트 1 켬')
   assert.ok(view.find({ text: '스마트 앱 컨트롤: 미지원' }), '테스트 4(실행 중) 미지원')
   assert.equal(view.findAll({ text: /스마트 앱 컨트롤/ }).length, 2)
+  assert.equal(view.find({ text: '스마트 앱 컨트롤: 켬' })?.props?.tone, 'warning')
+  assert.equal(view.find({ text: '스마트 앱 컨트롤: 미지원' })?.props?.tone, undefined)
   await view.unmount()
 })
 
