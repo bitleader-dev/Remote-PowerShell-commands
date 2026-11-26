@@ -4,7 +4,7 @@
 
 ## 1. 무엇을 조작하는가
 
-Orca 플러그인 `local.renew-remote-test`(이름 「Renew 원격 테스트」)는 개발PC에서 원격PC(WinRM 또는 SSH)로 PowerShell 명령 목록(명령 세트, `.renewtest` 파일)을 차례로 실행하고 명령마다 판정한다. 개발PC 자신(`localhost`)도 대상으로 쓸 수 있다.
+Orca 플러그인 `local.renew-remote-test`(이름 「Renew 원격 테스트」)는 개발PC에서 원격PC(WinRM 또는 SSH)로 PowerShell 명령 목록(명령 세트, `.renewtest` 파일)을 차례로 실행하고 명령마다 판정한다. 대상은 원격PC 뿐이다.
 
 조작 수단은 둘이다.
 
@@ -24,14 +24,14 @@ orca plugin dev request local.renew-remote-test ping --json   # result.result.ve
 
 ## 3. 안전 규칙
 
-**묻지 않고 해도 되는 것** — 읽기(`pcs.list`·`run.status`·`history.*`·`files.list`·`logs.*`·`sets.list`), 연결 확인(`pcs.test`), 개발PC(`localhost`) 대상 세트 실행·중지, 개발PC 대상 콘솔 명령 중 읽기 명령.
+**묻지 않고 해도 되는 것** — 읽기(`pcs.list`·`run.status`·`history.*`·`files.list`·`logs.*`·`sets.list`), 연결 확인(`pcs.test`), 개발PC WinRM 상태 읽기(`dev.winrmState`).
 
 **실행 직전에 사용자 확인을 받는 것** — 무엇을·어느 PC 에·어떤 결과가 남는지 한 문장으로 말하고 답을 받은 뒤 실행한다.
 
 | 동작 | 이유 |
 |---|---|
 | 원격PC 에서 세트 실행(`run.start`)·다시 실행(`run.retryFrom`·`run.skip`) | 원격PC 에 명령이 실제로 돈다 |
-| 세트에 `reboot` 명령이 있거나 성공 종료코드에 3010·1641 이 있는 실행 | 대상 PC 가 재부팅된다(개발PC 포함) |
+| 세트에 `reboot` 명령이 있거나 성공 종료코드에 3010·1641 이 있는 실행 | 대상 PC 가 재부팅된다 |
 | 원격 파일·폴더 삭제(`files.remove`) | 되돌릴 수 없다 |
 | 올리기(`files.upload`)로 원격의 같은 이름 덮어쓰기 | 원격 파일이 바뀐다 |
 | PC 삭제·수정(`pcs.remove`·`pcs.update`) | 사용자의 PC 설정이 바뀐다 |
@@ -69,12 +69,13 @@ Invoke-Renew 'pcs.list' $null
 
 ## 5. 기능 목록 (워커)
 
-PC 는 `pcId` 로 가리킨다. 개발PC 는 늘 `localhost` 다. 나머지는 `pcs.list` 의 `id`.
+PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC 뿐이다(개발PC 는 대상이 아니다).
 
 | 기능 | `--data` | 반환 | 비고 |
 |---|---|---|---|
 | `ping` | 없음 | `{version}` | 준비 확인 |
-| `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,local,connected,running,devSetup,winrm?}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 |
+| `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 |
+| `dev.winrmState` | 없음 | `{winrm}` | 개발PC WinRM 서비스 상태(`running`·`stopped`·`starting`·`stopping`·`unknown`) — WinRM 원격PC 접속에 필요 |
 | `pcs.test` | `{id}` | `{ok:true}` 또는 `{ok:false,kind,message}` | 연결을 새로 연다. `kind` 는 9절 |
 | `pcs.add` | `{pc:{name,host,user,workDir,transport:'ssh',keyPath}}` | 저장된 PC | SSH 만 CLI 로 — 3절 |
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 |
@@ -115,8 +116,8 @@ PC 는 `pcId` 로 가리킨다. 개발PC 는 늘 `localhost` 다. 나머지는 `
 
 ```powershell
 $set = Get-Content '<세트 파일>' -Raw
-$s = Invoke-Renew 'run.start' @{ pcId = 'localhost'; setText = $set }
-do { Start-Sleep 3; $st = Invoke-Renew 'run.status' @{ pcId = 'localhost' } } while ($st.state -eq 'running')
+$s = Invoke-Renew 'run.start' @{ pcId = '<pcId>'; setText = $set }
+do { Start-Sleep 3; $st = Invoke-Renew 'run.status' @{ pcId = '<pcId>' } } while ($st.state -eq 'running')
 $st.steps | Select-Object id, name, status, exitCode, reason
 ```
 
@@ -185,7 +186,7 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 | `enabled` | `false` 면 건너뛴다 | `true` |
 
 - 세트를 새로 만들거나 고치면 저장 전에 JSON 이 맞는지 본다. 틀리면 `run.start` 가 `errors` 로 어느 명령·필드인지 돌려준다.
-- 예제: `samples/local-smoke.renewtest`(개발PC 대상 · 3번이 일부러 실패), `samples/bios-regression.renewtest`.
+- 예제: `samples/smoke.renewtest`(3번이 일부러 실패), `samples/bios-regression.renewtest`.
 
 ## 8. 실행 상태·결과 읽기
 

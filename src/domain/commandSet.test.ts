@@ -122,7 +122,7 @@ test('순서 이동 — 위·아래·임의 위치, 범위 밖은 끝으로 고�
 })
 
 test('samples 의 세트 파일은 모두 파싱된다', () => {
-  for (const name of ['local-smoke', 'bios-regression', 'new']) {
+  for (const name of ['smoke', 'bios-regression', 'new']) {
     const text = readFileSync(new URL(`../../samples/${name}.renewtest`, import.meta.url), 'utf8')
     const r = parseSet(text)
     assert.ok(r.ok, `${name}: ${r.ok ? '' : r.errors.join('; ')}`)
