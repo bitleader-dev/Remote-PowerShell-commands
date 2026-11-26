@@ -17,6 +17,8 @@ param(
   [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$OutputEncoding = [Text.Encoding]::UTF8
 $Key = 'local.renew-remote-test'
 $Cli = if ($env:KARINA_CLI_COMMAND) { $env:KARINA_CLI_COMMAND } else { (Get-Command karina-cli -ErrorAction SilentlyContinue).Source }
 $VerifyBase = Join-Path $env:TEMP 'karina-plugin\verify\renew'
