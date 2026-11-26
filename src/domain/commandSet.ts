@@ -35,7 +35,7 @@ export type ParseResult = { ok: true; set: CommandSet } | { ok: false; errors: s
 
 const KINDS: readonly CommandKind[] = ['ps', 'copy', 'snapshot', 'collect', 'reboot']
 const DEFAULT_REMOTE_DIR = 'C:\\RenewTest'
-const DEFAULT_TIMEOUT_SEC = 600
+const DEFAULT_TIMEOUT_SEC = 0
 
 type Raw = Record<string, unknown>
 
@@ -90,8 +90,8 @@ function parseCommand(raw: unknown, index: number, seen: Set<string>, errors: st
   }
   let timeoutSec = DEFAULT_TIMEOUT_SEC
   if (raw.timeoutSec !== undefined) {
-    if (Number.isInteger(raw.timeoutSec) && (raw.timeoutSec as number) > 0) timeoutSec = raw.timeoutSec as number
-    else errors.push(`${where}: timeoutSec 는 양의 정수여야 한다`)
+    if (Number.isInteger(raw.timeoutSec) && (raw.timeoutSec as number) >= 0) timeoutSec = raw.timeoutSec as number
+    else errors.push(`${where}: timeoutSec 는 0 이상의 정수여야 한다(0 = 무제한)`)
   }
   let enabled = true
   if (raw.enabled !== undefined) {

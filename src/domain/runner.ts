@@ -169,7 +169,7 @@ export class Runner {
       step.stderr = (e as Error).message
       return this.fail(step, cmd, 'error')
     }
-    const deadline = step.startedAt + cmd.timeoutSec * 1000
+    const deadline = cmd.timeoutSec > 0 ? step.startedAt + cmd.timeoutSec * 1000 : Infinity
     for (;;) {
       if (this.stopRequested) {
         await this.executor.cancel(handle)

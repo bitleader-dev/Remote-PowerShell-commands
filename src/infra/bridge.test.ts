@@ -4,13 +4,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseSet } from '../domain/commandSet'
 import { Runner, type PollResult } from '../domain/runner'
-import { PsBridge } from './bridge'
+import { PsBridge, timerDelay } from './bridge'
 import { PsExecutor } from './psExecutor'
 
 const work = mkdtempSync(join(tmpdir(), 'renew-bridge-test-'))
 const logs: string[] = []
 const bridge = new PsBridge({ log: (line) => logs.push(line) })
 let runSeq = 0
+
+test('요청 제한 시간 — 0 이하·무한대는 제한 없음, 타이머 상한을 넘으면 상한으로 줄인다', () => {
+  assert.equal(timerDelay(0), undefined)
+  assert.equal(timerDelay(-5), undefined)
+  assert.equal(timerDelay(Infinity), undefined)
+  assert.equal(timerDelay(5000), 5000)
+  assert.equal(timerDelay(3e9), 2_147_483_647)
+})
 
 function command(script: string, extra: object = {}) {
   const r = parseSet(JSON.stringify({ version: 1, name: 't', commands: [{ id: 'c1', name: 'c1', kind: 'ps', script, ...extra }] }))

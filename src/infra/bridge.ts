@@ -49,6 +49,13 @@ export function redact(value: unknown): unknown {
   return value
 }
 
+const MAX_TIMER_MS = 2_147_483_647
+
+export function timerDelay(ms: number): number | undefined {
+  if (!(ms > 0) || ms === Infinity) return undefined
+  return Math.min(ms, MAX_TIMER_MS)
+}
+
 export class PsBridge {
   private proc: ChildProcessWithoutNullStreams | null = null
   private pending = new Map<number, Pending>()
@@ -133,10 +140,12 @@ export class PsBridge {
     this.log(`[bridge] -> ${op} ${JSON.stringify(redact(args))}`)
     return new Promise<T>((resolve, reject) => {
       const entry: Pending = { resolve: resolve as (v: unknown) => void, reject }
-      entry.timer = setTimeout(() => {
-        this.pending.delete(id)
-        reject(new BridgeError('timeout', `${op} 가 ${timeoutMs}ms 안에 응답하지 않았다`))
-      }, timeoutMs)
+      const delay = timerDelay(timeoutMs)
+      if (delay !== undefined)
+        entry.timer = setTimeout(() => {
+          this.pending.delete(id)
+          reject(new BridgeError('timeout', `${op} 가 ${timeoutMs}ms 안에 응답하지 않았다`))
+        }, delay)
       this.pending.set(id, entry)
       proc.stdin.write(JSON.stringify({ id, op, args }) + '\n', 'utf8')
     })

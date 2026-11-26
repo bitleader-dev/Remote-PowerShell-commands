@@ -139,6 +139,17 @@ test('타임아웃이 지나면 취소하고 timeout 실패', async () => {
   assert.equal(runner.state.state, 'stopped')
 })
 
+test('타임아웃 0 이면 오래 걸려도 끝날 때까지 기다린다', async () => {
+  const longRun: PollResult[] = [...Array(5000).fill(running), done(0)]
+  const { runner, exec, clock } = setup(makeSet({}, [ps('a', { timeoutSec: 0 })]), { a: longRun })
+  const t0 = clock.t
+  await runner.start()
+  assert.ok(clock.t - t0 >= 4_000_000)
+  assert.deepEqual(exec.cancelled, [])
+  assert.equal(runner.state.steps[0].status, 'passed')
+  assert.equal(runner.state.state, 'completed')
+})
+
 test('3010 이면 재부팅하고 다시 붙으면 다음 명령으로 간다', async () => {
   const { runner, exec } = setup(makeSet({}, [ps('a', { successExitCodes: [0, 3010] }), ps('b')]), { a: [done(3010)] })
   await runner.start()

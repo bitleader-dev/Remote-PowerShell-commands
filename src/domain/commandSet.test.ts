@@ -34,11 +34,24 @@ test('빠진 선택 필드에 기본값을 채운다', () => {
   const a = set.commands[0]
   assert.deepEqual(
     { runAs: a.runAs, codes: a.successExitCodes, timeout: a.timeoutSec, onError: a.onError, enabled: a.enabled, desc: a.description },
-    { runAs: 'remote', codes: [0], timeout: 600, onError: 'inherit', enabled: true, desc: '' }
+    { runAs: 'remote', codes: [0], timeout: 0, onError: 'inherit', enabled: true, desc: '' }
   )
   assert.deepEqual(set.commands[1].successExitCodes, [0, 3010])
   assert.equal(set.commands[1].onError, 'continue')
   assert.equal(set.commands[2].enabled, false)
+})
+
+test('timeoutSec 는 0(무제한) 이상의 정수만 받는다', () => {
+  const one = (t: unknown) => parseSet(JSON.stringify({ version: 1, name: 't', commands: [{ id: 'a', name: 'a', kind: 'ps', script: 'x', timeoutSec: t }] }))
+  const zero = one(0)
+  assert.ok(zero.ok && zero.set.commands[0].timeoutSec === 0)
+  const thirty = one(30)
+  assert.ok(thirty.ok && thirty.set.commands[0].timeoutSec === 30)
+  for (const bad of [-1, '10', 1.5]) {
+    const r = one(bad)
+    assert.equal(r.ok, false)
+    assert.ok(!r.ok && r.errors.some((e) => e.includes('0 이상의 정수') && e.includes('0 = 무제한')), String(bad))
+  }
 })
 
 test('JSON 이 아니면 오류를 돌려준다', () => {
