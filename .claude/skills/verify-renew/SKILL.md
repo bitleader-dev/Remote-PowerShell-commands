@@ -81,6 +81,7 @@ pwsh -NoProfile -File $H shot -Run <id> -Name NN-editor -Editor <세트 파일> 
 - 2026-11-26 — `orca plugin shot --act` 와 `--scenario` 는 Orca 창이 숨김·최소화일 때만 된다(`orca plugin shot --help`). 사용자가 쓰는 창은 떠 있으므로 상호작용은 `act`(karina-cli)로 한다.
 - 2026-11-26 — karina-cli `get-app-state` JSON 은 `ok·snapshot·screenshot·screenshotStatus` 가 최상위다(`result` 래퍼 없음).
 - 2026-11-26 — 편집기 입력칸 set-value 는 `verification: unverified` 로 와도 값이 들어간다 — tree.txt 의 `= 값` 으로 확인한다.
+- 2026-11-26 — 패널 `IconButton` 과 편집기 `<button disabled>` 의 꺼짐은 tree.txt 에 「· 비활성」 으로 나오지 않는다(Orca 자체 전환에만 붙는다) — 단추 활성 여부는 스크린샷의 흐린 색으로 판정한다.
 
 ## Evidence
 
