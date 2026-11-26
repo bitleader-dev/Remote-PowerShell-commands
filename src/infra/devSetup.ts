@@ -36,7 +36,6 @@ export function hostTrusted(host: string, trustedHosts: string): boolean {
 }
 
 export function missingDevSetup(pc: PcInfo, env: DevEnv): DevSetupItem[] {
-  if (pc.local) return []
   if (pc.transport === 'ssh') {
     const items: DevSetupItem[] = []
     if (!env.pwshPath) items.push('pwsh')

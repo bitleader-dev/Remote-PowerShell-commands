@@ -58,6 +58,9 @@ main.configure({
 
 const smoke = readFileSync(new URL('../samples/local-smoke.renewtest', import.meta.url), 'utf8')
 
+const PC = 'test-ssh'
+const sshStorage = () => ({ pcs: [{ id: PC, name: 'SSH 테스트', host: 'test-ssh', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' }] })
+
 async function waitFor<T>(fn: () => T | undefined, label: string): Promise<T> {
   for (let i = 0; i < 200; i++) {
     const v = fn()
@@ -88,9 +91,9 @@ test('ping 은 매니페스트의 플러그인 판을 돌려준다', async () =>
 })
 
 test('run.start 는 세트를 순서대로 돌려 진행을 post 하고, 끝나면 run.json·알림 1회·상태바를 남긴다', async () => {
-  const host = mockHost()
+  const host = mockHost({ storage: sshStorage() })
   const worker = await mountWorker(main, { host })
-  const r = (await worker.request('run.start', { pcId: 'localhost', setText: smoke })) as { ok: boolean; runId: string }
+  const r = (await worker.request('run.start', { pcId: PC, setText: smoke })) as { ok: boolean; runId: string }
   assert.equal(r.ok, true)
   const final = await waitFor(
     () => worker.posts.find((p) => p.event === 'run.finished') as { payload: { run: { state: string; steps: { status: string; startedAt?: number }[] } } } | undefined,
@@ -99,7 +102,7 @@ test('run.start 는 세트를 순서대로 돌려 진행을 post 하고, 끝나�
   assert.equal(final.payload.run.state, 'stopped')
   assert.deepEqual(final.payload.run.steps.map((s) => s.status), ['passed', 'passed', 'failed', 'pending'])
   assert.ok(worker.posts.some((p) => p.event === 'run.changed'))
-  const dir = join(results, 'localhost', r.runId)
+  const dir = join(results, PC, r.runId)
   const json = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'))
   assert.equal(json.state, 'stopped')
   assert.ok(json.steps[0].startedAt > 0 && json.steps[0].endedAt >= json.steps[0].startedAt)
@@ -112,25 +115,25 @@ test('run.start 는 세트를 순서대로 돌려 진행을 post 하고, 끝나�
 })
 
 test('잘못된 세트는 실행하지 않고 오류 목록을 돌려준다', async () => {
-  const worker = await mountWorker(main, { host: mockHost() })
-  const r = (await worker.request('run.start', { pcId: 'localhost', setText: '{"version":1}' })) as { ok: boolean; errors: string[] }
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const r = (await worker.request('run.start', { pcId: PC, setText: '{"version":1}' })) as { ok: boolean; errors: string[] }
   assert.equal(r.ok, false)
   assert.ok(r.errors.length > 0)
   await worker.deactivate()
 })
 
 test('이 명령부터 다시·건너뛰고 계속', async () => {
-  const worker = await mountWorker(main, { host: mockHost() })
-  await worker.request('run.start', { pcId: 'localhost', setText: smoke })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  await worker.request('run.start', { pcId: PC, setText: smoke })
   await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'first finish')
-  await worker.request('run.skip', { pcId: 'localhost', id: 'c3' })
+  await worker.request('run.skip', { pcId: PC, id: 'c3' })
   const second = await waitFor(
     () => worker.posts.filter((p) => p.event === 'run.finished')[1] as { payload: { run: { state: string; steps: { status: string }[] } } } | undefined,
     'second finish'
   )
   assert.equal(second.payload.run.state, 'completed')
   assert.deepEqual(second.payload.run.steps.map((s) => s.status), ['passed', 'passed', 'skipped', 'passed'])
-  const status = await worker.request('run.status', { pcId: 'localhost' })
+  const status = await worker.request('run.status', { pcId: PC })
   const undefinedKeys: string[] = []
   const scan = (v: unknown, at: string) => {
     if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) x === undefined ? undefinedKeys.push(`${at}.${k}`) : scan(x, `${at}.${k}`)
@@ -223,9 +226,9 @@ test('help.open 은 원격 작업 폴더에는 사본을 만들지 않는다', a
 })
 
 test('history.list 는 저장된 실행을 최신순으로 돌려준다', async () => {
-  const worker = await mountWorker(main, { host: mockHost() })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
   const list = (await worker.request('history.list')) as { runId: string }[]
-  const dirs = readdirSync(join(results, 'localhost'))
+  const dirs = readdirSync(join(results, PC))
   assert.equal(list.length, dirs.length)
   assert.ok(list.length >= 2)
   await worker.deactivate()
@@ -240,12 +243,12 @@ test('logs.fetch 는 원격 로그 파일을 결과 폴더의 fetched 아래로 
     resultsRoot: async () => results,
     openSession: async () => ({ ...fakeSession({}), files: { download: async (remote: string, local: string) => void downloads.push({ remote, local }) } as never })
   })
-  const worker = await mountWorker(main, { host: mockHost() })
-  const r = (await worker.request('logs.fetch', { pcId: 'localhost', path: 'C:\\RenewTest\\log\\app.log' })) as { local: string }
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const r = (await worker.request('logs.fetch', { pcId: PC, path: 'C:\\RenewTest\\log\\app.log' })) as { local: string }
   assert.equal(downloads.length, 1)
   assert.equal(downloads[0].remote, 'C:\\RenewTest\\log\\app.log')
   assert.equal(downloads[0].local, r.local)
-  assert.ok(r.local.startsWith(join(results, 'localhost', 'fetched')) && r.local.endsWith('app.log'), r.local)
+  assert.ok(r.local.startsWith(join(results, PC, 'fetched')) && r.local.endsWith('app.log'), r.local)
   await worker.deactivate()
 })
 
@@ -271,8 +274,8 @@ test('console.evalUser 는 한 줄을 사용자 세션(runAs user) 명령으로 
         }) as Executor
     })
   })
-  const worker = await mountWorker(main, { host: mockHost() })
-  const r = (await worker.request('console.evalUser', { pcId: 'localhost', code: '.\\Test-Toast.ps1' })) as { output: string; exitCode: number }
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const r = (await worker.request('console.evalUser', { pcId: PC, code: '.\\Test-Toast.ps1' })) as { output: string; exitCode: number }
   assert.equal(started.length, 1)
   assert.equal(started[0].runAs, 'user')
   assert.equal(started[0].script, '.\\Test-Toast.ps1')
@@ -304,10 +307,10 @@ test('사용자 세션 콘솔 명령은 console.interrupt 로 취소된다', asy
         }) as Executor
     })
   })
-  const worker = await mountWorker(main, { host: mockHost() })
-  const pending = worker.request('console.evalUser', { pcId: 'localhost', code: 'Start-Sleep 600' }) as Promise<{ stopped: boolean }>
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const pending = worker.request('console.evalUser', { pcId: PC, code: 'Start-Sleep 600' }) as Promise<{ stopped: boolean }>
   await new Promise((r) => setTimeout(r, 30))
-  await worker.request('console.interrupt', { pcId: 'localhost' })
+  await worker.request('console.interrupt', { pcId: PC })
   const r = await pending
   assert.equal(cancels, 1)
   assert.equal(r.stopped, true)
@@ -319,7 +322,7 @@ test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => 
   const worker = await mountWorker(main, { host })
   await worker.request('pcs.add', { pc: { name: '테스트 2', host: 'test-pc-02', user: 'tester', workDir: 'C:\\RenewTest' }, password: 'pw-test-2' })
   const list = (await worker.request('pcs.list')) as { id: string }[]
-  assert.deepEqual(list.map((p) => p.id), ['localhost', 'test-pc-02'])
+  assert.deepEqual(list.map((p) => p.id), ['test-pc-02'])
   assert.ok(!JSON.stringify(host.data().storage).includes('pw-test-2'))
   assert.ok(JSON.stringify(host.data().secrets).includes('pw-test-2'))
   await worker.deactivate()
@@ -330,8 +333,8 @@ test('pcs.add 는 SSH PC 를 비밀번호 없이 받는다', async () => {
   const worker = await mountWorker(main, { host })
   await worker.request('pcs.add', { pc: { name: 'SSH', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\renew_ed25519' } })
   const list = (await worker.request('pcs.list')) as { id: string; transport: string; keyPath: string }[]
-  assert.equal(list[1].transport, 'ssh')
-  assert.equal(list[1].keyPath, 'C:\\keys\\renew_ed25519')
+  assert.equal(list[0].transport, 'ssh')
+  assert.equal(list[0].keyPath, 'C:\\keys\\renew_ed25519')
   assert.equal(Object.keys(host.data().secrets ?? {}).length, 0)
   await worker.deactivate()
 })
@@ -355,7 +358,7 @@ test('pcs.list 는 PC마다 빠진 개발PC 설정을 싣는다', async () => {
   configureDev({ trusted: () => 'other-pc' })
   const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
   const list = (await worker.request('pcs.list')) as { id: string; devSetup: string[] }[]
-  assert.deepEqual(list.map((p) => [p.id, p.devSetup]), [['localhost', []], ['test-pc-01', ['trustedhosts']]])
+  assert.deepEqual(list.map((p) => [p.id, p.devSetup]), [['test-pc-01', ['trustedhosts']]])
   await worker.deactivate()
 })
 
@@ -527,11 +530,15 @@ function configureWinRm(o: { state: () => string; set?: (on: boolean) => Promise
   })
 }
 
-test('pcs.list 는 개발PC 행에만 WinRM 상태를 싣는다', async () => {
-  configureWinRm({ state: () => 'stopped' })
+test('dev.winrmState 는 개발PC WinRM 서비스 상태를 돌려주고 pcs.list 행에는 WinRM 상태가 없다', async () => {
+  let state = 'stopped'
+  configureWinRm({ state: () => state })
   const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  assert.deepEqual(await worker.request('dev.winrmState'), { winrm: 'stopped' })
+  state = 'running'
+  assert.deepEqual(await worker.request('dev.winrmState'), { winrm: 'running' })
   const list = (await worker.request('pcs.list')) as { id: string; winrm?: string }[]
-  assert.deepEqual(list.map((p) => [p.id, p.winrm]), [['localhost', 'stopped'], ['test-pc-01', undefined]])
+  assert.deepEqual(list.map((p) => [p.id, 'winrm' in p]), [['test-pc-01', false]])
   await worker.deactivate()
 })
 

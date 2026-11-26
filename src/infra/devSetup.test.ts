@@ -22,8 +22,8 @@ import {
 } from './devSetup'
 
 const root = mkdtempSync(join(tmpdir(), 'renew-devsetup-test-'))
-const winrmPc: PcInfo = { id: 'w', name: 'w', host: 'test-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'winrm', keyPath: '', local: false }
-const sshPc: PcInfo = { id: 's', name: 's', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'ssh', keyPath: join(root, 'k'), local: false }
+const winrmPc: PcInfo = { id: 'w', name: 'w', host: 'test-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'winrm', keyPath: '' }
+const sshPc: PcInfo = { id: 's', name: 's', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'ssh', keyPath: join(root, 'k') }
 const env = (o: Partial<{ trustedHosts: string; pwshPath: string | null; files: string[] }> = {}) => ({
   trustedHosts: o.trustedHosts ?? '',
   pwshPath: o.pwshPath === undefined ? 'C:\\pwsh.exe' : o.pwshPath,
@@ -45,10 +45,6 @@ test('정확히 일치·*·패턴이 맞으면 빠진 설정이 없다(대소문
 test('SSH PC 는 pwsh·개인키가 없으면 각각 pwsh·sshkey', () => {
   assert.deepEqual(missingDevSetup(sshPc, env({ pwshPath: null })), ['pwsh', 'sshkey'])
   assert.deepEqual(missingDevSetup(sshPc, env({ files: [sshPc.keyPath] })), [])
-})
-
-test('localhost 는 개발PC 설정이 필요 없다', () => {
-  assert.deepEqual(missingDevSetup({ ...winrmPc, id: 'localhost', host: 'localhost', user: '', local: true }, env()), [])
 })
 
 test('PATH 에만 있는 pwsh 도 찾는다(연결과 같은 규칙)', () => {

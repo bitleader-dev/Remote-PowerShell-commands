@@ -25,7 +25,6 @@ export function isLocalTarget(t: Pick<TargetSpec, 'host' | 'user'>): boolean {
 }
 
 export function targetFor(pc: PcInfo, password: string | null): { exe: BridgeExe; spec: Required<TargetSpec> } {
-  if (pc.local) return { exe: 'powershell', spec: { host: 'localhost', user: '', password: '', transport: 'winrm', keyPath: '' } }
   if (pc.transport === 'ssh') return { exe: 'pwsh', spec: { host: pc.host, user: pc.user, password: '', transport: 'ssh', keyPath: pc.keyPath } }
   return { exe: 'powershell', spec: { host: pc.host, user: pc.user, password: password ?? '', transport: 'winrm', keyPath: '' } }
 }

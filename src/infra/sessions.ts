@@ -49,7 +49,7 @@ export async function openPcSession(pc: PcInfo, password: string | null, log: (l
   const con = new PsConsole({ log, exe })
   const tails = new Map<string, LogTail>()
   return {
-    executor: (runId, workDir, collectDir) => new PsExecutor(runBridge, { runId, workDir, collectDir, remote: !pc.local }),
+    executor: (runId, workDir, collectDir) => new PsExecutor(runBridge, { runId, workDir, collectDir, remote: true }),
     files: new FileOps(viewBridge),
     async openTransfer() {
       const bridge = new PsBridge({ log, exe })

@@ -4,8 +4,7 @@ const UNSAFE_PATH = /['"`$;\r\n]/
 
 const quote = (s: string) => `'${s.replace(/'/g, "''")}'`
 
-export function buildTerminalCommand(t: { host: string; user: string; local: boolean; transport?: 'winrm' | 'ssh'; keyPath?: string }): string {
-  if (t.local) return 'powershell.exe -NoExit -NoLogo'
+export function buildTerminalCommand(t: { host: string; user: string; transport?: 'winrm' | 'ssh'; keyPath?: string }): string {
   if (!SAFE_HOST.test(t.host)) throw new Error(`호스트 이름에 쓸 수 없는 문자가 있다: ${t.host}`)
   if (!t.user || UNSAFE_USER.test(t.user)) throw new Error(`사용자 이름에 쓸 수 없는 문자가 있다: ${t.user}`)
   if (t.transport === 'ssh') {

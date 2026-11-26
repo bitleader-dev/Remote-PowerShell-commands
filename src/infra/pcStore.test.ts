@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { LOCALHOST_ID, PcStore, type KeyValue, type SecretStore } from './pcStore'
+import { PcStore, type KeyValue, type SecretStore } from './pcStore'
 
 function memory(env: Record<string, string | undefined> = {}) {
   const storage = new Map<string, unknown>()
@@ -33,19 +33,33 @@ test('정의되지 않은 환경변수는 그대로 둔다', async () => {
   assert.equal(pc.keyPath, '%RENEW_NO_SUCH%\\k')
 })
 
-test('처음에는 localhost 하나만 있다', async () => {
+test('처음에는 목록이 비었다', async () => {
   const { store } = memory()
-  const list = await store.list()
-  assert.deepEqual(list.map((p) => p.id), [LOCALHOST_ID])
-  assert.equal(list[0].local, true)
+  assert.deepEqual(await store.list(), [])
+})
+
+test('옛 저장분의 localhost 항목은 목록·조회에 나오지 않는다', async () => {
+  const { store, storage } = memory()
+  storage.set('pcs', [
+    { id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'D:\\Old', local: true },
+    { id: 'old-pc', name: 'old', host: 'old-pc', user: 'u', workDir: 'C:\\T', local: false }
+  ])
+  assert.deepEqual((await store.list()).map((p) => p.id), ['old-pc'])
+  assert.equal(await store.get('localhost'), undefined)
+})
+
+test('호스트가 localhost 인 PC 를 더해도 id 는 localhost 가 아니다', async () => {
+  const { store } = memory()
+  const pc = await store.add({ name: 'l', host: 'localhost', user: 'u', workDir: 'C:\\T' }, 'p')
+  assert.equal(pc.id, 'localhost-2')
 })
 
 test('PC 를 추가하면 목록에 나오고 비밀번호는 storage 에 없다', async () => {
   const { store, storage, secrets } = memory()
   const pc = await store.add({ name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest' }, 'pw-값-1')
   const list = await store.list()
-  assert.deepEqual(list.map((p) => p.id), [LOCALHOST_ID, pc.id])
-  assert.equal(list[1].host, 'test-pc-01')
+  assert.deepEqual(list.map((p) => p.id), [pc.id])
+  assert.equal(list[0].host, 'test-pc-01')
   assert.equal(await store.password(pc.id), 'pw-값-1')
   assert.ok(!JSON.stringify([...storage.entries()]).includes('pw-값-1'))
   assert.equal(secrets.size, 1)
@@ -61,13 +75,12 @@ test('수정은 비밀번호를 주면 바꾸고 안 주면 둔다', async () =>
   assert.equal(await store.password(pc.id), 'p2')
 })
 
-test('삭제하면 비밀번호도 지운다. localhost 는 지울 수 없다', async () => {
+test('삭제하면 비밀번호도 지운다', async () => {
   const { store, secrets } = memory()
   const pc = await store.add({ name: 'a', host: 'h1', user: 'u', workDir: 'C:\\T' }, 'p1')
   await store.remove(pc.id)
-  assert.deepEqual((await store.list()).map((p) => p.id), [LOCALHOST_ID])
+  assert.deepEqual(await store.list(), [])
   assert.equal(secrets.size, 0)
-  await assert.rejects(store.remove(LOCALHOST_ID))
 })
 
 test('호스트·사용자 없이 추가하면 거부한다', async () => {

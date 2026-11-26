@@ -125,7 +125,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const existing = sessions.get(pcId)
     if (existing) return existing
     const pc = await requirePc(pcId)
-    const s = await deps.openSession(pc, pc.local ? null : await pcs.password(pc.id))
+    const s = await deps.openSession(pc, await pcs.password(pc.id))
     sessions.set(pcId, s)
     orca.panels.post('pcs.changed', { pcId })
     return s
@@ -213,10 +213,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       ...p,
       connected: sessions.has(p.id),
       running: runs.get(p.id)?.runner.state.state === 'running',
-      devSetup: missingDevSetup(p, env),
-      ...(p.local ? { winrm: deps.winRmState() } : {})
+      devSetup: missingDevSetup(p, env)
     }))
   })
+  orca.panels.handle('dev.winrmState', async () => ({ winrm: deps.winRmState() }))
   orca.panels.handle('pcs.winrm', async ({ on }: { on: boolean }) => {
     await deps.setWinRm(on)
     return { ok: true, winrm: deps.winRmState() }
@@ -438,7 +438,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const pc = await requirePc(pcId)
     const ctx = await orca.host.call('workspace.readContext', {})
     if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없어 터미널을 만들 수 없다')
-    const command = buildTerminalCommand({ host: pc.host, user: pc.user, local: pc.local, transport: pc.transport, keyPath: pc.keyPath })
+    const command = buildTerminalCommand({ host: pc.host, user: pc.user, transport: pc.transport, keyPath: pc.keyPath })
     const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ctx.workspaceId, title: `Renew ${pc.name}`, command })
     await orca.host.call('terminal.focus', { terminalId })
     return { terminalId }

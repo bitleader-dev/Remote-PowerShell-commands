@@ -36,8 +36,8 @@ const keyPath = join(keyDir, 'renew_ed25519')
 writeFileSync(keyPath, 'not-a-real-key')
 const sshBridge = new PsBridge({ exe: 'pwsh' })
 
-const sshPc: PcInfo = { id: 'ssh-pc', name: 's', host: 'localhost', user: 'tester', workDir: 'C:\\T', transport: 'ssh', keyPath, local: false }
-const winrmPc: PcInfo = { id: 'w-pc', name: 'w', host: 'test-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'winrm', keyPath: '', local: false }
+const sshPc: PcInfo = { id: 'ssh-pc', name: 's', host: 'localhost', user: 'tester', workDir: 'C:\\T', transport: 'ssh', keyPath }
+const winrmPc: PcInfo = { id: 'w-pc', name: 'w', host: 'test-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'winrm', keyPath: '' }
 
 test('targetFor 는 SSH PC 에 pwsh 브리지와 키 경로를, WinRM PC 에 5.1 브리지와 비밀번호를 고른다', () => {
   const s = targetFor(sshPc, null)
@@ -49,10 +49,6 @@ test('targetFor 는 SSH PC 에 pwsh 브리지와 키 경로를, WinRM PC 에 5.1
   assert.equal(w.exe, 'powershell')
   assert.equal(w.spec.transport, 'winrm')
   assert.equal(w.spec.password, 'pw-test-only')
-  const l = targetFor({ ...sshPc, local: true }, null)
-  assert.equal(l.exe, 'powershell')
-  assert.equal(l.spec.host, 'localhost')
-  assert.equal(l.spec.user, '')
 })
 
 test('SSH 로 22번 포트가 닫힌 localhost 에 연결하면 ssh-off', async () => {
