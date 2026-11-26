@@ -22,6 +22,14 @@ function hostWith(calls: { name: string; input: unknown }[]) {
         return { ...input.pc, id: input.pc.host }
       },
       'pcs.remove': record('pcs.remove'),
+      'pcs.connectAll': () => {
+        calls.push({ name: 'pcs.connectAll', input: undefined })
+        return [
+          { id: 'test-pc-01', ok: true },
+          { id: 'test-pc-04', ok: true },
+          { id: 'ssh-pc-03', ok: false, kind: 'unreachable', message: '원격PC에 닿지 않는다.\n응답 없음' }
+        ]
+      },
       'pcs.update': record('pcs.update'),
       'pcs.test': (input: unknown) => {
         calls.push({ name: 'pcs.test', input })
@@ -61,6 +69,36 @@ test('실행 중인 PC 카드는 연결 확인·수정·삭제 단추가 꺼지�
     assert.equal(view.find({ label: `테스트 4 ${action}` })?.disabled, true, `테스트 4 ${action}`)
     assert.equal(view.find({ label: `테스트 1 ${action}` })?.disabled, false, `테스트 1 ${action}`)
   }
+  await view.unmount()
+})
+
+test('「전체 연결」 을 누르면 pcs.connectAll 을 부르고 연결 수와 실패한 PC 이름·사유를 보인다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ role: 'button', text: '전체 연결' })
+  assert.equal(calls.filter((c) => c.name === 'pcs.connectAll').length, 1)
+  assert.ok(view.find({ text: /전체 연결: 연결됨 2\/3/ }))
+  assert.ok(view.find({ text: /테스트 3: 원격PC에 닿지 않는다/ }))
+  await view.unmount()
+})
+
+test('원격PC 가 없으면 「전체 연결」 이 꺼져 있다', async () => {
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [],
+      'sets.list': () => ({ workspaceId: null, root: '', files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'running' })
+    }
+  })
+  const view = await mount(panel, { host })
+  assert.equal(view.find({ role: 'button', text: '전체 연결' })?.disabled, true)
+  await view.unmount()
+})
+
+test('「개발PC WinRM 서비스」 줄 아래와 「명령 세트」 위에 구분선이 있다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  assert.equal(view.findAll({ type: 'Separator' }).length, 2)
   await view.unmount()
 })
 

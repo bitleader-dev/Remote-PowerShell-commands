@@ -12,6 +12,7 @@ import {
   RadioGroup,
   read,
   Row,
+  Separator,
   set,
   Stack,
   Switch,
@@ -36,6 +37,7 @@ type WinRmState = 'running' | 'stopped' | 'starting' | 'stopping' | 'unknown'
 
 const WINRM_LABELS: Record<string, string> = { running: '실행 중', stopped: '중지됨', starting: '시작 중', stopping: '중지 중', unknown: '알 수 없음' }
 const winRmBusy = atom(false)
+const connectingAll = atom(false)
 const winRm = atom<WinRmState | null>(null)
 
 const DEV_SETUP_LABELS: Record<string, string> = { trustedhosts: 'TrustedHosts', pwsh: 'PowerShell 7', sshkey: 'SSH 키' }
@@ -125,6 +127,21 @@ async function testPc(pc: PcRow): Promise<void> {
   const r = await request<{ ok: boolean; message?: string }>('pcs.test', { id: pc.id })
   set(message, r.ok ? { tone: 'success', text: `${pc.name}: 연결됨` } : { tone: 'danger', text: r.message ?? '연결 실패' })
   await refresh()
+}
+
+async function connectAll(): Promise<void> {
+  set(connectingAll, true)
+  set(message, { tone: 'neutral', text: '전체 연결 중…' })
+  try {
+    const results = await request<{ id: string; ok: boolean; message?: string }[]>('pcs.connectAll')
+    const names = new Map(read(pcs).map((p) => [p.id, p.name]))
+    const failed = results.filter((r) => !r.ok).map((r) => `${names.get(r.id) ?? r.id}: ${(r.message ?? '연결 실패').split('\n')[0]}`)
+    const summary = `전체 연결: 연결됨 ${results.length - failed.length}/${results.length}`
+    set(message, failed.length ? { tone: 'danger', text: `${summary} · 실패 — ${failed.join(' · ')}` } : { tone: 'success', text: summary })
+  } finally {
+    set(connectingAll, false)
+    await refresh()
+  }
 }
 
 async function openHelp(): Promise<void> {
@@ -286,13 +303,26 @@ export default function Panel() {
           <Text muted size="xs">{WINRM_LABELS[winrm] ?? winrm}</Text>
         </Row>
       ) : null}
+      <Separator />
       {msg ? <Callout tone={msg.tone === 'neutral' ? undefined : msg.tone}>{msg.text}</Callout> : null}
       {read(formOpen) ? <PcForm /> : null}
+      <Row justify="end">
+        <Button
+          size="sm"
+          variant="outline"
+          tooltip="목록의 원격PC 연결을 모두 연다(이미 연결된 PC 는 그대로 쓴다)"
+          disabled={list.length === 0 || read(connectingAll)}
+          onPress={() => guarded(connectAll)}
+        >
+          전체 연결
+        </Button>
+      </Row>
       <Stack gap="sm">
         {list.map((pc) => (
           <PcCard pc={pc} />
         ))}
       </Stack>
+      <Separator />
       <Text weight="semibold">명령 세트</Text>
       {s.workspaceId === null ? (
         <Text muted>열린 작업 폴더가 없다. LG Update &amp; Renew 레포를 Orca 에서 연다.</Text>
