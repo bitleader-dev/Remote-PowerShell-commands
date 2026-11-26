@@ -830,7 +830,7 @@ test('스마트 앱 컨트롤이 켜진 PC 의 run.start 는 확인 표시 없�
   const refused = (await worker.request('run.start', { pcId: PC, setText: smoke })) as { ok: boolean; smartAppControl?: string; errors?: string[] }
   assert.deepEqual([refused.ok, refused.smartAppControl], [false, 'on'])
   assert.match(refused.errors?.join(' ') ?? '', /스마트 앱 컨트롤/)
-  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(await worker.request('run.status', { pcId: PC }), null)
   assert.deepEqual(started, [])
   const allowed = (await worker.request('run.start', { pcId: PC, setText: smoke, allowSmartAppControl: true })) as { ok: boolean }
   assert.equal(allowed.ok, true)
