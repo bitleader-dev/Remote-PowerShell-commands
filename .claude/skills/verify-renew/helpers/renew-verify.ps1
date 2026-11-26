@@ -218,7 +218,7 @@ act 단계(JSON 배열):
       $res = [ordered]@{ step = ($s | ConvertTo-Json -Compress -Depth 5) }
       try {
         if ($null -ne $s.sleep) { Start-Sleep -Milliseconds ([int]$s.sleep); $res.ok = $true }
-        elseif ($s.key) {
+        elseif ($s.key -and -not $s.choose) {
           $o = Karina @('computer', 'press-key', '--app', 'orca', '--window-id', $r.windowId, '--key', $s.key, '--restore-window', '--no-state')
           $res.ok = [bool]$o.ok; if (-not $o.ok) { $res.error = "$($o.code) $($o.error)" }
         }
