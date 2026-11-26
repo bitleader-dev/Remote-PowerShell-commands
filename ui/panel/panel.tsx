@@ -31,6 +31,7 @@ interface PcRow {
   connected: boolean
   running: boolean
   devSetup?: string[]
+  smartAppControl?: 'on' | 'eval' | 'off' | 'unsupported' | 'unknown'
 }
 
 type WinRmState = 'running' | 'stopped' | 'starting' | 'stopping' | 'unknown'
@@ -41,6 +42,7 @@ const connectingAll = atom(false)
 const winRm = atom<WinRmState | null>(null)
 
 const DEV_SETUP_LABELS: Record<string, string> = { trustedhosts: 'TrustedHosts', pwsh: 'PowerShell 7', sshkey: 'SSH 키' }
+const SAC_LABELS: Record<string, string> = { on: '켬', eval: '평가', off: '끔', unsupported: '미지원', unknown: '확인 실패' }
 
 interface SetList {
   workspaceId: string | null
@@ -198,9 +200,14 @@ function PcCard({ pc }: { pc: PcRow }) {
   return (
     <Row justify="between" align="center">
       <Stack gap="xs">
-        <Row gap="xs" align="center">
+        <Row gap="xs" align="center" wrap>
           <Text weight="semibold">{pc.name}</Text>
           {status}
+          {pc.connected && pc.smartAppControl ? (
+            <Badge tone={pc.smartAppControl === 'on' || pc.smartAppControl === 'eval' ? 'warning' : undefined}>
+              {`스마트 앱 컨트롤: ${SAC_LABELS[pc.smartAppControl] ?? pc.smartAppControl}`}
+            </Badge>
+          ) : null}
         </Row>
         <Text muted size="xs">{`${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}</Text>
         {pc.devSetup?.length ? (

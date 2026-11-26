@@ -4,8 +4,8 @@ import * as panel from './panel'
 function hostWith(calls: { name: string; input: unknown }[]) {
   let winrm = 'stopped'
   let pcs = [
-    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: false },
-    { id: 'test-pc-04', name: '테스트 4', host: 'test-pc-04', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: true },
+    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: false, smartAppControl: 'on' },
+    { id: 'test-pc-04', name: '테스트 4', host: 'test-pc-04', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: true, smartAppControl: 'unsupported' },
     { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', connected: false, running: false, devSetup: ['pwsh', 'sshkey'] }
   ]
   const record = (name: string) => (input: unknown) => {
@@ -60,6 +60,14 @@ test('원격PC 목록과 연결·실행 상태, 세트 목록이 보이고 개�
   assert.ok(view.find({ text: '실행 중' }))
   assert.ok(view.find({ text: 'samples/smoke.renewtest' }))
   assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('연결된 PC 카드(실행 중 포함)에 스마트 앱 컨트롤 배지가 보이고, 연결 안 된 PC 에는 없다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  assert.ok(view.find({ text: '스마트 앱 컨트롤: 켬' }), '테스트 1 켬')
+  assert.ok(view.find({ text: '스마트 앱 컨트롤: 미지원' }), '테스트 4(실행 중) 미지원')
+  assert.equal(view.findAll({ text: /스마트 앱 컨트롤/ }).length, 2)
   await view.unmount()
 })
 
