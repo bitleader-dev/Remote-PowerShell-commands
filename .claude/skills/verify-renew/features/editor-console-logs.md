@@ -17,13 +17,13 @@
 
 Preconditions:
 
-- launch·doctor ok, `open-set -Name smoke` 로 세트가 열려 있고 대상 PC 가 「개발PC (localhost)」.
+- launch·doctor ok, `open-set -Name smoke` 로 세트가 열려 있고 대상 PC 콤보가 켜진 원격PC. 상태를 바꾸는 콘솔 명령·세트 실행은 launch `-Pc` 로 허락받은 PC 에서만 한다.
 
 - **콘솔 실행.** `$H act -Run <id> -Name 01-console -Steps '[{"set":{"role":"편집","name":"명령 입력 후 Enter (↑↓ 이전 명령)"},"value":"$PSVersionTable.PSVersion.Major"},{"click":{"name":"실행","role":"단추"}},{"wait":"5","timeoutMs":30000}]'`. 콘솔 출력에 `5`(Windows PowerShell 5.1)가 보인다.
 - **변수 유지.** 같은 방식으로 `$x = 42` 실행 뒤 `$x` 실행 → 출력 `42`(원격 세션). 사용자 세션으로 바꾸면 유지되지 않는다.
 - **접기.** `$H act -Run <id> -Name 02-fold -Steps '[{"click":{"name":"▾","role":"단추","nth":0}},{"sleep":300}]'`. PowerShell 창 본문이 사라지고 로그 창이 위로 늘어난다. 같은 단추로 다시 편다.
 - **명령별 실행 출력.** 세트를 실행한 뒤 `$H act -Run <id> -Name 03-log-cmd3 -Steps '[{"click":{"name":"실행 출력에서 볼 명령","role":"콤보 상자"}},{"key":"Down"},{"key":"Down"},{"key":"Down"},{"key":"Return"}]'`(「전체 명령」 아래로 Down n 번). tree.txt 에 `콤보 상자 실행 출력에서 볼 명령 = 3. 일부러 실패` 이고 로그 줄이 모두 `[3]`. 「전체 명령」 은 click → `Home` → `Return`. 이 콤보는 원본이 「실행 출력」 일 때만 보인다(2026-11-26 실측).
-- **로그 원본.** `{"choose":{"role":"콤보 상자","after":"로그"},"key":"End"}` 로 마지막 원본(이벤트 로그)을 고르고 화면을 찍는다.
+- **로그 원본.** `[{"click":{"role":"콤보 상자","after":"로그"}},{"sleep":400},{"key":"Down"},{"key":"Down"},{"key":"Down"},{"key":"Return"}]` 로 마지막 원본(이벤트 로그)을 고르고(`End` 는 안 먹는다) 화면을 찍는다.
 
 ## Gotchas
 

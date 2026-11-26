@@ -14,6 +14,7 @@ param(
   [int]$Height = 0,
   [int]$Count = 120,
   [int]$SizeKB = 512,
+  [string]$Pc,
   [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -111,7 +112,8 @@ switch ($Command) {
     @'
 renew-verify.ps1 — Renew 원격 테스트 플러그인 검증 제어 CLI (pwsh 7). 모든 출력은 JSON 한 줄.
 
-  launch    -Root <레포> [-Run <id>] [-Approve <지문>]   dev 플러그인 로드·준비 판정·실행 기록
+  launch    -Root <레포> [-Run <id>] [-Pc <pcId>] [-Approve <지문>]
+            dev 플러그인 로드·준비 판정·실행 기록 · -Pc 는 원격에 쓰는 시나리오의 대상 PC(cleanup 이 그 PC 를 정리)
   doctor    -Run <id>                                  이 인스턴스를 조작해도 되는가(읽기 전용)
   open-set  -Run <id> -Name <이름> [-From <.renewtest>] 세트 사본 .orca/verify/renew-verify-sets/<id>-<이름>.renewtest 를 편집기로 연다
   make-data -Run <id> [-Count 120] [-SizeKB 512]        올리기 원본 폴더 renew-verify-<id> 를 만든다
@@ -124,7 +126,7 @@ renew-verify.ps1 — Renew 원격 테스트 플러그인 검증 제어 CLI (pwsh
 act 단계(JSON 배열):
   {"click":{"name":"파일","role":"단추"}}                  이름·역할(트리의 한글 역할어 앞부분)·nth
   {"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RenewTest"}   after = 앞에 오는 라벨
-  {"choose":{"role":"콤보 상자","nth":0},"key":"Home"}     select 는 click 후 키·Return
+  {"choose":{"role":"콤보 상자","nth":0},"key":"Up"}       select 는 click → 0.4초 → 키 → Return (Home·End 는 안 먹는다 — Up·Down)
   {"key":"Return"}  {"sleep":500}
   {"wait":"올리기 완료","timeoutMs":60000}                 범위 안 이름·값에 그 문자열이 나올 때까지
   {"wait":" · part-","shot":true}                          마지막 단계면 그 순간의 화면이 증거(지나가는 상태용)
@@ -156,7 +158,7 @@ act 단계(JSON 배열):
     $rec = [ordered]@{
       run = $Run; root = $Root; head = (git -C $Root rev-parse HEAD); porcelain = (Porcelain $Root)
       contentHash = (Content-Hash $Root); wasLoaded = [bool]$before; windowId = [string]$win.id
-      evidence = (RunDir); sets = @(); dataDir = $null; remoteDirs = @()
+      evidence = (RunDir); sets = @(); dataDir = $null; pc = $Pc
     }
     Save-Run $rec
     Out-Json @{ ok = $true; run = $Run; evidence = (RunDir); windowId = $rec.windowId; version = $ping; wasLoaded = $rec.wasLoaded; approval = $r.json.result.approval }
@@ -183,7 +185,7 @@ act 단계(JSON 배열):
     $src = if ($From) { (Resolve-Path $From).Path } else { Join-Path $r.root 'samples\smoke.renewtest' }
     $dir = Join-Path $r.root '.orca\verify\renew-verify-sets'; New-Item -ItemType Directory -Force $dir | Out-Null
     $dst = Join-Path $dir "$($r.run)-$Name.renewtest"; Copy-Item $src $dst -Force
-    $r.sets = @($r.sets) + $dst; Save-Run $r
+    $r.sets = @($r.sets) + $dst; $r.contentHash = (Content-Hash $r.root); Save-Run $r
     $o = Orca-Json @('plugin', 'open', $Key, '--editor', $dst)
     if ($o.code -ne 0) { Fail 'orca plugin open 실패' @{ raw = $o.raw } }
     $deadline = (Get-Date).AddSeconds(15)
@@ -243,6 +245,7 @@ act 단계(JSON 배열):
           } else {
             $o = Karina @('computer', 'click', '--app', 'orca', '--window-id', $r.windowId, '--element-index', [string]$n.index, '--restore-window', '--no-state')
             if ($o.ok -and $s.choose) {
+              Start-Sleep -Milliseconds 400
               $o = Karina @('computer', 'press-key', '--app', 'orca', '--window-id', $r.windowId, '--key', $s.key, '--restore-window', '--no-state')
               if ($o.ok) { $o = Karina @('computer', 'press-key', '--app', 'orca', '--window-id', $r.windowId, '--key', 'Return', '--restore-window', '--no-state') }
             }
@@ -281,8 +284,8 @@ act 단계(JSON 배열):
     foreach ($f in @($r.sets | Select-Object -Unique)) { if ($f) { $plan += @{ kind = 'tab'; name = (Split-Path $f -Leaf) }; $plan += @{ kind = 'set'; path = $f } } }
     if ($r.dataDir) { $plan += @{ kind = 'dir'; path = (Split-Path $r.dataDir) } }
     $pcs = (Orca-Json @('plugin', 'dev', 'request', $r.root, 'pcs.list')).json.result.result
-    $local = $pcs | Where-Object { $_.local } | Select-Object -First 1
-    if ($local) { $remote = Join-Path $local.workDir "renew-verify-$($r.run)"; if (Test-Path $remote) { $plan += @{ kind = 'dir'; path = $remote } } }
+    $target = if ($r.pc) { $pcs | Where-Object { $_.id -eq $r.pc } | Select-Object -First 1 }
+    if ($target) { $plan += @{ kind = 'remote'; pcId = $target.id; path = "$($target.workDir.TrimEnd('\'))\renew-verify-$($r.run)" } }
     foreach ($pc in @($pcs | Where-Object { $_.name -like "verify-$($r.run)*" })) { $plan += @{ kind = 'pc'; id = $pc.id; name = $pc.name } }
     if (-not $r.wasLoaded) { $plan += @{ kind = 'unload'; path = $r.root } }
     if ($DryRun) { Out-Json @{ ok = $true; dryRun = $true; plan = $plan }; return }
@@ -303,6 +306,10 @@ act 단계(JSON 배열):
           'dir' {
             for ($i = 0; $i -lt 5; $i++) { try { if (Test-Path $p.path) { Remove-Item -LiteralPath $p.path -Recurse -Force }; break } catch { Start-Sleep -Milliseconds 600 } }
             if (Test-Path $p.path) { throw "사용 중이라 지우지 못했다: $($p.path)" }
+          }
+          'remote' {
+            $o = Orca-Json @('plugin', 'dev', 'request', $r.root, 'files.remove', '--data', (Out-Json @{ pcId = $p.pcId; path = $p.path }))
+            if ($o.code -ne 0) { throw "원격 폴더를 지우지 못했다(exit $($o.code)): $($p.path)" }
           }
           'pc' { $null = Orca-Json @('plugin', 'dev', 'request', $r.root, 'pcs.remove', '--data', (Out-Json @{ id = $p.id })) }
           'unload' { $null = Orca-Json @('plugin', 'dev', 'unload', $p.path) }

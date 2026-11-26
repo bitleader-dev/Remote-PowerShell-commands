@@ -17,7 +17,7 @@ pwsh -NoProfile -File $H help
 ## 전제 (격리 불가)
 
 - **Orca 는 사용자의 실사용 앱이고 단일 인스턴스다** — 이 스킬은 Orca 를 띄우거나 끄지 않는다. Orca 창이 없으면 launch 가 거부한다(사용자에게 띄워 달라고 한다).
-- **플러그인 저장소(PC 목록·비밀번호)는 사용자 것과 같다** — 기존 PC 를 수정·삭제하지 않는다. 이번 실행이 만든 것만 조작·정리한다: 세트 사본 `<레포>\.orca\verify\renew-verify-sets\<run>-*.renewtest` · 올릴 데이터 `renew-verify-<run>` · 개발PC 작업 폴더 아래 `renew-verify-<run>` · 이름이 `verify-<run>` 으로 시작하는 PC.
+- **플러그인 저장소(PC 목록·비밀번호)는 사용자 것과 같다** — 기존 PC 를 수정·삭제하지 않는다. 이번 실행이 만든 것만 조작·정리한다: 세트 사본 `<레포>\.orca\verify\renew-verify-sets\<run>-*.renewtest` · 올릴 데이터 `renew-verify-<run>` · launch `-Pc` 로 고른 원격PC 작업 폴더 아래 `renew-verify-<run>` · 이름이 `verify-<run>` 으로 시작하는 PC.
 - **원격PC(실제 IP·계정)는 증거 밖 문서에 적지 않는다** — 증거 스크린샷·트리에는 사용자의 PC 이름·호스트가 보일 수 있다. 증거는 레포 밖에만 둔다.
 - **같은 키(`local.renew-remote-test`)는 한 폴더만 로드된다** — 다른 worktree 에서 launch 하면 그 폴더로 바뀐다. 병렬 체인 워커 둘이 동시에 이 스킬을 돌리지 않는다.
 - **launch 뒤 플러그인 폴더의 어떤 파일이든 바꾸면(이 스킬 폴더 포함) Orca 가 플러그인을 다시 읽어 편집기 상태가 처음으로 돌아간다** — 조작 중에는 레포 파일을 고치지 않는다. 고쳤으면 doctor 가 거짓을 내고, cleanup 뒤 launch 를 다시 한다.
@@ -40,7 +40,8 @@ pwsh -NoProfile -File $H launch -Root "<레포 루트>" [-Run <id>]
 pwsh -NoProfile -File $H open-set -Run <id> -Name smoke [-From <.renewtest>]
 ```
 
-  기본 원본은 `samples\local-smoke.renewtest`(개발PC 대상 · 명령 4개 · 3번이 일부러 실패)다. 편집기 프레임이 트리에 나타나야 ok 다.
+  기본 원본은 `samples\smoke.renewtest`(명령 4개 · 3번이 일부러 실패)다. 편집기 프레임이 트리에 나타나야 ok 다. 세트 사본이 플러그인 폴더 안(`.orca\verify`)에 생겨 플러그인 내용 해시가 바뀌므로, open-set 은 실행 기록의 해시를 그 뒤 값으로 다시 적는다.
+- **대상은 원격PC 뿐이다** — 원격에 쓰는 시나리오(실행·올리기)는 launch 에 `-Pc <pcId>`(`orca plugin dev request <루트> pcs.list` 의 `id`)를 주고, 편집기 대상 콤보가 그 PC 인지 tree.txt 로 확인한 뒤 조작한다. 사용자 원격PC 에 쓰는 시나리오는 사용자가 허락한 PC 에서만 돈다.
 
 ## Doctor
 
@@ -61,7 +62,7 @@ pwsh -NoProfile -File $H act -Run <id> -Name NN-이름 -Steps '<json 배열>' [-
 - 요소는 이름·역할로 찾는다(요소 번호는 실행마다 바뀌어 적지 않는다). 역할은 트리의 한글 역할어다: `단추` · `편집` · `콤보 상자` · `확인란` · `전환` · `텍스트` · `목록 항목`.
   - `{"click":{"name":"파일","role":"단추"}}` — 이름이 같은 것이 여럿이면 `"nth":1`, 또는 `"after":"<앞 라벨>"`
   - `{"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RenewTest"}` — 이름 없는 입력칸은 앞 라벨로 집는다. 값은 stdin 으로 넘긴다
-  - `{"choose":{"role":"콤보 상자","nth":0},"key":"Home"}` — `<select>` 는 set-value 가 먹지 않는다. 클릭 → 키(`Home`·`End`·`Down`) → `Return`
+  - `{"choose":{"role":"콤보 상자","nth":0},"key":"Up"}` — `<select>` 는 set-value 가 먹지 않는다. 클릭 → 0.4초 → 키 → `Return`. 키는 `Up`·`Down` 이다(2026-11-26 실측 — `Home`·`End` 는 값이 안 바뀐다). 여러 칸 옮기려면 `click` 뒤 `{"key":"Down"}` 을 이어 붙이고 `{"key":"Return"}` 으로 닫는다. 펼친 항목 목록은 트리에 안 나온다 — 값은 닫은 뒤 콤보의 `= 값` 으로 읽는다
   - `{"key":"Return"}` · `{"sleep":500}`
   - `{"wait":"올리기 완료","timeoutMs":60000}` — 범위 안 이름·값에 그 문자열이 나올 때까지(기본 10초)
   - `{"wait":" · part-","shot":true}` — 지나가는 상태(진행 중)는 이것을 마지막 단계로 둔다. 그 문자열을 본 바로 그 관측의 화면이 증거가 된다(따로 다시 찍으면 그 사이에 끝난다)
@@ -86,7 +87,7 @@ pwsh -NoProfile -File $H shot -Run <id> -Name NN-editor -Editor <세트 파일> 
 - 위치: `%TEMP%\karina-plugin\verify\renew\<run>\` — 레포 밖. 앞 실행 폴더는 지우지 않는다(세션 시작 정리가 기한으로 지운다).
 - 이름은 `NN-` 순번으로 조작 순서를 보인다. 한 장은 Orca 창 전체(접근성 캡처 `engine: print-window`)다.
 - 조작 전·후를 함께 남긴다 — 마지막 화면만으로는 증명이 아니다. 판정은 스크린샷을 Read 로 한 번 열어 통과 조건과 대조하고, 글자는 `tree.txt` 로 확인한다.
-- 부수 효과는 앱 밖에서 다시 읽는다 — 개발PC 대상 올리기는 `C:\RenewTest\renew-verify-<run>` 의 파일 수·크기, 실행은 결과 폴더의 `run.json`, PC 추가는 `orca plugin dev request <루트> pcs.list`.
+- 부수 효과는 앱 밖에서 다시 읽는다 — 원격PC 올리기는 `orca plugin dev request <루트> files.list --data '{"pcId":"<pcId>","path":"<workDir>\\renew-verify-<run>"}'` 의 파일 수·크기, 실행은 결과 폴더의 `run.json`, PC 추가는 `orca plugin dev request <루트> pcs.list`.
 - 시험 데이터: `make-data -Run <id> [-Count 1500] [-SizeKB 64]` 가 `<증거>\data\renew-verify-<run>\`(part-NNN.bin · `sub\note.txt` · 빈 폴더 `empty`)를 만든다. 진행 중 상태를 찍으려면 작은 파일을 많이(1500×64KB) 쓴다 — 개발PC 대상은 300MB 도 몇 초에 끝난다.
 
 ## Cleanup
@@ -95,13 +96,13 @@ pwsh -NoProfile -File $H shot -Run <id> -Name NN-editor -Editor <세트 파일> 
 pwsh -NoProfile -File $H cleanup -Run <id> [-DryRun]
 ```
 
-이번 실행이 만든 것만 이 순서로 내린다: 세트 사본의 편집기 탭 닫기(탭의 「탭 닫기」 단추) → 세트 사본 파일(폴더 `renew-verify-sets` 는 남긴다) → 시험 데이터 → 개발PC 작업 폴더의 `renew-verify-<run>` → `verify-<run>*` PC(`pcs.remove`) → launch 전에 로드돼 있지 않았으면 `dev unload`. 폴더가 「사용 중」이면 0.6초 간격으로 5번 다시 지운다. 증거(png·tree.txt·run.json)는 남는다 — 출력 `evidenceFiles` 로 확인한다. 실패한 시도마다 돌린다.
+이번 실행이 만든 것만 이 순서로 내린다: 세트 사본의 편집기 탭 닫기(탭의 「탭 닫기」 단추) → 세트 사본 파일(폴더 `renew-verify-sets` 는 남긴다) → 시험 데이터 → launch `-Pc` 원격PC 작업 폴더의 `renew-verify-<run>`(워커 `files.remove`) → `verify-<run>*` PC(`pcs.remove`) → launch 전에 로드돼 있지 않았으면 `dev unload`. 폴더가 「사용 중」이면 0.6초 간격으로 5번 다시 지운다. 증거(png·tree.txt·run.json)는 남는다 — 출력 `evidenceFiles` 로 확인한다. 실패한 시도마다 돌린다.
 
 ## 변경 검증
 
 - **계획의 `**화면**` 줄이 입력으로 오면** 그 시나리오만 그대로 조작한다: launch → doctor → (편집기면 open-set) → `act` 로 시나리오 단계 → 스크린샷 이름은 그 줄이 정한 이름(없으면 `NN-<기능>-<상태>`) → 판정 전에 스크린샷을 Read 로 한 번 열어 통과 조건과 대조 → cleanup.
 - **입력이 없으면** 바뀐 파일을 `features/README.md` 색인의 「닿는 코드」 열로 맞춰 기능을 고르고, 고른 기능 파일의 **모든 진입 경로**를 조작한다. 화면을 그리는 파일(`ui/*`)이 바뀌었는데 색인에 없으면 지도 공백이다 — 기능 파일을 더해 조작한다. 화면을 그리지 않는 파일(예 `setup/*.ps1`)만 바뀌었으면 어느 기능에도 닿지 않는다고 근거와 함께 적는다.
-- 원격PC 가 필요한 경로(WinRM·SSH)는 사용자의 원격PC 가 켜져 있어야 한다. 없으면 그 경로를 실패로 보고하고 이유를 적는다 — 개발PC 경로로 대신 통과시키지 않는다.
+- 원격PC 가 필요한 경로(WinRM·SSH)는 사용자의 원격PC 가 켜져 있어야 한다. 없으면 그 경로를 실패로 보고하고 이유를 적는다 — 플러그인에 개발PC 대상은 없다.
 
 ## 기능 지도
 

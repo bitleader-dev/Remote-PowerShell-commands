@@ -21,18 +21,18 @@
 
 Preconditions:
 
-- launch·doctor ok, `open-set -Name smoke` 로 세트가 열려 있고 대상 PC 가 「개발PC (localhost)」.
+- launch(`-Pc <허락받은 원격PC id>`)·doctor ok, `open-set -Name smoke` 로 세트가 열려 있고 대상 PC 콤보가 그 원격PC. 아래 `<workDir>` 은 `pcs.list` 의 그 PC `workDir` 이다.
 - `$H make-data -Run <id> -Count 1500 -SizeKB 64` 로 올릴 폴더 `<증거>\data\renew-verify-<id>` 가 있다(출력 `path`).
 
-- **탭 열기·경로 입력.** `$H act -Run <id> -Name 01-files-ready -Steps '[{"click":{"name":"파일","role":"단추"}},{"sleep":500},{"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RenewTest"},{"set":{"role":"편집","name":"올릴 파일·폴더, 또는 내려받을 폴더"},"value":"<make-data path>"}]'`. tree.txt 에 `편집 = C:\RenewTest` 와 개발PC 경로 값이 있고 「올리기」 단추가 보인다.
+- **탭 열기·경로 입력.** `$H act -Run <id> -Name 01-files-ready -Steps '[{"click":{"name":"파일","role":"단추"}},{"sleep":500},{"set":{"role":"편집","after":"원격 경로"},"value":"<workDir>"},{"set":{"role":"편집","name":"올릴 파일·폴더, 또는 내려받을 폴더"},"value":"<make-data path>"}]'`. tree.txt 에 `편집 = <workDir>` 와 개발PC 경로 값이 있고 「올리기」 단추가 보인다.
 - **올리기 진행 중.** `$H act -Run <id> -Name 02-upload-running -Steps '[{"click":{"name":"올리기","role":"단추"}},{"wait":" · part-","shot":true,"timeoutMs":60000}]'`. 스크린샷에 진행 막대·%·「n/1501 · part-NNN.bin」·「취소」 가 보이고, tree.txt 에 「취소」 단추가 있다.
-- **완료.** `$H act -Run <id> -Name 03-upload-done -Steps '[{"wait":"올리기 완료","timeoutMs":120000}]'`. 「올리기 완료 · 1501/1501」·100% 가 보이고 「취소」 단추가 사라진다. 앱 밖에서 `(Get-ChildItem C:\RenewTest\renew-verify-<id> -Recurse -File).Count` 가 1501, `Test-Path C:\RenewTest\renew-verify-<id>\empty` 가 True.
+- **완료.** `$H act -Run <id> -Name 03-upload-done -Steps '[{"wait":"올리기 완료","timeoutMs":120000}]'`. 「올리기 완료 · 1501/1501」·100% 가 보이고 「취소」 단추가 사라진다. 앱 밖에서 `orca plugin dev request <루트> files.list --data '{"pcId":"<pcId>","path":"<workDir>\\renew-verify-<id>"}'` 에 `empty`·`sub` 폴더와 part 파일들이 있다(하위 폴더는 같은 요청을 그 경로로 다시 한다).
 - **취소.** 원격 대상 폴더를 지운 뒤 `$H act -Run <id> -Name 04-upload-cancel -Steps '[{"click":{"name":"올리기","role":"단추"}},{"wait":" · part-"},{"click":{"name":"취소","role":"단추"}},{"wait":"취소됨","timeoutMs":30000}]'`. 「취소됨 · n/1501 올림」 이 보이고, 앱 밖 파일 수가 n 이다(n < 1501).
 - **목록.** `$H act -Run <id> -Name 05-files-list -Steps '[{"click":{"name":"목록","role":"단추"}},{"wait":"renew-verify-<id>"}]'`. 목록에 `renew-verify-<id>` 폴더 행이 있다.
 
 ## Gotchas
 
-- 개발PC 대상 올리기는 빠르다 — 300×1MB 도 몇 초에 끝나 진행 중을 놓친다(2026-11-26 실측). 작은 파일을 많이(1500×64KB) 쓰고, 진행 중 증거는 `"shot":true` wait 를 마지막 단계로 둔다.
+- 같은 공유기의 원격PC 로 올리는 것도 빠를 수 있다 — 개발PC 대상일 때 300×1MB 가 몇 초에 끝나 진행 중을 놓쳤다(2026-11-26 실측). 작은 파일을 많이(1500×64KB) 쓰고, 진행 중 증거는 `"shot":true` wait 를 마지막 단계로 둔다.
 - 「원격 경로」 칸은 이름이 없다 — `"after":"원격 경로"` 로 집는다. 「파일」 은 탭 단추와 선택 단추 둘이다 — 탭은 파일 탭이 열리기 전 첫 번째, 선택 단추는 `"after":"개발PC 경로"`.
 - `files-pick` 은 Windows 선택 창(편집기 밖 창)을 띄운다 — 이 하니스는 그 창을 조작하지 않는다. 경로는 set 으로 넣는다. 선택 창 경로는 `verified-unreachable`.
 - 진행 알림은 0.25초 간격으로 모인다. 「n/N」 숫자는 건너뛰며 오른다.

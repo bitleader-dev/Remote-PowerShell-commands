@@ -21,7 +21,7 @@ Preconditions:
 - launch·doctor ok, 패널이 열려 있다. `open-set -Name smoke` 를 하면 그 사본이 목록에 나온다. 단계는 `-Scope window`.
 
 - **목록.** `$H act -Run <id> -Scope window -Name 01-sets -Steps '[{"wait":"<id>-smoke.renewtest"}]'`. 목록 항목 「<id>-smoke.renewtest」 가 보인다.
-- **열기.** 먼저 그 탭을 닫은 상태에서 `{"click":{"name":"<id>-smoke.renewtest","role":"단추","after":"명령 세트"}}` → `{"wait":"로컬 스모크"}`. 편집기 탭이 열리고 세트 이름 「로컬 스모크」 가 보인다.
+- **열기.** 먼저 그 탭을 닫은 상태에서 `{"click":{"name":"<id>-smoke.renewtest","role":"단추","after":"명령 세트"}}` → `{"wait":"원격PC에서 실행기 동작"}`. 편집기 탭이 열리고 세트 이름 「스모크」 와 설명이 보인다.
 - **도움말.** `$H act -Run <id> -Scope window -Name 02-help -Steps '[{"click":{"name":"도움말","role":"단추","after":"원격PC"}},{"wait":"연결 도움말","timeoutMs":15000}]'`. 도움말 탭이 열리고 「파일 올리기」 절이 있다. 열린 도움말 탭은 「탭 닫기」 로 닫는다.
 
 ## Gotchas

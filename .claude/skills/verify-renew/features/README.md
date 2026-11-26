@@ -5,15 +5,15 @@
 ## 기본 전제
 
 - 사용자의 Orca 가 떠 있고, `$H launch -Root <레포>` 가 ok 이며 `$H doctor -Run <id>` 의 checks 가 모두 참이다.
-- 편집기 기능은 `$H open-set -Run <id> -Name smoke` 로 `samples\local-smoke.renewtest` 사본을 연 상태에서 시작한다. 대상 PC 콤보는 기본값 「개발PC (localhost)」 다.
-- 개발PC(localhost) 경로만으로 끝나는 시나리오를 기본으로 한다. 원격PC(WinRM·SSH)가 필요한 경로는 사용자의 원격PC 가 켜져 있을 때만 돌고, 아니면 실패로 보고한다.
+- 편집기 기능은 `$H open-set -Run <id> -Name smoke` 로 `samples\smoke.renewtest` 사본을 연 상태에서 시작한다. 대상 PC 콤보는 사용자가 마지막에 고른 원격PC(없으면 목록 첫 PC)로 열린다.
+- 대상은 원격PC 뿐이다. 원격에 쓰는 시나리오(실행·올리기·삭제)는 사용자가 허락한 원격PC 를 launch `-Pc <pcId>` 로 정하고, 그 PC 가 켜져 있을 때만 돈다. 아니면 실패로 보고한다. 읽기만 하는 시나리오(목록·콤보·패널)는 켜진 원격PC 아무것으로 돈다.
 - 이번 실행이 만들지 않은 PC·파일·탭은 조작하지 않는다.
 
 ## 조작 규칙
 
 - 요소는 이름·역할·앞 라벨(`after`)로 집는다. 요소 번호를 적지 않는다.
 - 편집기는 `-Scope editor`(기본), 패널은 `-Scope window` 에 `"after":"원격PC"` 를 붙여 Orca 자체 단추와 가른다.
-- `<select>`(대상 PC·오류 시·콘솔 세션·로그 원본)는 `choose`(클릭 → 키 → Return)로 바꾼다.
+- `<select>`(대상 PC·오류 시·콘솔 세션·로그 원본)는 `choose`(클릭 → 0.4초 → `Up`·`Down` → Return)로 바꾼다.
 - 조작 중 레포 파일을 고치지 않는다 — Orca 가 플러그인을 다시 읽어 편집기 상태가 처음으로 돌아간다.
 
 ## 증명과 건너뜀 보고
