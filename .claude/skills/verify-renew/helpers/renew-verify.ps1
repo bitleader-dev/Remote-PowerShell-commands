@@ -292,7 +292,7 @@ act 단계(JSON 배열):
     $pcs = (Orca-Json @('plugin', 'dev', 'request', $r.root, 'pcs.list')).json.result.result
     $target = if ($r.pc) { $pcs | Where-Object { $_.id -eq $r.pc } | Select-Object -First 1 }
     if ($target) { $plan += @{ kind = 'remote'; pcId = $target.id; path = "$($target.workDir.TrimEnd('\'))\renew-verify-$($r.run)" } }
-    foreach ($pc in @($pcs | Where-Object { $_.name -like "verify-$($r.run)*" })) { $plan += @{ kind = 'pc'; id = $pc.id; name = $pc.name } }
+    foreach ($row in @($pcs | Where-Object { $_.name -like "verify-$($r.run)*" })) { $plan += @{ kind = 'pc'; id = $row.id; name = $row.name } }
     if (-not $r.wasLoaded) { $plan += @{ kind = 'unload'; path = $r.root } }
     if ($DryRun) { Out-Json @{ ok = $true; dryRun = $true; plan = $plan }; return }
     $done = @()
@@ -317,7 +317,11 @@ act 단계(JSON 배열):
             $o = Orca-Json @('plugin', 'dev', 'request', $r.root, 'files.remove', '--data', (Out-Json @{ pcId = $p.pcId; path = $p.path }))
             if ($o.code -ne 0) { throw "원격 폴더를 지우지 못했다(exit $($o.code)): $($p.path)" }
           }
-          'pc' { $null = Orca-Json @('plugin', 'dev', 'request', $r.root, 'pcs.remove', '--data', (Out-Json @{ id = $p.id })) }
+          'pc' {
+            $o = Orca-Json @('plugin', 'dev', 'request', $r.root, 'pcs.remove', '--data', (Out-Json @{ id = $p.id }))
+            $still = (Orca-Json @('plugin', 'dev', 'request', $r.root, 'pcs.list')).json.result.result | Where-Object { $_.id -eq $p.id }
+            if (-not $p.id -or $o.code -ne 0 -or $still) { throw "PC 를 지우지 못했다(exit $($o.code)): $($p.name)" }
+          }
           'unload' { $null = Orca-Json @('plugin', 'dev', 'unload', $p.path) }
         }
         $done += @{ ok = $true } + $p
