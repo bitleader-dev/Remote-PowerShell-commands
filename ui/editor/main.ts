@@ -213,7 +213,7 @@ function renderCommands(): void {
     .map((it) => {
       const cmd = s.commands.find((c) => c.id === it.id) as Command
       const statusLabel: Record<string, string> = { pending: '대기', disabled: '제외', running: '실행 중', rebooting: '재부팅 대기', passed: '완료', failed: '실패', skipped: '건너뜀', cancelled: '중지' }
-      const times = it.start !== '—' ? `<div class="sub times mono"><span>시작 <b>${it.start}</b></span><span>종료 <b>${it.end}</b></span><span>${it.duration}</span><span class="${it.status === 'failed' ? 'err' : 'ok'}">${esc(it.exit)}</span></div>` : ''
+      const times = it.start !== '—' ? `<div class="sub times mono"><span>시작 <b>${it.start}</b></span><span>종료 <b>${it.end}</b></span><span data-tick="${esc(it.id)}">${it.duration}</span><span class="${it.status === 'failed' ? 'err' : 'ok'}">${esc(it.exit)}</span></div>` : ''
       const fail = it.failCard
         ? `<div class="fail"><div class="mono">${esc(it.failCard.detail)}</div><div class="row"><span class="sp"></span>
             <button class="s" data-act="show-log" data-id="${it.id}">로그 위치로</button>
@@ -241,7 +241,7 @@ function renderCommands(): void {
         <button class="d" data-act="stop" ${busy ? '' : 'disabled'}>■ 중지</button>
         <button class="p" data-act="start" ${busy || state.starting || h.runnable === 0 || targetGate(state.pcs.length).disabled ? 'disabled' : ''}>▶ 실행 (${h.runnable})</button></div>
       <div class="row"><div class="bar ${esc(state.run?.state ?? '')}"><i style="width:${h.percent}%"></i></div><span>${h.progress} · ${h.stateLabel}</span></div>
-      <div class="row mono"><span class="mute">전체</span> 시작 <b>${h.start}</b> · 종료 <b>${h.end}</b> · 소요 <b>${h.elapsed || '—'}</b></div>
+      <div class="row mono"><span class="mute">전체</span> 시작 <b>${h.start}</b> · 종료 <b>${h.end}</b> · 소요 <b data-tick="">${h.elapsed || '—'}</b></div>
     </div>
     <div id="form"></div>
     <ul class="q" id="list">${items || '<li class="mute">명령이 없다. 「＋ 명령」 으로 등록한다.</li>'}</ul>`
@@ -249,6 +249,17 @@ function renderCommands(): void {
 }
 
 const KIND_LABEL: Record<CommandKind, string> = { ps: 'PowerShell 명령', copy: '빌드 산출물 복사(해시 검증)', snapshot: '장치 스냅샷', collect: '로그 회수(zip)', reboot: '재부팅' }
+
+function tickTimes(): void {
+  const s = set()
+  if (!s) return
+  const m = buildModel(s, state.run, Date.now())
+  const durations = new Map(m.items.map((it) => [it.id, it.duration]))
+  for (const el of document.querySelectorAll<HTMLElement>('#leftBody [data-tick]')) {
+    const id = el.dataset.tick ?? ''
+    el.textContent = id ? (durations.get(id) ?? '') : m.header.elapsed || '—'
+  }
+}
 
 function renderForm(): void {
   const host = document.getElementById('form')
@@ -1064,7 +1075,7 @@ async function main(): Promise<void> {
   }) as never)
   restartLogPolling()
   setInterval(() => {
-    if (running() && state.tab === 'commands' && !state.editing) renderCommands()
+    if (running() && state.tab === 'commands' && !state.editing) tickTimes()
   }, 1000)
   await guarded(async () => {
     await refreshPcs()
