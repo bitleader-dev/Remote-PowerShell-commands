@@ -2,10 +2,10 @@ import { assert, mockHost, mount, test } from 'orca/testing'
 import * as panel from './panel'
 
 function hostWith(calls: { name: string; input: unknown }[]) {
+  let winrm = 'stopped'
   let pcs = [
-    { id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false, winrm: 'stopped' },
-    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false, connected: true, running: true },
-    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', local: false, connected: false, running: false, devSetup: ['pwsh', 'sshkey'] }
+    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: true },
+    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', connected: false, running: false, devSetup: ['pwsh', 'sshkey'] }
   ]
   const record = (name: string) => (input: unknown) => {
     calls.push({ name, input })
@@ -17,8 +17,8 @@ function hostWith(calls: { name: string; input: unknown }[]) {
       'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: ['samples/bios-regression.renewtest', 'samples/local-smoke.renewtest'] }),
       'pcs.add': (input: { pc: { name: string; host: string; user: string; workDir: string } }) => {
         calls.push({ name: 'pcs.add', input })
-        pcs = [...pcs, { ...input.pc, id: input.pc.host, local: false, connected: false, running: false }]
-        return { ...input.pc, id: input.pc.host, local: false }
+        pcs = [...pcs, { ...input.pc, id: input.pc.host, connected: false, running: false }]
+        return { ...input.pc, id: input.pc.host }
       },
       'pcs.remove': record('pcs.remove'),
       'pcs.update': record('pcs.update'),
@@ -32,9 +32,10 @@ function hostWith(calls: { name: string; input: unknown }[]) {
       'setup.openFolder': record('setup.openFolder'),
       'pcs.winrm': (input: { on: boolean }) => {
         calls.push({ name: 'pcs.winrm', input })
-        pcs = pcs.map((p) => (p.local ? { ...p, winrm: input.on ? 'running' : 'stopped' } : p))
-        return { ok: true, winrm: input.on ? 'running' : 'stopped' }
+        winrm = input.on ? 'running' : 'stopped'
+        return { ok: true, winrm }
       },
+      'dev.winrmState': () => ({ winrm }),
       'pcs.devSetup': (input: unknown) => {
         calls.push({ name: 'pcs.devSetup', input })
         return { ok: true, devSetup: [] }
@@ -43,9 +44,9 @@ function hostWith(calls: { name: string; input: unknown }[]) {
   })
 }
 
-test('PC 목록(localhost 포함)과 연결·실행 상태, 세트 목록이 보인다', async () => {
+test('원격PC 목록과 연결·실행 상태, 세트 목록이 보이고 개발PC 카드는 없다', async () => {
   const view = await mount(panel, { host: hostWith([]) })
-  assert.ok(view.find({ text: '개발PC (localhost)' }))
+  assert.equal(view.findAll({ text: /개발PC \(localhost\)|원격 세션 없이 실행/ }).length, 0)
   assert.ok(view.find({ text: '테스트 1' }))
   assert.ok(view.find({ text: '실행 중' }))
   assert.ok(view.find({ text: 'samples/local-smoke.renewtest' }))
@@ -57,36 +58,18 @@ test('워커가 pcs.changed 를 보내면 PC 목록을 다시 읽어 상태 배�
   let connected = false
   const host = mockHost({
     requests: {
-      'pcs.list': () => [{ id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected, running: false }],
+      'pcs.list': () => [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected, running: false }],
       'sets.list': () => ({ workspaceId: null, root: '', files: [] }),
-      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' })
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'running' })
     }
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: '대기' }))
   assert.equal(view.findAll({ text: '연결됨' }).length, 0)
   connected = true
-  await view.post('pcs.changed' as never, { pcId: 'localhost' } as never)
+  await view.post('pcs.changed' as never, { pcId: 'test-pc-01' } as never)
   assert.ok(view.find({ text: '연결됨' }))
-  await view.unmount()
-})
-
-test('개발PC 카드(WinRM 서비스 포함)와 원격PC 목록 사이에 구분선이 하나 있다', async () => {
-  const view = await mount(panel, { host: hostWith([]) })
-  assert.equal(view.findAll({ type: 'Separator' }).length, 1)
-  await view.unmount()
-})
-
-test('원격PC 가 없으면 구분선을 두지 않는다', async () => {
-  const host = mockHost({
-    requests: {
-      'pcs.list': () => [{ id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false, winrm: 'stopped' }],
-      'sets.list': () => ({ workspaceId: null, root: null, files: [] }),
-      'pcs.defaultKeyPath': () => ({ path: 'C:\\Users\\tester\\.ssh\\renew_ed25519' })
-    }
-  })
-  const view = await mount(panel, { host })
-  assert.equal(view.findAll({ type: 'Separator' }).length, 0)
   await view.unmount()
 })
 
@@ -198,38 +181,53 @@ test('빠진 개발PC 설정이 있는 카드에만 안내와 「설정」 버�
   await view.unmount()
 })
 
-test('개발PC 카드에만 WinRM 서비스 상태와 토글이 보이고, 토글하면 pcs.winrm 을 부른다', async () => {
+test('상단 개발PC WinRM 서비스 스위치가 dev.winrmState 값을 보이고, 토글하면 pcs.winrm 을 불러 다시 읽는다', async () => {
   const calls: { name: string; input: unknown }[] = []
   const view = await mount(panel, { host: hostWith(calls) })
   assert.ok(view.find({ text: '중지됨' }))
-  assert.equal(view.findAll({ label: 'WinRM 서비스' }).length, 1)
-  assert.equal(view.valueOf({ label: 'WinRM 서비스' }), false)
-  await view.toggle({ label: 'WinRM 서비스' })
+  assert.equal(view.findAll({ label: '개발PC WinRM 서비스' }).length, 1)
+  assert.equal(view.valueOf({ label: '개발PC WinRM 서비스' }), false)
+  await view.toggle({ label: '개발PC WinRM 서비스' })
   assert.deepEqual(calls.filter((c) => c.name === 'pcs.winrm').map((c) => c.input), [{ on: true }])
-  assert.ok(view.find({ text: '실행 중' }))
-  assert.equal(view.valueOf({ label: 'WinRM 서비스' }), true)
+  assert.equal(view.valueOf({ label: '개발PC WinRM 서비스' }), true)
+  assert.equal(view.findAll({ text: '중지됨' }).length, 0)
   await view.unmount()
 })
 
-test('WinRM 토글이 실패해도 오류를 보이고 목록을 다시 읽는다', async () => {
-  let lists = 0
+test('원격PC 가 없어도 상단 WinRM 스위치는 보인다', async () => {
   const host = mockHost({
     requests: {
-      'pcs.list': () => {
-        lists++
-        return [{ id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected: false, running: false, winrm: 'stopped' }]
-      },
+      'pcs.list': () => [],
       'sets.list': () => ({ workspaceId: null, root: null, files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'running' })
+    }
+  })
+  const view = await mount(panel, { host })
+  assert.equal(view.valueOf({ label: '개발PC WinRM 서비스' }), true)
+  await view.unmount()
+})
+
+test('WinRM 토글이 실패해도 오류를 보이고 상태를 다시 읽는다', async () => {
+  let reads = 0
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [],
+      'sets.list': () => ({ workspaceId: null, root: null, files: [] }),
+      'dev.winrmState': () => {
+        reads++
+        return { winrm: 'stopped' }
+      },
       'pcs.winrm': () => {
         throw new Error('WinRM 서비스: 시간 초과(60초)')
       }
     }
   })
   const view = await mount(panel, { host })
-  const before = lists
-  await view.toggle({ label: 'WinRM 서비스' })
+  const before = reads
+  await view.toggle({ label: '개발PC WinRM 서비스' })
   assert.ok(view.find({ text: /WinRM 서비스: 시간 초과/ }))
-  assert.ok(lists > before, `pcs.list 재조회 ${before} → ${lists}`)
+  assert.ok(reads > before, `dev.winrmState 재조회 ${before} → ${reads}`)
   await view.unmount()
 })
 

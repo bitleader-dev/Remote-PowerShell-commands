@@ -12,7 +12,6 @@ import {
   RadioGroup,
   read,
   Row,
-  Separator,
   set,
   Stack,
   Switch,
@@ -28,15 +27,16 @@ interface PcRow {
   workDir: string
   transport?: 'winrm' | 'ssh'
   keyPath?: string
-  local: boolean
   connected: boolean
   running: boolean
   devSetup?: string[]
-  winrm?: 'running' | 'stopped' | 'starting' | 'stopping' | 'unknown'
 }
+
+type WinRmState = 'running' | 'stopped' | 'starting' | 'stopping' | 'unknown'
 
 const WINRM_LABELS: Record<string, string> = { running: '실행 중', stopped: '중지됨', starting: '시작 중', stopping: '중지 중', unknown: '알 수 없음' }
 const winRmBusy = atom(false)
+const winRm = atom<WinRmState | null>(null)
 
 const DEV_SETUP_LABELS: Record<string, string> = { trustedhosts: 'TrustedHosts', pwsh: 'PowerShell 7', sshkey: 'SSH 키' }
 
@@ -61,6 +61,7 @@ const request = <T,>(name: string, input?: unknown) => plugin.request(name as ne
 async function refresh(): Promise<void> {
   set(pcs, await request<PcRow[]>('pcs.list'))
   set(sets, await request<SetList>('sets.list'))
+  set(winRm, (await request<{ winrm: WinRmState }>('dev.winrmState')).winrm)
 }
 
 async function guarded(fn: () => Promise<void>): Promise<void> {
@@ -184,20 +185,7 @@ function PcCard({ pc }: { pc: PcRow }) {
           <Text weight="semibold">{pc.name}</Text>
           {status}
         </Row>
-        <Text muted size="xs">
-          {pc.local ? '개발PC · 원격 세션 없이 실행' : `${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}
-        </Text>
-        {pc.local && pc.winrm ? (
-          <Row gap="xs" align="center">
-            <Switch
-              label="WinRM 서비스"
-              checked={pc.winrm === 'running'}
-              disabled={read(winRmBusy) || pc.winrm === 'starting' || pc.winrm === 'stopping'}
-              onChange={(on) => guarded(() => toggleWinRm(on))}
-            />
-            <Text muted size="xs">{WINRM_LABELS[pc.winrm] ?? pc.winrm}</Text>
-          </Row>
-        ) : null}
+        <Text muted size="xs">{`${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}</Text>
         {pc.devSetup?.length ? (
           <Row gap="xs" align="center">
             <Text size="xs" tone="warning">{`개발PC 설정 필요: ${pc.devSetup.map((k) => DEV_SETUP_LABELS[k] ?? k).join(' · ')}`}</Text>
@@ -209,8 +197,8 @@ function PcCard({ pc }: { pc: PcRow }) {
       </Stack>
       <Row gap="xs">
         <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" onPress={() => guarded(() => testPc(pc))} />
-        {pc.local ? null : <IconButton icon="edit" label={`${pc.name} 수정`} variant="ghost" onPress={() => openEdit(pc)} />}
-        {pc.local ? null : <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" onPress={() => guarded(() => removePc(pc))} />}
+        <IconButton icon="edit" label={`${pc.name} 수정`} variant="ghost" onPress={() => openEdit(pc)} />
+        <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" onPress={() => guarded(() => removePc(pc))} />
       </Row>
     </Row>
   )
@@ -265,6 +253,7 @@ export default function Panel() {
   const list = read(pcs)
   const s = read(sets)
   const msg = read(message)
+  const winrm = read(winRm)
   return (
     <Stack gap="md">
       <Row justify="between" align="center">
@@ -286,14 +275,21 @@ export default function Panel() {
           setup 폴더
         </Button>
       </Row>
+      {winrm ? (
+        <Row gap="xs" align="center">
+          <Switch
+            label="개발PC WinRM 서비스"
+            checked={winrm === 'running'}
+            disabled={read(winRmBusy) || winrm === 'starting' || winrm === 'stopping'}
+            onChange={(on) => guarded(() => toggleWinRm(on))}
+          />
+          <Text muted size="xs">{WINRM_LABELS[winrm] ?? winrm}</Text>
+        </Row>
+      ) : null}
       {msg ? <Callout tone={msg.tone === 'neutral' ? undefined : msg.tone}>{msg.text}</Callout> : null}
       {read(formOpen) ? <PcForm /> : null}
       <Stack gap="sm">
-        {list.filter((pc) => pc.local).map((pc) => (
-          <PcCard pc={pc} />
-        ))}
-        {list.some((pc) => pc.local) && list.some((pc) => !pc.local) ? <Separator /> : null}
-        {list.filter((pc) => !pc.local).map((pc) => (
+        {list.map((pc) => (
           <PcCard pc={pc} />
         ))}
       </Stack>

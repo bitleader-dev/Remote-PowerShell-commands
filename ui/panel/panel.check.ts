@@ -7,8 +7,8 @@ export default defineCheck({
   sshForm: {
     storage: {
       pcs: [
-        { id: 'test-pc-01', name: '테스트 1 (WinRM)', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'winrm', keyPath: '', local: false },
-        { id: 'ssh-pc-01', name: '테스트 2 (SSH)', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\renew_ed25519', local: false }
+        { id: 'test-pc-01', name: '테스트 1 (WinRM)', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'winrm', keyPath: '' },
+        { id: 'ssh-pc-01', name: '테스트 2 (SSH)', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\renew_ed25519' }
       ]
     },
     results: { 'workspace.readContext': workspace, 'workspace.list': { workspaces: [], truncated: false } }
@@ -16,8 +16,8 @@ export default defineCheck({
   withSets: {
     storage: {
       pcs: [
-        { id: 'test-pc-01', name: '테스트 1 (gram 16Z90)', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false },
-        { id: 'test-pc-02', name: '테스트 2 (gram 14Z90)', host: 'test-pc-02', user: 'tester', workDir: 'C:\\RenewTest', local: false }
+        { id: 'test-pc-01', name: '테스트 1 (gram 16Z90)', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest' },
+        { id: 'test-pc-02', name: '테스트 2 (gram 14Z90)', host: 'test-pc-02', user: 'tester', workDir: 'C:\\RenewTest' }
       ]
     },
     results: {
