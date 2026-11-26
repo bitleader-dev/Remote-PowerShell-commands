@@ -166,7 +166,11 @@ async function removePc(pc: PcRow): Promise<void> {
 
 export function setup(ctx: PanelContext): void {
   const onRun = () => void refresh()
-  ctx.subscriptions.push(plugin.on('run.changed' as never, onRun as never), plugin.on('run.finished' as never, onRun as never))
+  ctx.subscriptions.push(
+    plugin.on('run.changed' as never, onRun as never),
+    plugin.on('run.finished' as never, onRun as never),
+    plugin.on('pcs.changed' as never, onRun as never)
+  )
   void guarded(refresh)
   void guarded(async () => set(defaultKeyPath, (await request<{ path: string }>('pcs.defaultKeyPath')).path))
 }

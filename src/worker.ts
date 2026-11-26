@@ -127,13 +127,16 @@ export default function activate(orca: OrcaWorkerApi): void {
     const pc = await requirePc(pcId)
     const s = await deps.openSession(pc, pc.local ? null : await pcs.password(pc.id))
     sessions.set(pcId, s)
+    orca.panels.post('pcs.changed', { pcId })
     return s
   }
 
   async function dropSession(pcId: string): Promise<void> {
     const s = sessions.get(pcId)
+    if (!s) return
     sessions.delete(pcId)
-    await s?.close().catch(() => undefined)
+    orca.panels.post('pcs.changed', { pcId })
+    await s.close().catch(() => undefined)
   }
 
   function view(e: RunEntry): RunView {

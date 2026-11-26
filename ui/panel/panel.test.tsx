@@ -53,6 +53,24 @@ test('PC 목록(localhost 포함)과 연결·실행 상태, 세트 목록이 보
   await view.unmount()
 })
 
+test('워커가 pcs.changed 를 보내면 PC 목록을 다시 읽어 상태 배지가 바뀐다', async () => {
+  let connected = false
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [{ id: 'localhost', name: '개발PC (localhost)', host: 'localhost', user: '', workDir: 'C:\\RenewTest', local: true, connected, running: false }],
+      'sets.list': () => ({ workspaceId: null, root: '', files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' })
+    }
+  })
+  const view = await mount(panel, { host })
+  assert.ok(view.find({ text: '대기' }))
+  assert.equal(view.findAll({ text: '연결됨' }).length, 0)
+  connected = true
+  await view.post('pcs.changed' as never, { pcId: 'localhost' } as never)
+  assert.ok(view.find({ text: '연결됨' }))
+  await view.unmount()
+})
+
 test('개발PC 카드(WinRM 서비스 포함)와 원격PC 목록 사이에 구분선이 하나 있다', async () => {
   const view = await mount(panel, { host: hostWith([]) })
   assert.equal(view.findAll({ type: 'Separator' }).length, 1)

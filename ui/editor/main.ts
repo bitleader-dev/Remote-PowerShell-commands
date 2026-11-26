@@ -1007,6 +1007,7 @@ async function main(): Promise<void> {
   plugin.on('run.error' as never, ((p: { pcId: string; message: string }) => {
     if (p.pcId === state.pcId) notify(p.message)
   }) as never)
+  plugin.on('pcs.changed' as never, (() => void refreshPcs().catch(() => undefined)) as never)
   plugin.on('files.progress' as never, ((p: UploadSnapshot & { pcId: string }) => {
     state.uploads.set(p.pcId, p)
     if (p.pcId !== state.pcId) return

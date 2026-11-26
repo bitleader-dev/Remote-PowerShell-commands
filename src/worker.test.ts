@@ -67,6 +67,19 @@ async function waitFor<T>(fn: () => T | undefined, label: string): Promise<T> {
   throw new Error(`기다림 초과: ${label}`)
 }
 
+test('PC 연결이 새로 열리거나 버려지면 pcs.changed 를 보낸다', async () => {
+  const worker = await mountWorker(main, { host: mockHost() })
+  const changed = () => worker.posts.filter((p) => p.event === 'pcs.changed').map((p) => (p.payload as { pcId: string }).pcId)
+  const pc = (await worker.request('pcs.add', { pc: { name: '연결 알림', host: 'notify-pc', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' } })) as { id: string }
+  await worker.request('logs.read', { pcId: pc.id, path: 'C:\\x.log' })
+  assert.deepEqual(changed(), [pc.id])
+  await worker.request('logs.read', { pcId: pc.id, path: 'C:\\x.log' })
+  assert.deepEqual(changed(), [pc.id])
+  await worker.request('pcs.remove', { id: pc.id })
+  assert.deepEqual(changed(), [pc.id, pc.id])
+  await worker.deactivate()
+})
+
 test('ping 은 매니페스트의 플러그인 판을 돌려준다', async () => {
   const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
   const worker = await mountWorker(main, { host: mockHost() })
