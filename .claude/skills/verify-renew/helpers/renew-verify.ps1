@@ -183,7 +183,7 @@ act 단계(JSON 배열):
   'open-set' {
     $r = Load-Run
     if (-not $Name) { Fail '-Name <세트 파일 이름> 이 필요하다' }
-    $src = if ($From) { (Resolve-Path $From).Path } else { Join-Path $r.root 'samples\smoke.renewtest' }
+    $src = if ($From) { (Resolve-Path $From).Path } else { Join-Path $r.root 'src\domain\fixtures\smoke.renewtest' }
     $dir = Join-Path $r.root '.orca\verify\renew-verify-sets'; New-Item -ItemType Directory -Force $dir | Out-Null
     $dst = Join-Path $dir "$($r.run)-$Name.renewtest"; Copy-Item $src $dst -Force
     $r.sets = @($r.sets) + $dst; $r.contentHash = (Content-Hash $r.root); Save-Run $r

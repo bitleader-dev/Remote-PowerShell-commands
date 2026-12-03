@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { parseSet } from '../../src/domain/commandSet'
 import { editSet, startSync } from './sync'
 
-const sample = readFileSync(new URL('../../samples/smoke.renewtest', import.meta.url), 'utf8')
+const sample = readFileSync(new URL('../../src/domain/fixtures/smoke.renewtest', import.meta.url), 'utf8')
 
 function reparsed(text: string | undefined) {
   const r = parseSet(text ?? '')

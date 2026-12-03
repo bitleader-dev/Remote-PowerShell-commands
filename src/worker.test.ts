@@ -58,7 +58,7 @@ main.configure({
   }
 })
 
-const smoke = readFileSync(new URL('../samples/smoke.renewtest', import.meta.url), 'utf8')
+const smoke = readFileSync(new URL('./domain/fixtures/smoke.renewtest', import.meta.url), 'utf8')
 
 const PC = 'test-ssh'
 const sshStorage = () => ({ pcs: [{ id: PC, name: 'SSH 테스트', host: 'test-ssh', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' }] })

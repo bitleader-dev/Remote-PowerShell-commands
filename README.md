@@ -66,7 +66,7 @@ orca plugin dev load . --approve <지문>
 
 ## 명령 세트 파일(`.renewtest`)
 
-탭 바 ＋ 메뉴의 「새 Renew 명령 세트」 로 만들거나, `samples/` 의 예제를 복사한다. 형식은 JSON 이다.
+탭 바 ＋ 메뉴의 「새 Renew 명령 세트」 로 만든다. 형식은 JSON 이다.
 
 ```json
 {

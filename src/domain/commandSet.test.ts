@@ -121,10 +121,9 @@ test('순서 이동 — 위·아래·임의 위치, 범위 밖은 끝으로 고�
   assert.deepEqual(moveCommand(set, 'b', -5).commands.map((c) => c.id), ['b', 'a', 'c'])
 })
 
-test('samples 의 세트 파일은 모두 파싱된다', () => {
-  for (const name of ['smoke', 'bios-regression', 'new']) {
-    const text = readFileSync(new URL(`../../samples/${name}.renewtest`, import.meta.url), 'utf8')
-    const r = parseSet(text)
-    assert.ok(r.ok, `${name}: ${r.ok ? '' : r.errors.join('; ')}`)
+test('새 세트 틀과 smoke 세트 파일은 파싱된다', () => {
+  for (const url of ['../../samples/new.renewtest', './fixtures/smoke.renewtest']) {
+    const r = parseSet(readFileSync(new URL(url, import.meta.url), 'utf8'))
+    assert.ok(r.ok, `${url}: ${r.ok ? '' : r.errors.join('; ')}`)
   }
 })

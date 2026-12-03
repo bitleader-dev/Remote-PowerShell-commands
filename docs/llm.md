@@ -187,7 +187,6 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 | `enabled` | `false` 면 건너뛴다 | `true` |
 
 - 세트를 새로 만들거나 고치면 저장 전에 JSON 이 맞는지 본다. 틀리면 `run.start` 가 `errors` 로 어느 명령·필드인지 돌려준다.
-- 예제: `samples/smoke.renewtest`(3번이 일부러 실패), `samples/bios-regression.renewtest`.
 
 ## 8. 실행 상태·결과 읽기
 

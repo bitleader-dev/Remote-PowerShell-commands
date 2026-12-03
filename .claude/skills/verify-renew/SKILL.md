@@ -40,7 +40,7 @@ pwsh -NoProfile -File $H launch -Root "<레포 루트>" [-Run <id>]
 pwsh -NoProfile -File $H open-set -Run <id> -Name smoke [-From <.renewtest>]
 ```
 
-  기본 원본은 `samples\smoke.renewtest`(명령 4개 · 3번이 일부러 실패)다. 편집기 프레임이 트리에 나타나야 ok 다. 세트 사본이 플러그인 폴더 안(`.orca\verify`)에 생겨 플러그인 내용 해시가 바뀌므로, open-set 은 실행 기록의 해시를 그 뒤 값으로 다시 적는다.
+  기본 원본은 `src\domain\fixtures\smoke.renewtest`(명령 4개 · 3번이 일부러 실패)다. 편집기 프레임이 트리에 나타나야 ok 다. 세트 사본이 플러그인 폴더 안(`.orca\verify`)에 생겨 플러그인 내용 해시가 바뀌므로, open-set 은 실행 기록의 해시를 그 뒤 값으로 다시 적는다.
 - **대상은 원격PC 뿐이다** — 원격에 쓰는 시나리오(실행·올리기)는 launch 에 `-Pc <pcId>`(`orca plugin dev request <루트> pcs.list` 의 `id`)를 주고, 편집기 대상 콤보가 그 PC 인지 tree.txt 로 확인한 뒤 조작한다. 사용자 원격PC 에 쓰는 시나리오는 사용자가 허락한 PC 에서만 돈다.
 
 ## Doctor
