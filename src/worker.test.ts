@@ -208,6 +208,7 @@ test('sets.open·sets.remove 는 포커스가 다른 작업 폴더여도 입력 
   mkdirSync(other, { recursive: true })
   writeFileSync(join(workspace, 'same.remoteps'), '{}')
   writeFileSync(join(other, 'same.remoteps'), '{}')
+  writeFileSync(join(other, 'a.remoteps'), '{}')
   const host = mockHost({
     results: {
       'workspace.readContext': { workspaceId: 'ws2', branch: 'main', displayName: 'other', terminals: [] },
@@ -227,9 +228,11 @@ test('sets.open·sets.remove 는 포커스가 다른 작업 폴더여도 입력 
   await worker.request('sets.remove', { path: 'same.remoteps', workspaceId: 'ws1' })
   assert.equal(existsSync(join(workspace, 'same.remoteps')), false)
   assert.equal(existsSync(join(other, 'same.remoteps')), true)
-  await assert.rejects(worker.request('sets.open', { path: 'a.remoteps', workspaceId: 'gone' }), /작업 폴더/)
+  await assert.rejects(worker.request('sets.open', { path: 'a.remoteps', workspaceId: 'gone' }), /목록을 만든 작업 폴더가 닫혔다/)
   await assert.rejects(worker.request('sets.remove', { path: 'a.remoteps', workspaceId: 'gone' }), /작업 폴더/)
   assert.equal(existsSync(join(workspace, 'a.remoteps')), true)
+  assert.equal(existsSync(join(other, 'a.remoteps')), true)
+  assert.equal(host.callsOf('editor.open').length, 1)
   await worker.deactivate()
 })
 

@@ -532,8 +532,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     return { ok: true }
   })
   orca.panels.handle('sets.open', async ({ path, workspaceId }: { path: string; workspaceId?: string }) => {
-    const { ws } = await workspaceOf(workspaceId)
-    if (!ws) throw new Error('열린 작업 폴더가 없다')
+    const { id, ws } = await workspaceOf(workspaceId)
+    if (!id) throw new Error('열린 작업 폴더가 없다')
+    if (!ws) throw new Error('목록을 만든 작업 폴더가 닫혔다. 목록을 새로 고친 뒤 다시 누른다.')
     await orca.host.call('editor.open', { workspaceId: ws.id, path })
     return { ok: true }
   })
