@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "name": "실행 대기 확인",
+  "description": "exe·dll·PowerShell 명령을 차례로 실행하고, 각 명령이 끝난 뒤 다음 명령이 시작하는지 05 가 확인한다. 복사 원본 경로는 이 레포의 samples\\exec-wait 로 바꿔 쓴다.",
+  "onError": "stop",
+  "resumeAfterReboot": true,
+  "remoteDir": "C:\\RemotePs",
+  "commands": [
+    {
+      "id": "c1",
+      "name": "스크립트 복사",
+      "kind": "copy",
+      "source": "D:\\Personal Project\\Windows\\Orca Plugins\\Remote PowerShell commands\\samples\\exec-wait",
+      "dest": "C:\\RemotePs\\exec-wait"
+    },
+    {
+      "id": "c2",
+      "name": "01 콘솔 exe 실행",
+      "kind": "ps",
+      "script": ".\\exec-wait\\01-Run-Exe.ps1; exit $LASTEXITCODE",
+      "timeoutSec": 120
+    },
+    {
+      "id": "c3",
+      "name": "02 Start-Process -Wait",
+      "kind": "ps",
+      "script": ".\\exec-wait\\02-Start-Process-Wait.ps1; exit $LASTEXITCODE",
+      "timeoutSec": 120
+    },
+    {
+      "id": "c4",
+      "name": "03 dll 호출",
+      "kind": "ps",
+      "script": ".\\exec-wait\\03-Call-Dll.ps1; exit $LASTEXITCODE",
+      "timeoutSec": 120
+    },
+    {
+      "id": "c5",
+      "name": "04 PowerShell 명령",
+      "kind": "ps",
+      "script": ".\\exec-wait\\04-PowerShell-Commands.ps1; exit $LASTEXITCODE",
+      "timeoutSec": 120
+    },
+    {
+      "id": "c6",
+      "name": "05 순서·종료코드 확인",
+      "kind": "ps",
+      "script": ".\\exec-wait\\05-Check-Order.ps1; exit $LASTEXITCODE",
+      "expectOutput": "순서 확인",
+      "timeoutSec": 60
+    }
+  ]
+}
