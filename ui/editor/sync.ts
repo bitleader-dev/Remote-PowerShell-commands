@@ -16,7 +16,7 @@ export interface SetSession {
 }
 
 export function decodeDoc(text: string): SetDoc {
-  if (text.trim() === '') return { set: null, errors: ['빈 파일이다. 「새 Renew 명령 세트」 로 만들거나 세트 JSON 을 붙여 넣는다.'], text }
+  if (text.trim() === '') return { set: null, errors: ['빈 파일이다. 「새 원격 명령 세트」 로 만들거나 세트 JSON 을 붙여 넣는다.'], text }
   const r = parseSet(text)
   return r.ok ? { set: r.set, errors: [], text } : { set: null, errors: r.errors, text }
 }

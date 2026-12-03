@@ -43,7 +43,7 @@ const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => r
 const state = {
   doc: null as unknown as SetSession,
   pcs: [] as PcRow[],
-  pcId: localStorage.getItem('renew.pc') ?? '',
+  pcId: localStorage.getItem('remoteps.pc') ?? '',
   run: null as RunSnapshot | null,
   starting: false,
   sacWarning: null as string | null,
@@ -186,7 +186,7 @@ function renderTop(): void {
     .map((x) => `<option value="${esc(x.id)}" ${x.id === state.pcId ? 'selected' : ''}>${esc(x.name)} (${esc(x.host)})</option>`)
     .join('')
   $('#top').innerHTML = `
-    <b>${esc(s?.name ?? 'Renew 명령 세트')}</b><span class="mute">${esc(s?.description ?? '')}</span><span class="sp"></span>
+    <b>${esc(s?.name ?? '원격 명령 세트')}</b><span class="mute">${esc(s?.description ?? '')}</span><span class="sp"></span>
     <span class="dot ${p?.running ? 'busy' : p?.connected ? 'on' : ''}"></span>
     <select data-change="pc" ${running() || gate.disabled ? 'disabled' : ''}>${options}</select>
     <button class="s" data-act="pc-test" ${gate.disabled || running() ? 'disabled' : ''}>연결 확인</button>
@@ -691,7 +691,7 @@ function wireRight(): void {
 
 function readFold(): { console: boolean; log: boolean } {
   try {
-    const v = JSON.parse(localStorage.getItem('renew.fold') ?? '{}') as { console?: boolean; log?: boolean }
+    const v = JSON.parse(localStorage.getItem('remoteps.fold') ?? '{}') as { console?: boolean; log?: boolean }
     return { console: v.console === true, log: v.log === true }
   } catch {
     return { console: false, log: false }
@@ -716,7 +716,7 @@ function toggleFold(pane: 'console' | 'log'): void {
   const folded = readFold()
   folded[pane] = !folded[pane]
   try {
-    localStorage.setItem('renew.fold', JSON.stringify(folded))
+    localStorage.setItem('remoteps.fold', JSON.stringify(folded))
   } catch {}
   applyFold(folded)
 }
@@ -801,7 +801,7 @@ async function refreshPcs(): Promise<void> {
 async function selectPc(id: string): Promise<void> {
   state.pcId = id
   state.sacWarning = sacStep(state.sacWarning, { kind: 'pc-change' }).warning
-  localStorage.setItem('renew.pc', id)
+  localStorage.setItem('remoteps.pc', id)
   state.files = []
   state.filesPath = ''
   state.logLines = []

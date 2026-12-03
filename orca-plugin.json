@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
-  "id": "renew-remote-test",
+  "id": "remote-ps",
   "name": "Remote PowerShell Commands",
   "version": "0.1.0",
-  "description": "LG Update & Renew 빌드 산출물을 원격PC(WinRM·SSH)에 복사하고 PowerShell 명령을 순서대로 실행·감시·판정한다.",
+  "description": "빌드 산출물을 원격PC(WinRM·SSH)에 복사하고 PowerShell 명령을 순서대로 실행·감시·판정한다.",
   "engines": {
     "orca": ">=1.4.259"
   },
@@ -13,8 +13,8 @@
   "contributes": {
     "panels": [
       {
-        "id": "renew",
-        "title": "Renew 테스트",
+        "id": "remote-ps",
+        "title": "원격 명령",
         "icon": "activity",
         "entry": "ui/panel/panel.tsx",
         "ui": "components"
@@ -22,10 +22,10 @@
     ],
     "customEditors": [
       {
-        "id": "renewtest",
-        "title": "Renew 테스트",
+        "id": "remoteps",
+        "title": "원격 명령",
         "extensions": [
-          ".renewtest"
+          ".remoteps"
         ],
         "entry": "ui/editor/main.ts",
         "frame": "isolated"
@@ -33,16 +33,16 @@
     ],
     "newFiles": [
       {
-        "id": "renewtest",
-        "title": "새 Renew 명령 세트",
-        "extension": ".renewtest",
-        "template": "samples/new.renewtest"
+        "id": "remoteps",
+        "title": "새 원격 명령 세트",
+        "extension": ".remoteps",
+        "template": "samples/new.remoteps"
       }
     ],
     "statusBarItems": [
       {
-        "id": "renew-status",
-        "text": "Renew 대기",
+        "id": "remote-ps-status",
+        "text": "원격 명령 대기",
         "icon": "activity",
         "tooltip": "Remote PowerShell Commands 진행 상태"
       }

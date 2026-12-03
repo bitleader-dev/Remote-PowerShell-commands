@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HELP_SOURCE = fileURLToPath(new URL('../../docs/help.md', import.meta.url))
-const HELP_DIR = '.renew-help'
+const HELP_DIR = '.remote-ps-help'
 
 export async function writeHelpCopy(workspaceRoot: string): Promise<string> {
   const dir = join(workspaceRoot, HELP_DIR)

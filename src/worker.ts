@@ -60,7 +60,7 @@ async function findSets(root: string, dir = root, depth = 0, out: string[] = [])
   for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
     if (e.isDirectory()) {
       if (!e.name.startsWith('.') && !SKIP_DIRS.has(e.name)) await findSets(root, join(dir, e.name), depth + 1, out)
-    } else if (e.name.toLowerCase().endsWith('.renewtest')) {
+    } else if (e.name.toLowerCase().endsWith('.remoteps')) {
       out.push(relative(root, join(dir, e.name)).split(sep).join('/'))
     }
   }
@@ -196,7 +196,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const state = e.runner.state.state
     const tone = state === 'running' ? 'accent' : state === 'completed' && c.failed === 0 ? 'success' : state === 'idle' ? 'neutral' : 'warning'
     await orca.host
-      .call('statusBar.update', { id: 'renew-status', text: `${e.pc.name} · ${c.passed}/${c.total} ${STATE_LABEL[state]}`, tone })
+      .call('statusBar.update', { id: 'remote-ps-status', text: `${e.pc.name} · ${c.passed}/${c.total} ${STATE_LABEL[state]}`, tone })
       .catch((err: Error) => orca.log(`statusBar.update: ${err.message}`))
   }
 
@@ -216,7 +216,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
     const c = counts(e)
     await orca.host
-      .call('notifications.show', { title: `Renew · ${e.set.name}`, body: `${e.pc.name}: ${STATE_LABEL[v.state]} — 통과 ${c.passed} · 실패 ${c.failed} / ${c.total}` })
+      .call('notifications.show', { title: `원격 명령 · ${e.set.name}`, body: `${e.pc.name}: ${STATE_LABEL[v.state]} — 통과 ${c.passed} · 실패 ${c.failed} / ${c.total}` })
       .catch((err: Error) => orca.log(`notifications.show: ${err.message}`))
     await updateStatusBar(e)
     orca.panels.post('run.finished', { pcId: e.pc.id, run: view(e), dir: record.dir })
@@ -497,7 +497,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const ctx = await orca.host.call('workspace.readContext', {})
     if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없어 터미널을 만들 수 없다')
     const command = buildTerminalCommand({ host: pc.host, user: pc.user, transport: pc.transport, keyPath: pc.keyPath })
-    const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ctx.workspaceId, title: `Renew ${pc.name}`, command })
+    const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ctx.workspaceId, title: `원격 명령 ${pc.name}`, command })
     await orca.host.call('terminal.focus', { terminalId })
     return { terminalId }
   })

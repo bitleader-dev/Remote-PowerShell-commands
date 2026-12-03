@@ -1,9 +1,9 @@
 import { assert, mockEditorHost, test } from 'orca/testing'
 import { readFileSync } from 'node:fs'
 import { parseSet } from '../../src/domain/commandSet'
-import { editSet, startSync } from './sync'
+import { decodeDoc, editSet, startSync } from './sync'
 
-const sample = readFileSync(new URL('../../src/domain/fixtures/smoke.renewtest', import.meta.url), 'utf8')
+const sample = readFileSync(new URL('../../src/domain/fixtures/smoke.remoteps', import.meta.url), 'utf8')
 
 function reparsed(text: string | undefined) {
   const r = parseSet(text ?? '')
@@ -26,6 +26,12 @@ test('순서 이동·명령 등록·수정이 파일 텍스트에 반영된다',
   assert.equal(saved.onError, 'continue')
   doc.dispose()
   host.dispose()
+})
+
+test('빈 파일은 「새 원격 명령 세트」 로 만들라고 안내한다', () => {
+  const d = decodeDoc('  \n')
+  assert.equal(d.set, null)
+  assert.deepEqual(d.errors, ['빈 파일이다. 「새 원격 명령 세트」 로 만들거나 세트 JSON 을 붙여 넣는다.'])
 })
 
 test('JSON 이 깨진 파일은 오류를 보이고 편집을 막는다(파일을 덮지 않는다)', async () => {

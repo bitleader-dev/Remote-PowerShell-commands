@@ -15,7 +15,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
   return mockHost({
     requests: {
       'pcs.list': () => pcs,
-      'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: ['samples/bios-regression.renewtest', 'samples/smoke.renewtest'] }),
+      'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: ['samples/bios-regression.remoteps', 'samples/smoke.remoteps'] }),
       'pcs.add': (input: { pc: { name: string; host: string; user: string; workDir: string } }) => {
         calls.push({ name: 'pcs.add', input })
         pcs = [...pcs, { ...input.pc, id: input.pc.host, connected: false, running: false }]
@@ -58,7 +58,7 @@ test('원격PC 목록과 연결·실행 상태, 세트 목록이 보이고 개�
   assert.equal(view.findAll({ text: /개발PC \(localhost\)|원격 세션 없이 실행/ }).length, 0)
   assert.ok(view.find({ text: '테스트 1' }))
   assert.ok(view.find({ text: '실행 중' }))
-  assert.ok(view.find({ text: 'samples/smoke.renewtest' }))
+  assert.ok(view.find({ text: 'samples/smoke.remoteps' }))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -202,6 +202,15 @@ test('「도움말」 을 누르면 help.open 요청을 보낸다', async () => 
   await view.unmount()
 })
 
+test('명령 세트가 없으면 .remoteps 와 「새 원격 명령 세트」 를, 작업 폴더가 없으면 테스트할 레포를 열라고 안내한다', async () => {
+  const empty = await mount(panel, { host: mockHost({ requests: { 'pcs.list': () => [], 'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: [] }) } }) })
+  assert.ok(empty.find({ text: '작업 폴더에 .remoteps 가 없다. 탭 바 ＋ 메뉴의 「새 원격 명령 세트」 로 만든다.' }))
+  await empty.unmount()
+  const none = await mount(panel, { host: mockHost({ requests: { 'pcs.list': () => [], 'sets.list': () => ({ workspaceId: null, root: null, files: [] }) } }) })
+  assert.ok(none.find({ text: '열린 작업 폴더가 없다. 테스트할 레포를 Orca 에서 연다.' }))
+  await none.unmount()
+})
+
 test('help.open 이 실패하면 오류 문장을 보인다', async () => {
   const host = mockHost({
     requests: {
@@ -312,8 +321,8 @@ test('PC 수정 폼은 현재 값을 채워 열고, 비밀번호를 비워 두�
 test('세트를 누르면 sets.open 요청을 보낸다', async () => {
   const calls: { name: string; input: unknown }[] = []
   const view = await mount(panel, { host: hostWith(calls) })
-  await view.press({ text: 'samples/smoke.renewtest' })
-  assert.deepEqual(calls.filter((c) => c.name === 'sets.open').map((c) => c.input), [{ path: 'samples/smoke.renewtest' }])
+  await view.press({ text: 'samples/smoke.remoteps' })
+  assert.deepEqual(calls.filter((c) => c.name === 'sets.open').map((c) => c.input), [{ path: 'samples/smoke.remoteps' }])
   await view.unmount()
 })
 

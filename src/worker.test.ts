@@ -12,10 +12,10 @@ const root = mkdtempSync(join(tmpdir(), 'renew-worker-test-'))
 const results = join(root, 'results')
 const workspace = join(root, 'ws')
 mkdirSync(join(workspace, 'tests', 'node_modules'), { recursive: true })
-writeFileSync(join(workspace, 'a.renewtest'), '{}')
-writeFileSync(join(workspace, 'tests', 'b.renewtest'), '{}')
+writeFileSync(join(workspace, 'a.remoteps'), '{}')
+writeFileSync(join(workspace, 'tests', 'b.remoteps'), '{}')
 writeFileSync(join(workspace, 'tests', 'readme.md'), '')
-writeFileSync(join(workspace, 'tests', 'node_modules', 'c.renewtest'), '{}')
+writeFileSync(join(workspace, 'tests', 'node_modules', 'c.remoteps'), '{}')
 
 class ExitExecutor implements Executor {
   constructor(private codes: Record<string, number>) {}
@@ -58,7 +58,7 @@ main.configure({
   }
 })
 
-const smoke = readFileSync(new URL('./domain/fixtures/smoke.renewtest', import.meta.url), 'utf8')
+const smoke = readFileSync(new URL('./domain/fixtures/smoke.remoteps', import.meta.url), 'utf8')
 
 const PC = 'test-ssh'
 const sshStorage = () => ({ pcs: [{ id: PC, name: 'SSH 테스트', host: 'test-ssh', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' }] })
@@ -108,9 +108,11 @@ test('run.start 는 세트를 순서대로 돌려 진행을 post 하고, 끝나�
   const json = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'))
   assert.equal(json.state, 'stopped')
   assert.ok(json.steps[0].startedAt > 0 && json.steps[0].endedAt >= json.steps[0].startedAt)
-  assert.equal(host.callsOf('notifications.show').length, 1)
+  const notes = host.callsOf('notifications.show') as { title: string }[]
+  assert.equal(notes.length, 1)
+  assert.ok(notes[0].title.startsWith('원격 명령 · '), notes[0].title)
   const bars = host.callsOf('statusBar.update') as { id: string; text?: string }[]
-  assert.ok(bars.length > 0 && bars.every((b) => b.id === 'renew-status'))
+  assert.ok(bars.length > 0 && bars.every((b) => b.id === 'remote-ps-status'))
   assert.ok(bars[bars.length - 1].text?.includes('2/4'), JSON.stringify(bars[bars.length - 1]))
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
@@ -157,15 +159,16 @@ test('terminal.open 은 비밀번호 없는 Enter-PSSession 명령으로 터미�
   })
   const worker = await mountWorker(main, { host })
   await worker.request('terminal.open', { pcId: 'test-pc-01' })
-  const [created] = host.callsOf('terminal.create') as { workspaceId: string; command: string }[]
+  const [created] = host.callsOf('terminal.create') as { workspaceId: string; command: string; title: string }[]
   assert.equal(created.workspaceId, 'ws1')
+  assert.equal(created.title, '원격 명령 테스트 1')
   assert.ok(created.command.includes("Enter-PSSession -ComputerName 'test-pc-01'"), created.command)
   assert.ok(!created.command.includes('pw-test-only'))
   assert.deepEqual(host.callsOf('terminal.focus'), [{ terminalId: 't1' }])
   await worker.deactivate()
 })
 
-test('sets.list 는 작업 폴더의 .renewtest 만 돌려주고 node_modules 는 건너뛴다. sets.open 은 editor.open 을 부른다', async () => {
+test('sets.list 는 작업 폴더의 .remoteps 만 돌려주고 node_modules 는 건너뛴다. sets.open 은 editor.open 을 부른다', async () => {
   const host = mockHost({
     results: {
       'workspace.readContext': { workspaceId: 'ws1', branch: 'main', displayName: 'ws', terminals: [] },
@@ -175,9 +178,9 @@ test('sets.list 는 작업 폴더의 .renewtest 만 돌려주고 node_modules �
   })
   const worker = await mountWorker(main, { host })
   const r = (await worker.request('sets.list')) as { files: string[] }
-  assert.deepEqual(r.files.sort(), ['a.renewtest', 'tests/b.renewtest'])
-  await worker.request('sets.open', { path: 'tests/b.renewtest' })
-  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: 'tests/b.renewtest' }])
+  assert.deepEqual(r.files.sort(), ['a.remoteps', 'tests/b.remoteps'])
+  await worker.request('sets.open', { path: 'tests/b.remoteps' })
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: 'tests/b.remoteps' }])
   await worker.deactivate()
 })
 
@@ -193,23 +196,23 @@ function helpHost(hostId: string, workspaceId: string | null = 'ws1') {
 
 const helpSource = readFileSync(new URL('../docs/help.md', import.meta.url), 'utf8')
 
-test('help.open 은 도움말을 작업 폴더 .renew-help 에 복사하고 탭으로 연다', async () => {
+test('help.open 은 도움말을 작업 폴더 .remote-ps-help 에 복사하고 탭으로 연다', async () => {
   const host = helpHost('local')
   const worker = await mountWorker(main, { host })
   const r = (await worker.request('help.open')) as { ok: boolean; path: string }
-  assert.deepEqual(r, { ok: true, path: '.renew-help/help.md' })
-  assert.equal(readFileSync(join(workspace, '.renew-help', 'help.md'), 'utf8'), helpSource)
-  assert.equal(readFileSync(join(workspace, '.renew-help', '.gitignore'), 'utf8').trim(), '*')
-  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: '.renew-help/help.md' }])
+  assert.deepEqual(r, { ok: true, path: '.remote-ps-help/help.md' })
+  assert.equal(readFileSync(join(workspace, '.remote-ps-help', 'help.md'), 'utf8'), helpSource)
+  assert.equal(readFileSync(join(workspace, '.remote-ps-help', '.gitignore'), 'utf8').trim(), '*')
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: '.remote-ps-help/help.md' }])
   await worker.deactivate()
 })
 
 test('help.open 은 사본을 다시 열 때 원본으로 덮어쓴다', async () => {
-  mkdirSync(join(workspace, '.renew-help'), { recursive: true })
-  writeFileSync(join(workspace, '.renew-help', 'help.md'), '사용자가 고친 사본')
+  mkdirSync(join(workspace, '.remote-ps-help'), { recursive: true })
+  writeFileSync(join(workspace, '.remote-ps-help', 'help.md'), '사용자가 고친 사본')
   const worker = await mountWorker(main, { host: helpHost('local') })
   await worker.request('help.open')
-  assert.equal(readFileSync(join(workspace, '.renew-help', 'help.md'), 'utf8'), helpSource)
+  assert.equal(readFileSync(join(workspace, '.remote-ps-help', 'help.md'), 'utf8'), helpSource)
   await worker.deactivate()
 })
 

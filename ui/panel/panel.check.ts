@@ -1,6 +1,6 @@
 import { defineCheck } from 'orca/testing'
 
-const workspace = { workspaceId: 'ws1', branch: 'main', displayName: 'LG Update & Renew', terminals: [] }
+const workspace = { workspaceId: 'ws1', branch: 'main', displayName: 'test-repo', terminals: [] }
 
 export default defineCheck({
   empty: {},

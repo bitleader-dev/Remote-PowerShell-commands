@@ -122,7 +122,7 @@ test('순서 이동 — 위·아래·임의 위치, 범위 밖은 끝으로 고�
 })
 
 test('새 세트 틀과 smoke 세트 파일은 파싱된다', () => {
-  for (const url of ['../../samples/new.renewtest', './fixtures/smoke.renewtest']) {
+  for (const url of ['../../samples/new.remoteps', './fixtures/smoke.remoteps']) {
     const r = parseSet(readFileSync(new URL(url, import.meta.url), 'utf8'))
     assert.ok(r.ok, `${url}: ${r.ok ? '' : r.errors.join('; ')}`)
   }

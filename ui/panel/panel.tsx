@@ -332,9 +332,9 @@ export default function Panel() {
       <Separator />
       <Text weight="semibold">명령 세트</Text>
       {s.workspaceId === null ? (
-        <Text muted>열린 작업 폴더가 없다. LG Update &amp; Renew 레포를 Orca 에서 연다.</Text>
+        <Text muted>열린 작업 폴더가 없다. 테스트할 레포를 Orca 에서 연다.</Text>
       ) : s.files.length === 0 ? (
-        <Text muted>작업 폴더에 .renewtest 가 없다. 탭 바 ＋ 메뉴의 「새 Renew 명령 세트」 로 만든다.</Text>
+        <Text muted>작업 폴더에 .remoteps 가 없다. 탭 바 ＋ 메뉴의 「새 원격 명령 세트」 로 만든다.</Text>
       ) : (
         <List label="명령 세트">
           {s.files.map((f) => (
