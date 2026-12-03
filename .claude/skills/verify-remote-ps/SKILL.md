@@ -1,11 +1,11 @@
 ---
 name: verify-remote-ps
-description: Remote PowerShell Commands Orca 플러그인(패널 「Renew 테스트」·.renewtest 편집기)을 사용자의 실제 Orca 창에 dev 플러그인으로 올려(orca plugin dev load), orca computer 로 버튼·입력칸을 이름으로 조작하고 스크린샷·트리·부수 효과를 증거로 남긴다. 화면·편집기·워커 동작을 바꾼 뒤 「실제로 되는가」를 증명할 때 쓴다.
+description: Remote PowerShell Commands Orca 플러그인(패널 「원격 명령」·.remoteps 편집기)을 사용자의 실제 Orca 창에 dev 플러그인으로 올려(orca plugin dev load), orca computer 로 버튼·입력칸을 이름으로 조작하고 스크린샷·트리·부수 효과를 증거로 남긴다. 화면·편집기·워커 동작을 바꾼 뒤 「실제로 되는가」를 증명할 때 쓴다.
 ---
 
 # verify-remote-ps — Remote PowerShell Commands 플러그인 실물 검증
 
-이 플러그인은 따로 띄우는 앱이 아니라 **사용자가 쓰는 Orca 하나에 올리는 dev 플러그인**이다. 표면은 둘이다 — 오른쪽 사이드바 패널 「Renew 테스트」(`ui/panel/panel.tsx`, components 패널)와 `.renewtest` 파일 편집기 탭(`ui/editor/main.ts`, isolated iframe). 워커(`src/worker.ts`)는 화면 뒤에서 PowerShell 브리지를 돌린다. 조작은 Orca 내장 `orca computer`(`get-app-state`·`click`·`set-value`·`press-key`·`drag`)로 실제 Orca 창의 접근성 트리를 쓴다 — 편집기 iframe 과 패널의 버튼·입력칸이 이름(버튼 글자·placeholder·aria label)으로 보인다. 패널은 Orca 오른쪽 사이드바 단추 「Remote PowerShell Commands: Renew 테스트」 로 열리고, 사이드바 단추 이름도 `orca computer get-app-state --app orca --no-screenshot` 트리에서 읽는다.
+이 플러그인은 따로 띄우는 앱이 아니라 **사용자가 쓰는 Orca 하나에 올리는 dev 플러그인**이다. 표면은 둘이다 — 오른쪽 사이드바 패널 「원격 명령」(`ui/panel/panel.tsx`, components 패널)와 `.remoteps` 파일 편집기 탭(`ui/editor/main.ts`, isolated iframe). 워커(`src/worker.ts`)는 화면 뒤에서 PowerShell 브리지를 돌린다. 조작은 Orca 내장 `orca computer`(`get-app-state`·`click`·`set-value`·`press-key`·`drag`)로 실제 Orca 창의 접근성 트리를 쓴다 — 편집기 iframe 과 패널의 버튼·입력칸이 이름(버튼 글자·placeholder·aria label)으로 보인다. 패널은 Orca 오른쪽 사이드바 단추 「Remote PowerShell Commands: 원격 명령」 로 열리고, 사이드바 단추 이름도 `orca computer get-app-state --app orca --no-screenshot` 트리에서 읽는다.
 
 모든 조작은 `helpers/remote-ps-verify.ps1` 한 CLI 로 한다(pwsh 7 · 출력은 JSON 한 줄 · `help` 로 전체 문법).
 
@@ -17,9 +17,9 @@ pwsh -NoProfile -File $H help
 ## 전제 (격리 불가)
 
 - **Orca 는 사용자의 실사용 앱이고 단일 인스턴스다** — 이 스킬은 Orca 를 띄우거나 끄지 않는다. Orca 창이 없으면 launch 가 거부한다(사용자에게 띄워 달라고 한다).
-- **플러그인 저장소(PC 목록·비밀번호)는 사용자 것과 같다** — 기존 PC 를 수정·삭제하지 않는다. 이번 실행이 만든 것만 조작·정리한다: 세트 사본 `<레포>\.orca\verify\remote-ps-verify-sets\<run>-*.renewtest` · 올릴 데이터 `remote-ps-verify-<run>` · launch `-Pc` 로 고른 원격PC 작업 폴더 아래 `remote-ps-verify-<run>` · 이름이 `verify-<run>` 으로 시작하는 PC.
+- **플러그인 저장소(PC 목록·비밀번호)는 사용자 것과 같다** — 기존 PC 를 수정·삭제하지 않는다. 이번 실행이 만든 것만 조작·정리한다: 세트 사본 `<레포>\.orca\verify\remote-ps-verify-sets\<run>-*.remoteps` · 올릴 데이터 `remote-ps-verify-<run>` · launch `-Pc` 로 고른 원격PC 작업 폴더 아래 `remote-ps-verify-<run>` · 이름이 `verify-<run>` 으로 시작하는 PC.
 - **원격PC(실제 IP·계정)는 증거 밖 문서에 적지 않는다** — 증거 스크린샷·트리에는 사용자의 PC 이름·호스트가 보일 수 있다. 증거는 레포 밖에만 둔다.
-- **같은 키(`local.renew-remote-test`)는 한 폴더만 로드된다** — 다른 worktree 에서 launch 하면 그 폴더로 바뀐다. 병렬 체인 워커 둘이 동시에 이 스킬을 돌리지 않는다.
+- **같은 키(`local.remote-ps`)는 한 폴더만 로드된다** — 다른 worktree 에서 launch 하면 그 폴더로 바뀐다. 병렬 체인 워커 둘이 동시에 이 스킬을 돌리지 않는다.
 - **launch 뒤 플러그인 폴더의 어떤 파일이든 바꾸면(이 스킬 폴더 포함) Orca 가 플러그인을 다시 읽어 편집기 상태가 처음으로 돌아간다** — 조작 중에는 레포 파일을 고치지 않는다. 고쳤으면 doctor 가 거짓을 내고, cleanup 뒤 launch 를 다시 한다.
 - **`orca plugin open --editor` 는 Orca 프로젝트 밖 파일이면 그 폴더를 Orca 프로젝트로 추가한다(삭제 CLI 없음 · 숨기기만 `orca repo hide`)** — 그래서 세트 사본은 늘 같은 폴더 `remote-ps-verify-sets` 에 둔다. 사용자 사이드바에 「remote-ps-verify-sets」 프로젝트 하나가 남는 것은 의도다. 실행마다 다른 폴더를 열지 않는다(2026-11-26 실측 — 실행 폴더마다 프로젝트가 하나씩 늘었다).
 - 조작은 `--restore-window` 로 Orca 창을 앞으로 가져와 사용자 포커스를 뺏는다 — Windows 공급자는 배경 입력을 지원하지 않는다(`orca computer capabilities` 의 `input.background: false`). 관찰(`get-app-state`)은 창을 앞으로 가져오지 않는다. Orca 창이 최소화돼 있으면 launch 가 거부한다.
@@ -37,10 +37,10 @@ pwsh -NoProfile -File $H launch -Root "<레포 루트>" [-Run <id>]
 - 편집기를 쓰는 시나리오는 이어서 세트 사본을 연다:
 
 ```powershell
-pwsh -NoProfile -File $H open-set -Run <id> -Name smoke [-From <.renewtest>]
+pwsh -NoProfile -File $H open-set -Run <id> -Name smoke [-From <.remoteps>]
 ```
 
-  기본 원본은 `src\domain\fixtures\smoke.renewtest`(명령 4개 · 3번이 일부러 실패)다. 편집기 프레임이 트리에 나타나야 ok 다. 세트 사본이 플러그인 폴더 안(`.orca\verify`)에 생겨 플러그인 내용 해시가 바뀌므로, open-set 은 실행 기록의 해시를 그 뒤 값으로 다시 적는다.
+  기본 원본은 `src\domain\fixtures\smoke.remoteps`(명령 4개 · 3번이 일부러 실패)다. 편집기 프레임이 트리에 나타나야 ok 다. 세트 사본이 플러그인 폴더 안(`.orca\verify`)에 생겨 플러그인 내용 해시가 바뀌므로, open-set 은 실행 기록의 해시를 그 뒤 값으로 다시 적는다.
 - **대상은 원격PC 뿐이다** — 원격에 쓰는 시나리오(실행·올리기)는 launch 에 `-Pc <pcId>`(`orca plugin dev request <루트> pcs.list` 의 `id`)를 주고, 편집기 대상 콤보가 그 PC 인지 tree.txt 로 확인한 뒤 조작한다. 사용자 원격PC 에 쓰는 시나리오는 사용자가 허락한 PC 에서만 돈다.
 
 ## Doctor
@@ -61,7 +61,7 @@ pwsh -NoProfile -File $H act -Run <id> -Name NN-이름 -Steps '<json 배열>' [-
 - **한 호출 = 조작 묶음 → 실제 Orca 창 촬영 1장 → 트리 1개** — `NN-이름.png`·`NN-이름.tree.txt` 가 증거 폴더에 남고 JSON 한 줄(steps 결과·png 경로·크기)이 나온다. 단계가 실패하면 거기서 멈추고 그 시점을 찍는다.
 - 요소는 이름·역할로 찾는다(요소 번호는 실행마다 바뀌어 적지 않는다). 역할은 트리의 한글 역할어다: `단추` · `편집` · `콤보 상자` · `확인란` · `전환` · `텍스트` · `목록 항목`.
   - `{"click":{"name":"파일","role":"단추"}}` — 이름이 같은 것이 여럿이면 `"nth":1`, 또는 `"after":"<앞 라벨>"`
-  - `{"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RenewTest"}` — 이름 없는 입력칸은 앞 라벨로 집는다. 값은 stdin 으로 넘긴다
+  - `{"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RemotePs"}` — 이름 없는 입력칸은 앞 라벨로 집는다. 값은 stdin 으로 넘긴다
   - `{"choose":{"role":"콤보 상자","nth":0},"key":"Up"}` — `<select>` 는 set-value 가 먹지 않는다. 클릭 → 0.4초 → 키 → `Return`. 키는 `Up`·`Down` 이다(2026-11-26 실측 — `Home`·`End` 는 값이 안 바뀐다). 여러 칸 옮기려면 `click` 뒤 `{"key":"Down"}` 을 이어 붙이고 `{"key":"Return"}` 으로 닫는다. 펼친 항목 목록은 트리에 안 나온다 — 값은 닫은 뒤 콤보의 `= 값` 으로 읽는다
   - `{"key":"Return"}` · `{"sleep":500}`
   - `{"wait":"올리기 완료","timeoutMs":60000}` — 범위 안 이름·값에 그 문자열이 나올 때까지(기본 10초)
@@ -70,7 +70,7 @@ pwsh -NoProfile -File $H act -Run <id> -Name NN-이름 -Steps '<json 배열>' [-
 - 화면을 보지 않고 그림만 필요하면 `shot`(조작 없음 · Orca 창 상태와 무관):
 
 ```powershell
-pwsh -NoProfile -File $H shot -Run <id> -Name NN-panel -Panel renew -Width 420
+pwsh -NoProfile -File $H shot -Run <id> -Name NN-panel -Panel remote-ps -Width 420
 pwsh -NoProfile -File $H shot -Run <id> -Name NN-editor -Editor <세트 파일> -Width 1400 -Height 900
 ```
 

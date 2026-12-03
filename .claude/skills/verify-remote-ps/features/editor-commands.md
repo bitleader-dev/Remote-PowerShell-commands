@@ -1,6 +1,6 @@
 # 편집기 명령·실행·이력
 
-사용자는 `.renewtest` 편집기 「명령」 탭에서 명령을 등록·수정·삭제·정렬하고, 「▶ 실행 (N)」 으로 대상 PC 에서 차례로 돌려 명령별 판정·소요를 보며, 실패하면 실패 카드에서 다시·건너뛰기를 고른다. 「이력」 탭은 지난 실행을 보인다.
+사용자는 `.remoteps` 편집기 「명령」 탭에서 명령을 등록·수정·삭제·정렬하고, 「▶ 실행 (N)」 으로 대상 PC 에서 차례로 돌려 명령별 판정·소요를 보며, 실패하면 실패 카드에서 다시·건너뛰기를 고른다. 「이력」 탭은 지난 실행을 보인다.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@
 
 ## How to get to it (user POV)
 
-- 패널 「명령 세트」 목록에서 세트를 누르거나 탭 바 ＋ 메뉴 「새 Renew 명령 세트」 로 편집기를 연다. 왼쪽 위 탭 「명령」·「이력」.
+- 패널 「명령 세트」 목록에서 세트를 누르거나 탭 바 ＋ 메뉴 「새 원격 명령 세트」 로 편집기를 연다. 왼쪽 위 탭 「명령」·「이력」.
 
 ## Driving it with remote-ps-verify
 
@@ -21,7 +21,7 @@ Preconditions:
 
 - launch(`-Pc <허락받은 원격PC id>`)·doctor ok, `open-set -Name smoke` 로 `smoke` 사본(명령 4개 · 3번 「일부러 실패」 · 오류 시 멈춤)이 열려 있고 대상 PC 콤보가 그 원격PC. 실행하면 그 PC 작업 폴더에 `.runs\<runId>` 실행 기록이 남는다.
 
-- **실행 → 실패 카드.** `$H act -Run <id> -Name 01-run-fail -Steps '[{"click":{"contains":"▶ 실행","role":"단추"}},{"wait":"이 명령부터 다시","timeoutMs":120000}]'`. 1·2번이 성공, 3번이 실패로 멈추고 실패 카드에 「이 명령부터 다시」·「건너뛰고 계속」·「로그 위치로」 가 보인다. 앱 밖에서 결과 폴더(설정 `resultsDir`, 기본 `%LOCALAPPDATA%\RenewTest\results`)의 가장 새 `run.json` 상태가 실패다.
+- **실행 → 실패 카드.** `$H act -Run <id> -Name 01-run-fail -Steps '[{"click":{"contains":"▶ 실행","role":"단추"}},{"wait":"이 명령부터 다시","timeoutMs":120000}]'`. 1·2번이 성공, 3번이 실패로 멈추고 실패 카드에 「이 명령부터 다시」·「건너뛰고 계속」·「로그 위치로」 가 보인다. 앱 밖에서 결과 폴더(설정 `resultsDir`, 기본 `%LOCALAPPDATA%\RemotePs\results`)의 가장 새 `run.json` 상태가 실패다.
 - **건너뛰고 계속.** `$H act -Run <id> -Name 02-run-skip -Steps '[{"click":{"name":"건너뛰고 계속","role":"단추"}},{"wait":"4/4","timeoutMs":60000}]'`. 4번 「마무리」 가 성공하고 진행 줄이 끝 상태다.
 - **명령 추가.** `$H act -Run <id> -Name 03-cmd-add -Steps '[{"click":{"name":"＋ 명령","role":"단추"}},{"wait":"명령 등록"},{"set":{"role":"편집","after":"이름"},"value":"verify 추가"},{"set":{"role":"편집","after":"PowerShell 명령"},"value":"''x''"},{"click":{"name":"추가","role":"단추"}},{"wait":"실행 (5)"}]'`. 목록 끝에 「verify 추가」 행이 생기고 「▶ 실행 (5)」 가 된다. 파일에 쓰려면 karina-cli `computer hotkey --app orca --window-id <창 id> --key CmdOrCtrl+S --restore-window` 로 저장한 뒤, 앱 밖에서 세트 사본 파일의 `commands` 길이가 5.
 - **타임아웃 칸.** 폼의 타임아웃 칸은 `{"role":"편집","after":"타임아웃(초, 0 = 무제한)"}` 이고 새 명령은 값 `0` 으로 열린다. `-1`·`abc`·`1.5` 로 「추가」 → 칸 아래 텍스트 「0 이상의 정수(초)만 — 0 = 무제한」 과 빨간 테두리, 명령 수는 그대로. `0` 으로 「추가」 → 저장 뒤 파일의 그 명령 `"timeoutSec": 0`(2026-11-26 실측).

@@ -3,7 +3,7 @@
 ## Build & Test
 - **Build**: 없음 — Orca 가 로드할 때 `.ts`/`.tsx` 를 변환한다   - **Run (개발)**: `orca plugin dev load . --approve <지문>` (지문은 `orca plugin dev load . --json` 의 `error.data.approvalFingerprint` · 끝나면 `orca plugin dev unload .`)   - **Test**: `orca plugin validate . ; orca plugin test . ; orca plugin check .`
 - **Run (워커 요청)**: `orca plugin dev request . <method> --data '<json>'` (Run (개발) 로드 뒤)
-- **Screenshot (화면 확인)**: `orca plugin shot . --editor <file> [--act '<json>'] --width <px> --height <px> --out <png>` · `orca plugin shot . --scenario <name> --width <px> --out <png>` · `orca plugin shot local.renew-remote-test --panel renew --width <px> --act '<json>' --out <png>` (`--act`·`--scenario` 는 Orca 창이 숨김·최소화일 때만 · `--scenario` 는 `--act` 불가 · `--editor`·`--panel` 은 Run (개발) 로드 뒤) · 실제 Orca 창 조작(입력·진행 중 상태 확인): `orca computer get-app-state|click|set-value --app orca --window-id <id> --json`
+- **Screenshot (화면 확인)**: `orca plugin shot . --editor <file> [--act '<json>'] --width <px> --height <px> --out <png>` · `orca plugin shot . --scenario <name> --width <px> --out <png>` · `orca plugin shot local.remote-ps --panel remote-ps --width <px> --act '<json>' --out <png>` (`--act`·`--scenario` 는 Orca 창이 숨김·최소화일 때만 · `--scenario` 는 `--act` 불가 · `--editor`·`--panel` 은 Run (개발) 로드 뒤) · 실제 Orca 창 조작(입력·진행 중 상태 확인): `orca computer get-app-state|click|set-value --app orca --window-id <id> --json`
 - **Lint/Format**: 없음
 - **Release**: 없음 — 비공개, Orca 카탈로그에 올리지 않는다
 - **Verify (앱 조작)**: .claude/skills/verify-remote-ps/
@@ -15,7 +15,7 @@
 - **접속**: 원격PC 비밀번호는 `secrets:own` 에만 둔다
 
 ## 산출물·파일 관리
-- **빌드 산출물**: 없음 / **런타임 생성물**: 결과 폴더 설정 `resultsDir`(기본 `%LOCALAPPDATA%\RenewTest\results`) / **임시·캐시**: `.orca/`(타입·촬영)
+- **빌드 산출물**: 없음 / **런타임 생성물**: 결과 폴더 설정 `resultsDir`(기본 `%LOCALAPPDATA%\RemotePs\results`) / **임시·캐시**: `.orca/`(타입·촬영)
 
 ## Conventions
 - **아키텍처**: 3계층 — src/domain(세트 모델·실행기·판정, Node·Orca·PowerShell 미참조) ← src/infra(PowerShell 브리지·WinRM·SSH·파일·로그·저장소) ← src/worker.ts·ui/(Orca 배선·화면). 의존은 이 방향만

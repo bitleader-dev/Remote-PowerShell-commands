@@ -1,10 +1,10 @@
 # Remote PowerShell Commands (Orca 플러그인)
 
-LG Update & Renew 빌드 산출물을 원격PC(실기기)에 복사하고, 등록한 PowerShell 명령을 순서대로 실행·감시·판정하는 비공개 Orca 플러그인이다. 원격 연결은 PC마다 WinRM(PSRemoting)과 SSH(PowerShell 7 SSH 원격) 중에서 고르고, Windows 전용이다. 대상은 원격PC 뿐이다.
+빌드 산출물을 원격PC(실기기)에 복사하고, 등록한 PowerShell 명령을 순서대로 실행·감시·판정하는 비공개 Orca 플러그인이다. 원격 연결은 PC마다 WinRM(PSRemoting)과 SSH(PowerShell 7 SSH 원격) 중에서 고르고, Windows 전용이다. 대상은 원격PC 뿐이다.
 
 ## 기능
 
-- **명령 세트 편집기** — `*.renewtest` 파일을 열면 편집기 탭에 2단 화면이 열린다.
+- **명령 세트 편집기** — `*.remoteps` 파일을 열면 편집기 탭에 2단 화면이 열린다.
   - 왼쪽: 명령 등록·설명·수정·삭제, 체크로 포함/제외, 마우스로 끌어서 순서 변경, 순차 실행·중지(대상 PC 의 스마트 앱 컨트롤이 켜져 있으면 경고 카드를 띄우고 「그래도 실행」 을 눌러야 시작), 오류 시 멈춤/건너뛰고 계속(세트·명령별), 재부팅 후 이어서, 명령별·전체 시작/종료/소요 시간, 실패 카드(이 명령부터 다시 / 건너뛰고 계속 / 로그 위치로), 원격 파일 탭(목록·새 폴더·삭제·올리기·내려받기·로그로 보기, 개발PC 경로는 「파일」·「폴더」 로 Windows 선택 창에서 고른다. 올리기는 진행 막대·파일 n/N·지금 파일 이름을 보이고 「취소」 로 바로 멈춘다 — 보내던 파일은 원격에서 지우고 이미 올린 파일은 남긴다), 실행 이력 탭
   - 오른쪽 위·아래 창은 머리의 ▾/▸ 로 각각 접고 펼친다(접힌 쪽은 머리만 남고 다른 창이 나머지를 채움, 상태는 다음에 열 때도 유지)
   - 오른쪽 위: 원격 PowerShell 콘솔(변수·현재 폴더 유지, ↑↓ 이전 명령, Ctrl+C, 새 세션)과 「터미널로 열기」(Orca 터미널에서 `Enter-PSSession`)
@@ -12,11 +12,11 @@ LG Update & Renew 빌드 산출물을 원격PC(실기기)에 복사하고, 등�
 - **명령 종류** — PowerShell 명령, 빌드 산출물 복사(SHA-256 해시 검증), 장치 스냅샷(모델·BIOS·UUID·Secure Boot·OS·exe 파일 버전, 첫 스냅샷과 바뀐 항목 표시), 로그 회수(zip), 재부팅(재접속까지 대기)
 - **실행 위치** — 원격 세션(관리자) 또는 사용자 세션(로그온 사용자의 대화형 예약 작업 — 토스트 알림 확인용)
 - **판정** — 성공 종료코드 목록(기본 0), 출력에 들어 있어야 할 문자열, 타임아웃(초 · 기본 0 = 무제한). 종료코드 3010·1641 이 성공 목록에 있으면 원격PC를 재부팅하고 다시 접속되면 다음 명령으로 간다
-- **사이드바 패널** — 원격PC 추가(연결 방식 WinRM/SSH 선택)·수정·연결 확인·삭제, 「전체 연결」(목록의 원격PC 연결을 한 번에 열고 연결 수와 실패한 PC·사유를 보인다 · 이미 연결된 PC 는 그대로 쓴다), 연결된 PC 카드의 「스마트 앱 컨트롤: 켬·평가·끔·미지원·확인 실패」 배지(연결을 열 때 원격 레지스트리 `VerifiedAndReputablePolicyState` 를 읽는다 · 켬·평가는 경고색), 작업 폴더의 `*.renewtest` 목록과 열기
+- **사이드바 패널** — 원격PC 추가(연결 방식 WinRM/SSH 선택)·수정·연결 확인·삭제, 「전체 연결」(목록의 원격PC 연결을 한 번에 열고 연결 수와 실패한 PC·사유를 보인다 · 이미 연결된 PC 는 그대로 쓴다), 연결된 PC 카드의 「스마트 앱 컨트롤: 켬·평가·끔·미지원·확인 실패」 배지(연결을 열 때 원격 레지스트리 `VerifiedAndReputablePolicyState` 를 읽는다 · 켬·평가는 경고색), 작업 폴더의 `*.remoteps` 목록과 열기
 - **상태바·알림** — 진행 상태(`<PC> · 통과/전체 상태`)와 세트 완료·멈춤 알림
 - **setup 폴더** — 사이드바 패널의 「setup 폴더」 버튼이 원격PC로 복사할 준비 스크립트 폴더(`setup\`)를 탐색기로 연다.
-- **개발PC 설정** — PC 카드마다 그 PC에 연결하려면 개발PC에 필요한 설정(WinRM: TrustedHosts 등록 · SSH: PowerShell 7·개인키 파일)을 점검해 빠졌으면 「개발PC 설정 필요: …」 와 「설정」 버튼을 보인다. 「설정」 은 빠진 것만 실행한다 — TrustedHosts 는 관리자 확인(UAC) 창을 거쳐 `Add-DevTrustedHost.ps1`, PowerShell 7 은 관리자 확인을 거쳐 `Install-RenewPwsh.ps1`(winget MSI 판, 실패하면 GitHub 릴리스의 MSI), 키는 `New-RenewSshKey.ps1`. 패널 「원격PC」 제목 아래에는 개발PC WinRM 서비스 상태와 「개발PC WinRM 서비스」 토글이 있다(켜기/끄기는 관리자 확인 · 시작 유형은 그대로).
-- **도움말** — 사이드바 패널 머리와 명령 세트 편집기 상단의 「도움말」 버튼이 연결 설정 문서(`docs/help.md`)를 Orca 탭으로 연다. Orca 는 열린 작업 폴더 안의 파일만 탭으로 열 수 있어, 누를 때마다 그 작업 폴더의 `.renew-help\help.md` 로 복사해 연다. 그 폴더에는 `*` 한 줄짜리 `.gitignore` 를 함께 두어 작업 폴더 레포의 git 에 잡히지 않는다. 작업 폴더가 없거나 원격 작업 폴더면 안내만 보인다.
+- **개발PC 설정** — PC 카드마다 그 PC에 연결하려면 개발PC에 필요한 설정(WinRM: TrustedHosts 등록 · SSH: PowerShell 7·개인키 파일)을 점검해 빠졌으면 「개발PC 설정 필요: …」 와 「설정」 버튼을 보인다. 「설정」 은 빠진 것만 실행한다 — TrustedHosts 는 관리자 확인(UAC) 창을 거쳐 `Add-DevTrustedHost.ps1`, PowerShell 7 은 관리자 확인을 거쳐 `Install-RemotePsPwsh.ps1`(winget MSI 판, 실패하면 GitHub 릴리스의 MSI), 키는 `New-RemotePsSshKey.ps1`. 패널 「원격PC」 제목 아래에는 개발PC WinRM 서비스 상태와 「개발PC WinRM 서비스」 토글이 있다(켜기/끄기는 관리자 확인 · 시작 유형은 그대로).
+- **도움말** — 사이드바 패널 머리와 명령 세트 편집기 상단의 「도움말」 버튼이 연결 설정 문서(`docs/help.md`)를 Orca 탭으로 연다. Orca 는 열린 작업 폴더 안의 파일만 탭으로 열 수 있어, 누를 때마다 그 작업 폴더의 `.remote-ps-help\help.md` 로 복사해 연다. 그 폴더에는 `*` 한 줄짜리 `.gitignore` 를 함께 두어 작업 폴더 레포의 git 에 잡히지 않는다. 작업 폴더가 없거나 원격 작업 폴더면 안내만 보인다.
 
 ## 설치 (개발 폴더로 로드)
 
@@ -35,13 +35,13 @@ orca plugin dev load . --approve <지문>
 
 연결 방식별 설정 순서와 오류별 조치는 [`docs/help.md`](docs/help.md)(패널·편집기 「도움말」 버튼으로도 열린다)에 자세히 적었다.
 
-같은 공유기의 워크그룹 실기기를 기준으로 한다. PC마다 아래 두 방식 중 하나를 준비하고, 패널 PC 폼의 「연결 방식」 에서 같은 것을 고른다. 원격PC 스크립트는 관리자 PowerShell 에서 실행하고, 바꾼 것을 `%ProgramData%\RenewTest\` 에 기록한 뒤 `-Undo` 로 되돌린다.
+같은 공유기의 워크그룹 실기기를 기준으로 한다. PC마다 아래 두 방식 중 하나를 준비하고, 패널 PC 폼의 「연결 방식」 에서 같은 것을 고른다. 원격PC 스크립트는 관리자 PowerShell 에서 실행하고, 바꾼 것을 `%ProgramData%\RemotePs\` 에 기록한 뒤 `-Undo` 로 되돌린다.
 
 ### WinRM
 
-1. **원격PC** — 복사한 폴더에서 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1` (바로 실행하면 실행 정책·다른 PC에서 받은 파일 표시로 「파일을 로드할 수 없습니다」 가 날 수 있다. `Bypass` 는 그 실행에만 적용)
+1. **원격PC** — 복사한 폴더에서 `powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsWinRM.ps1` (바로 실행하면 실행 정책·다른 PC에서 받은 파일 표시로 「파일을 로드할 수 없습니다」 가 날 수 있다. `Bypass` 는 그 실행에만 적용)
    - `Enable-PSRemoting`(WinRM 서비스·방화벽 5985), `LocalAccountTokenFilterPolicy=1`(로컬 관리자 계정의 원격 관리자 권한), 실행 정책이 Restricted·AllSigned·Undefined 면 `RemoteSigned`
-   - 되돌리기: `setup\Enable-RenewRemote.ps1 -Undo`
+   - 되돌리기: `setup\Enable-RemotePsWinRM.ps1 -Undo`
 2. 사이드바 패널 「＋ PC」 에서 연결 방식 `WinRM` 을 고르고 이름·호스트·사용자·비밀번호·원격 작업 폴더를 넣어 추가한다.
 3. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: TrustedHosts」 가 보이면 「설정」 을 누른다(관리자 확인 창에서 「예」). 직접 하려면 개발PC 관리자 PowerShell 에서 `setup\Add-DevTrustedHost.ps1 -Hosts <원격PC 이름>`
    - 워크그룹에서는 개발PC가 원격PC를 TrustedHosts 에 올려야 접속된다(WinRM 서비스가 꺼져 있으면 켠다)
@@ -54,19 +54,19 @@ orca plugin dev load . --approve <지문>
 
 비밀번호 대신 키 파일로 인증한다. 암호가 걸린 키·비밀번호 인증은 지원하지 않는다.
 
-1. 사이드바 패널 「＋ PC」 에서 연결 방식 `SSH` 를 고르고 이름·호스트·사용자(원격PC 관리자 계정)·개인키 파일(키를 둘 경로 — SSH 를 고르면 개발PC 의 `%USERPROFILE%\.ssh\renew_ed25519` 실제 경로가 기본으로 들어간다. 아직 키가 없어도 되고, 환경변수를 적으면 저장할 때 풀어서 전체 경로로 바꾼다)·원격 작업 폴더를 넣어 추가한다.
-2. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: …」 가 보이면 「설정」 을 누른다. PowerShell 7 이 없으면 관리자 확인 뒤 `Install-RenewPwsh.ps1` 로 설치하고, 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 을 만든다(키는 관리자 불필요). 직접 하려면 `setup\New-RenewSshKey.ps1`
-   - 스크립트는 `%USERPROFILE%\.ssh\renew_ed25519`(암호 없음)를 만들고 공개키 한 줄을 출력한다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. `-Path` 로 위치를 바꿀 수 있다.
-3. **원격PC** — `.pub` 파일을 복사해 스크립트 폴더에서 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile <.pub 경로>` (또는 `-PublicKey '<공개키 한 줄>'`)
-   - OpenSSH 서버 설치·sshd 자동 시작, 방화벽 22, PowerShell 7 이 없으면 옆의 `Install-RenewPwsh.ps1` 로 설치(winget `--source winget --installer-type wix` → 실패하면 GitHub 릴리스에서 MSI 가 있는 최신 정식 버전), `sshd_config` 에 PowerShell 서브시스템 줄, `administrators_authorized_keys` 에 공개키(권한은 Administrators·SYSTEM 만)
-   - 되돌리기: `setup\Enable-RenewSsh.ps1 -Undo` — 이 스크립트가 넣은 줄·규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌리며, 이 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다
+1. 사이드바 패널 「＋ PC」 에서 연결 방식 `SSH` 를 고르고 이름·호스트·사용자(원격PC 관리자 계정)·개인키 파일(키를 둘 경로 — SSH 를 고르면 개발PC 의 `%USERPROFILE%\.ssh\remote-ps_ed25519` 실제 경로가 기본으로 들어간다. 아직 키가 없어도 되고, 환경변수를 적으면 저장할 때 풀어서 전체 경로로 바꾼다)·원격 작업 폴더를 넣어 추가한다.
+2. **개발PC** — 추가한 PC 카드에 「개발PC 설정 필요: …」 가 보이면 「설정」 을 누른다. PowerShell 7 이 없으면 관리자 확인 뒤 `Install-RemotePsPwsh.ps1` 로 설치하고, 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 을 만든다(키는 관리자 불필요). 직접 하려면 `setup\New-RemotePsSshKey.ps1`
+   - 스크립트는 `%USERPROFILE%\.ssh\remote-ps_ed25519`(암호 없음)를 만들고 공개키 한 줄을 출력한다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. `-Path` 로 위치를 바꿀 수 있다.
+3. **원격PC** — `.pub` 파일을 복사해 스크립트 폴더에서 `powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsSsh.ps1 -PublicKeyFile <.pub 경로>` (또는 `-PublicKey '<공개키 한 줄>'`)
+   - OpenSSH 서버 설치·sshd 자동 시작, 방화벽 22, PowerShell 7 이 없으면 옆의 `Install-RemotePsPwsh.ps1` 로 설치(winget `--source winget --installer-type wix` → 실패하면 GitHub 릴리스에서 MSI 가 있는 최신 정식 버전), `sshd_config` 에 PowerShell 서브시스템 줄, `administrators_authorized_keys` 에 공개키(권한은 Administrators·SYSTEM 만)
+   - 되돌리기: `setup\Enable-RemotePsSsh.ps1 -Undo` — 이 스크립트가 넣은 줄·규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌리며, 이 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다
 4. 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / SSH 꺼짐 / 키 거부 / 호스트 키 바뀜 / 서브시스템 없음 / 개발PC pwsh 없음 / 키 파일 없음)을 안내한다.
 
 처음 연결하는 원격PC의 호스트 키는 개발PC `known_hosts` 에 자동으로 등록하고, 그 뒤 바뀐 키는 거부한다(원격PC를 다시 설치했으면 `ssh-keygen -R <호스트>`). 「터미널로 열기」 는 `pwsh` 에서 `Enter-PSSession -HostName … -KeyFilePath …` 로 연다. 명령 실행·복사·로그·콘솔·재부팅 대기는 WinRM 과 같게 동작한다.
 
-## 명령 세트 파일(`.renewtest`)
+## 명령 세트 파일(`.remoteps`)
 
-탭 바 ＋ 메뉴의 「새 Renew 명령 세트」 로 만든다. 형식은 JSON 이다.
+탭 바 ＋ 메뉴의 「새 원격 명령 세트」 로 만든다. 형식은 JSON 이다.
 
 ```json
 {
@@ -75,14 +75,14 @@ orca plugin dev load . --approve <지문>
   "description": "",
   "onError": "stop",
   "resumeAfterReboot": true,
-  "remoteDir": "C:\\RenewTest",
+  "remoteDir": "C:\\RemotePs",
   "commands": [
-    { "id": "c1", "name": "장치 정보 스냅샷", "kind": "snapshot", "exePath": "C:\\RenewTest\\LGUpdateCli.exe" },
-    { "id": "c2", "name": "빌드 산출물 복사", "kind": "copy", "source": "D:\\...\\bin\\Release", "dest": "C:\\RenewTest" },
+    { "id": "c1", "name": "장치 정보 스냅샷", "kind": "snapshot", "exePath": "C:\\RemotePs\\app.exe" },
+    { "id": "c2", "name": "빌드 산출물 복사", "kind": "copy", "source": "D:\\...\\bin\\Release", "dest": "C:\\RemotePs" },
     { "id": "c3", "name": "BIOS 업데이트 적용", "kind": "ps", "script": ".\\Test-BiosUpdate.ps1 -Apply", "successExitCodes": [0, 3010], "timeoutSec": 1800 },
     { "id": "c4", "name": "BIOS 버전 검증", "kind": "snapshot", "expectOutput": "[변경] biosVersion" },
     { "id": "c5", "name": "토스트 알림 표시", "kind": "ps", "script": ".\\Test-Toast.ps1", "runAs": "user" },
-    { "id": "c6", "name": "로그 회수", "kind": "collect", "source": "C:\\RenewTest\\log" }
+    { "id": "c6", "name": "로그 회수", "kind": "collect", "source": "C:\\RemotePs\\log" }
   ]
 }
 ```
@@ -91,7 +91,7 @@ orca plugin dev load . --approve <지문>
 |---|---|---|
 | `onError` | 세트의 실패 처리 — `stop`(멈춤) · `continue`(건너뛰고 계속) | `stop` |
 | `resumeAfterReboot` | 재부팅 뒤 다음 명령으로 이어 갈지 | `true` |
-| `remoteDir` | 원격 작업 폴더 — 명령이 여기서 돌고, 출력은 `.runs\<runId>\<n>\` 에 남는다 | `C:\RenewTest` |
+| `remoteDir` | 원격 작업 폴더 — 명령이 여기서 돌고, 출력은 `.runs\<runId>\<n>\` 에 남는다 | `C:\RemotePs` |
 | `kind` | `ps` · `copy` · `snapshot` · `collect` · `reboot` | — |
 | `runAs` | `remote`(원격 세션·관리자) · `user`(로그온 사용자 세션) | `remote` |
 | `successExitCodes` | 통과로 볼 종료코드 | `[0]` |
@@ -102,7 +102,7 @@ orca plugin dev load . --approve <지문>
 
 ## 결과 폴더
 
-실행이 끝나면 `%LOCALAPPDATA%\RenewTest\results\<PC>\<yyyyMMdd-HHmmss>\` 에 `run.json`(명령별 상태·시작/종료·종료코드)과 명령별 출력(`<n>-<id>.out.txt`·`.err.txt`), 회수한 zip 을 남긴다. 로그 창의 「회수」 는 `...\results\<PC>\fetched\` 로 받는다. Orca 설정의 「결과 폴더」(`resultsDir`)로 바꿀 수 있다.
+실행이 끝나면 `%LOCALAPPDATA%\RemotePs\results\<PC>\<yyyyMMdd-HHmmss>\` 에 `run.json`(명령별 상태·시작/종료·종료코드)과 명령별 출력(`<n>-<id>.out.txt`·`.err.txt`), 회수한 zip 을 남긴다. 로그 창의 「회수」 는 `...\results\<PC>\fetched\` 로 받는다. Orca 설정의 「결과 폴더」(`resultsDir`)로 바꿀 수 있다.
 
 ## 알려진 제약
 

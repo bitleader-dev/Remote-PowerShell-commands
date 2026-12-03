@@ -4,7 +4,7 @@
 
 ## 1. 무엇을 조작하는가
 
-Orca 플러그인 `local.renew-remote-test`(이름 「Remote PowerShell Commands」)는 개발PC에서 원격PC(WinRM 또는 SSH)로 PowerShell 명령 목록(명령 세트, `.renewtest` 파일)을 차례로 실행하고 명령마다 판정한다. 대상은 원격PC 뿐이다.
+Orca 플러그인 `local.remote-ps`(이름 「Remote PowerShell Commands」)는 개발PC에서 원격PC(WinRM 또는 SSH)로 PowerShell 명령 목록(명령 세트, `.remoteps` 파일)을 차례로 실행하고 명령마다 판정한다. 대상은 원격PC 뿐이다.
 
 조작 수단은 둘이다.
 
@@ -14,11 +14,11 @@ Orca 플러그인 `local.renew-remote-test`(이름 「Remote PowerShell Commands
 ## 2. 시작 전 확인 (매번)
 
 ```powershell
-orca plugin list                                   # local.renew-remote-test ... running · dev 이어야 한다
-orca plugin dev request local.renew-remote-test ping --json   # result.result.version 이 나오면 준비됨
+orca plugin list                                   # local.remote-ps ... running · dev 이어야 한다
+orca plugin dev request local.remote-ps ping --json   # result.result.version 이 나오면 준비됨
 ```
 
-- `local.renew-remote-test` 가 없거나 `running` 이 아니면 플러그인 폴더에서 `orca plugin dev load <플러그인 폴더>` 를 한다. `--json` 결과가 exit 3(승인 필요)이면 지문(`error.data.approvalFingerprint`)을 사용자에게 보이고 승인을 받은 뒤 `--approve <지문>` 으로 다시 한다 — 혼자 승인하지 않는다.
+- `local.remote-ps` 가 없거나 `running` 이 아니면 플러그인 폴더에서 `orca plugin dev load <플러그인 폴더>` 를 한다. `--json` 결과가 exit 3(승인 필요)이면 지문(`error.data.approvalFingerprint`)을 사용자에게 보이고 승인을 받은 뒤 `--approve <지문>` 으로 다시 한다 — 혼자 승인하지 않는다.
 - `orca plugin dev request` 는 개발 플러그인(dev load 한 것)에만 된다. 설치판 플러그인은 거부된다.
 - Orca 앱이 떠 있어야 한다. 이 문서의 명령은 Orca 를 띄우거나 끄지 않는다.
 
@@ -36,7 +36,7 @@ orca plugin dev request local.renew-remote-test ping --json   # result.result.ve
 | 올리기(`files.upload`)로 원격의 같은 이름 덮어쓰기 | 원격 파일이 바뀐다 |
 | PC 삭제·수정(`pcs.remove`·`pcs.update`) | 사용자의 PC 설정이 바뀐다 |
 | 원격PC 대상 콘솔 명령 중 상태를 바꾸는 것(설치·삭제·서비스·레지스트리) | 원격PC 가 바뀐다 |
-| 세트 파일(.renewtest) 수정 | 사용자 파일이 바뀐다 |
+| 세트 파일(.remoteps) 수정 | 사용자 파일이 바뀐다 |
 
 **하지 않는 것**
 
@@ -48,7 +48,7 @@ orca plugin dev request local.renew-remote-test ping --json   # result.result.ve
 ## 4. CLI 호출 형식
 
 ```powershell
-orca plugin dev request local.renew-remote-test <기능> [--data '<json>'] [--timeout-ms <ms>] --json
+orca plugin dev request local.remote-ps <기능> [--data '<json>'] [--timeout-ms <ms>] --json
 ```
 
 - 결과는 `{ ok, result: { pluginKey, name, result } }` — 기능의 반환값은 `.result.result` 다. 실패면 `ok:false` 와 `error.message`.
@@ -56,15 +56,15 @@ orca plugin dev request local.renew-remote-test <기능> [--data '<json>'] [--ti
 - PowerShell 에서 `--data` 는 해시테이블을 JSON 으로 바꿔 넘기면 따옴표·역슬래시 실수가 없다.
 
 ```powershell
-$K = 'local.renew-remote-test'
-function Invoke-Renew($name, $data) {
+$K = 'local.remote-ps'
+function Invoke-RemotePs($name, $data) {
   $a = @('plugin', 'dev', 'request', $K, $name, '--json', '--timeout-ms', '120000')
   if ($null -ne $data) { $a += @('--data', ($data | ConvertTo-Json -Compress -Depth 10)) }
   $r = orca @a 2>&1 | Out-String | ConvertFrom-Json
   if (-not $r.ok) { throw "$name 실패: $($r.error.message)" }
   $r.result.result
 }
-Invoke-Renew 'pcs.list' $null
+Invoke-RemotePs 'pcs.list' $null
 ```
 
 ## 5. 기능 목록 (워커)
@@ -80,7 +80,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `pcs.connectAll` | 없음 | `[{id,ok:true}` 또는 `{id,ok:false,kind,message}]` | 저장된 PC 모두의 연결을 동시에 연다. 이미 열린 연결은 그대로 쓴다(끊지 않는다). `kind` 는 9절 |
 | `pcs.add` | `{pc:{name,host,user,workDir,transport:'ssh',keyPath}}` | 저장된 PC | SSH 만 CLI 로 — 3절 |
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 · 그 PC 가 실행 중이면 오류로 거부한다 |
-| `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.renewtest` 상대 경로 |
+| `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.remoteps` 상대 경로 |
 | `sets.open` | `{path}` | `{ok}` | 그 세트를 Orca 편집기 탭으로 연다(사용자에게 보여줄 때) |
 | `run.start` | `{pcId,setText,allowSmartAppControl?}` | `{ok:true,runId}` 또는 `{ok:false,errors}` · 스마트 앱 컨트롤이 켜진 PC 면 `{ok:false,smartAppControl:'on',errors}` | `setText` 는 세트 파일 **내용**(문자열). 바로 돌아온다 · 켜진 PC 는 `allowSmartAppControl:true` 일 때만 시작한다 |
 | `run.status` | `{pcId}` | 실행 상태 또는 `null` | 8절 |
@@ -117,8 +117,8 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 
 ```powershell
 $set = Get-Content '<세트 파일>' -Raw
-$s = Invoke-Renew 'run.start' @{ pcId = '<pcId>'; setText = $set }
-do { Start-Sleep 3; $st = Invoke-Renew 'run.status' @{ pcId = '<pcId>' } } while ($st.state -eq 'running')
+$s = Invoke-RemotePs 'run.start' @{ pcId = '<pcId>'; setText = $set }
+do { Start-Sleep 3; $st = Invoke-RemotePs 'run.status' @{ pcId = '<pcId>' } } while ($st.state -eq 'running')
 $st.steps | Select-Object id, name, status, exitCode, reason
 ```
 
@@ -148,9 +148,9 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 
 ### SSH PC 를 추가한다
 
-`pcs.add {pc:{name, host, user, workDir:'C:\RenewTest', transport:'ssh', keyPath:'<개인키 경로>'}}` → `pcs.test {id}`. `devSetup` 에 항목이 있으면(PowerShell 7·SSH 키 없음) 사용자에게 패널 PC 카드의 「설정」 을 누르라고 안내한다(관리자 확인 창). 원격PC 쪽 준비는 `docs/help.md` 「원격PC — SSH 연결」 절이다. WinRM PC 는 비밀번호가 필요해 사용자가 패널에서 추가한다.
+`pcs.add {pc:{name, host, user, workDir:'C:\RemotePs', transport:'ssh', keyPath:'<개인키 경로>'}}` → `pcs.test {id}`. `devSetup` 에 항목이 있으면(PowerShell 7·SSH 키 없음) 사용자에게 패널 PC 카드의 「설정」 을 누르라고 안내한다(관리자 확인 창). 원격PC 쪽 준비는 `docs/help.md` 「원격PC — SSH 연결」 절이다. WinRM PC 는 비밀번호가 필요해 사용자가 패널에서 추가한다.
 
-## 7. 세트 파일 형식 (`.renewtest`, JSON)
+## 7. 세트 파일 형식 (`.remoteps`, JSON)
 
 ```json
 {
@@ -159,12 +159,12 @@ $st.steps | Select-Object id, name, status, exitCode, reason
   "description": "",
   "onError": "stop",
   "resumeAfterReboot": true,
-  "remoteDir": "C:\\RenewTest",
+  "remoteDir": "C:\\RemotePs",
   "commands": [
     { "id": "c1", "name": "PowerShell 판 확인", "kind": "ps", "script": "$PSVersionTable.PSVersion.ToString()", "expectOutput": "5.1", "timeoutSec": 60 },
-    { "id": "c2", "name": "산출물 복사", "kind": "copy", "source": "D:\\build\\bin\\Release", "dest": "C:\\RenewTest" },
-    { "id": "c3", "name": "장치 스냅샷", "kind": "snapshot", "exePath": "C:\\RenewTest\\app.exe" },
-    { "id": "c4", "name": "로그 회수", "kind": "collect", "source": "C:\\RenewTest\\log" },
+    { "id": "c2", "name": "산출물 복사", "kind": "copy", "source": "D:\\build\\bin\\Release", "dest": "C:\\RemotePs" },
+    { "id": "c3", "name": "장치 스냅샷", "kind": "snapshot", "exePath": "C:\\RemotePs\\app.exe" },
+    { "id": "c4", "name": "로그 회수", "kind": "collect", "source": "C:\\RemotePs\\log" },
     { "id": "c5", "name": "재부팅", "kind": "reboot" }
   ]
 }
@@ -174,7 +174,7 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 |---|---|---|
 | `onError`(세트) | `stop`(실패하면 멈춤) · `continue`(건너뛰고 계속) | `stop` |
 | `resumeAfterReboot` | 재부팅 뒤 다음 명령으로 이어 갈지 | `true` |
-| `remoteDir` | 원격 작업 폴더. 명령 출력은 `.runs\<runId>\<n>\` | `C:\RenewTest` |
+| `remoteDir` | 원격 작업 폴더. 명령 출력은 `.runs\<runId>\<n>\` | `C:\RemotePs` |
 | `id` · `name` · `kind` | 필수. `id` 는 세트 안에서 유일. `kind` 는 `ps`·`copy`·`snapshot`·`collect`·`reboot` | — |
 | `script` | `ps` 의 명령(필수) | — |
 | `source` · `dest` | `copy`(개발PC → 원격, 해시 검증) · `collect`(원격 폴더 → 결과 폴더 zip) | `dest` 없으면 `remoteDir` |
@@ -200,19 +200,19 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 | `startedAt` · `endedAt` | ms 시각 |
 | `steps[i]` | `id` · `name` · `status`(`pending`·`running`·`passed`·`failed`·`skipped`·`cancelled`·`rebooting`·`disabled`) · `exitCode` · `reason`(실패 사유: `exit` 종료코드 · `output` 출력 검증 · `timeout` · `lost` 연결 끊김 · `error`) · `stdout` · `stderr` · `rebooted` |
 
-결과 폴더: 개발PC `%LOCALAPPDATA%\RenewTest\results\<pcId>\<runId>\`(플러그인 설정 `resultsDir` 로 바뀔 수 있다 — `history.list` 의 `dir` 가 정확하다). 안에 `run.json`(전체 상태)과 `<n>-<id>.out.txt`·`.err.txt`, 회수한 zip 이 있다.
+결과 폴더: 개발PC `%LOCALAPPDATA%\RemotePs\results\<pcId>\<runId>\`(플러그인 설정 `resultsDir` 로 바뀔 수 있다 — `history.list` 의 `dir` 가 정확하다). 안에 `run.json`(전체 상태)과 `<n>-<id>.out.txt`·`.err.txt`, 회수한 zip 이 있다.
 
 ## 9. 연결 확인 오류 (`pcs.test` 의 `kind`)
 
 | kind | 뜻 | 사용자에게 안내할 조치 |
 |---|---|---|
 | `unreachable` | 원격PC에 닿지 않는다 | 호스트·네트워크·전원 확인 |
-| `winrm-off` | WinRM(5985) 응답 없음 | 원격PC에서 `Enable-RenewRemote.ps1` 실행·방화벽 확인 |
+| `winrm-off` | WinRM(5985) 응답 없음 | 원격PC에서 `Enable-RemotePsWinRM.ps1` 실행·방화벽 확인 |
 | `trustedhosts` | 개발PC가 그 호스트를 신뢰하지 않음 | 패널 PC 카드 「설정」(관리자 확인 창) |
-| `auth` | 계정·비밀번호·개인키 거부 | 계정 확인, SSH 면 공개키 등록(`Enable-RenewSsh.ps1`) |
-| `ssh-off` | SSH(22) 응답 없음 | 원격PC에서 `Enable-RenewSsh.ps1` 실행·방화벽 확인 |
+| `auth` | 계정·비밀번호·개인키 거부 | 계정 확인, SSH 면 공개키 등록(`Enable-RemotePsSsh.ps1`) |
+| `ssh-off` | SSH(22) 응답 없음 | 원격PC에서 `Enable-RemotePsSsh.ps1` 실행·방화벽 확인 |
 | `hostkey` | 호스트 키가 기록과 다름 | 원격PC를 다시 설치했으면 `ssh-keygen -R <호스트>` — 사용자 확인 뒤 |
-| `ssh-subsystem` | sshd 에 PowerShell 서브시스템 없음 | 원격PC에서 `Enable-RenewSsh.ps1` |
+| `ssh-subsystem` | sshd 에 PowerShell 서브시스템 없음 | 원격PC에서 `Enable-RemotePsSsh.ps1` |
 | `pwsh-missing` | 개발PC에 PowerShell 7 없음 | 패널 「설정」 또는 `winget install --id Microsoft.PowerShell --source winget --installer-type wix` |
 | `key-missing` | 개인키 파일 없음 | 패널 「설정」(키 생성) |
 
@@ -224,9 +224,9 @@ CLI 로 안 되는 것: 개발PC 파일·폴더 선택 창(편집기 「파일�
 
 - 도구: `karina-cli computer` (먼저 `karina-cli skills get karina-computer-use` 를 읽는다). 창은 `karina-cli computer list-windows --app orca --json` 의 제목 `Orca` 창 id 로 고정한다. 조작은 `--restore-window` 로 하며 사용자 화면의 포커스를 가져간다.
 - 요소는 접근성 트리의 이름·역할로 집는다(번호는 매번 `get-app-state` 로 새로 얻는다). 역할 이름은 한글이다(`단추`·`편집`·`콤보 상자`).
-- 패널(오른쪽 사이드바 「Renew 테스트」): `＋ PC`, `새로고침`, `도움말`(Orca 자체에도 같은 이름이 있다 — 「원격PC」 글자 뒤의 것), `setup 폴더`, PC 마다 `<이름> 연결 확인`·`<이름> 수정`·`<이름> 삭제`, 상태 글자 `대기`·`연결됨`·`실행 중`, 연결된 PC 의 `스마트 앱 컨트롤: 켬|평가|끔|미지원|확인 실패`.
-- 편집기(`.renewtest` 탭): 맨 위 대상 PC 콤보, `연결 확인`; 왼쪽 탭 `명령`·`파일`·`이력`; 명령 탭 `＋ 명령`·`▶ 실행 (N)`·`■ 중지`, 실패 카드 `이 명령부터 다시`·`건너뛰고 계속`·`로그 위치로`; 파일 탭 `원격 경로` 칸(이름 없음 — 라벨 뒤)·`목록`·`상위`·`올릴 파일·폴더, 또는 내려받을 폴더` 칸·`올리기`·`취소`·`새 폴더`; 오른쪽 PowerShell 콘솔 `명령 입력 후 Enter (↑↓ 이전 명령)` 칸·`실행`; 로그 `logSource`·`실행 출력에서 볼 명령`·`logLevel` 콤보.
+- 패널(오른쪽 사이드바 「원격 명령」): `＋ PC`, `새로고침`, `도움말`(Orca 자체에도 같은 이름이 있다 — 「원격PC」 글자 뒤의 것), `setup 폴더`, PC 마다 `<이름> 연결 확인`·`<이름> 수정`·`<이름> 삭제`, 상태 글자 `대기`·`연결됨`·`실행 중`, 연결된 PC 의 `스마트 앱 컨트롤: 켬|평가|끔|미지원|확인 실패`.
+- 편집기(`.remoteps` 탭): 맨 위 대상 PC 콤보, `연결 확인`; 왼쪽 탭 `명령`·`파일`·`이력`; 명령 탭 `＋ 명령`·`▶ 실행 (N)`·`■ 중지`, 실패 카드 `이 명령부터 다시`·`건너뛰고 계속`·`로그 위치로`; 파일 탭 `원격 경로` 칸(이름 없음 — 라벨 뒤)·`목록`·`상위`·`올릴 파일·폴더, 또는 내려받을 폴더` 칸·`올리기`·`취소`·`새 폴더`; 오른쪽 PowerShell 콘솔 `명령 입력 후 Enter (↑↓ 이전 명령)` 칸·`실행`; 로그 `logSource`·`실행 출력에서 볼 명령`·`logLevel` 콤보.
 - `<select>` 콤보는 값 쓰기가 먹지 않는다 — 클릭 → 0.4초 기다림 → 방향키 → Return.
 - 편집기에서 바꾼 세트는 저장(Ctrl+S) 전까지 파일에 없다.
 - 편집기 대상 PC 콤보는 사용자가 마지막에 고른 PC 로 열린다 — 화면으로 실행하기 전에 그 값을 확인한다.
-- 앱을 시험·검증하는 절차(띄우기·증거·정리)는 레포 검증 스킬 `.claude/skills/verify-renew/` 다. 조작 대상 이름의 최신 목록은 그 `features/` 가 정본이다.
+- 앱을 시험·검증하는 절차(띄우기·증거·정리)는 레포 검증 스킬 `.claude/skills/verify-remote-ps/` 다. 조작 대상 이름의 최신 목록은 그 `features/` 가 정본이다.

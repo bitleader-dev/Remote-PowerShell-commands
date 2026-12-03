@@ -5,7 +5,7 @@
 ## 기본 전제
 
 - 사용자의 Orca 가 떠 있고, `$H launch -Root <레포>` 가 ok 이며 `$H doctor -Run <id>` 의 checks 가 모두 참이다.
-- 편집기 기능은 `$H open-set -Run <id> -Name smoke` 로 `src\domain\fixtures\smoke.renewtest` 사본을 연 상태에서 시작한다. 대상 PC 콤보는 사용자가 마지막에 고른 원격PC(없으면 목록 첫 PC)로 열린다.
+- 편집기 기능은 `$H open-set -Run <id> -Name smoke` 로 `src\domain\fixtures\smoke.remoteps` 사본을 연 상태에서 시작한다. 대상 PC 콤보는 사용자가 마지막에 고른 원격PC(없으면 목록 첫 PC)로 열린다.
 - 대상은 원격PC 뿐이다. 원격에 쓰는 시나리오(실행·올리기·삭제)는 사용자가 허락한 원격PC 를 launch `-Pc <pcId>` 로 정하고, 그 PC 가 켜져 있을 때만 돈다. 아니면 실패로 보고한다. 읽기만 하는 시나리오(목록·콤보·패널)는 켜진 원격PC 아무것으로 돈다.
 - 이번 실행이 만들지 않은 PC·파일·탭은 조작하지 않는다.
 
@@ -34,4 +34,4 @@
 | [편집기 명령·실행·이력](./editor-commands.md) | 명령 등록·수정·삭제·순서, 실행·중지, 실패 카드, 이력 탭, 상태바 | `ui/editor/main.ts` · `ui/editor/view.ts` · `ui/editor/sync.ts` · `ui/editor/style.ts` · `src/domain/*` · `src/infra/psExecutor.ts` · `src/infra/results.*` · `src/infra/reboot.*` · `src/infra/snapshotOps.ts` · `src/infra/collect*` · `src/worker.ts` · `ps/bridge.ps1` |
 | [편집기 콘솔·로그](./editor-console-logs.md) | PowerShell 콘솔(원격 세션·사용자 세션), 로그(실행 출력·원격 로그·이벤트 로그), 접기 | `ui/editor/main.ts` · `ui/editor/view.ts` · `src/infra/console.*` · `src/infra/logTail.*` · `src/infra/terminalCommand.*` · `src/infra/userTask*` · `src/worker.ts` · `ps/bridge.ps1` |
 | [패널 원격PC](./panel-pcs.md) | PC 목록·추가·수정·삭제·연결 확인·WinRM 스위치·「설정」 | `ui/panel/panel.tsx` · `src/infra/pcStore.*` · `src/infra/devSetup.*` · `src/infra/connectError.*` · `src/infra/remote.*` · `src/infra/childEnv.*` · `src/infra/sessions.ts` · `src/worker.ts` |
-| [패널 명령 세트·도움말](./panel-sets-help.md) | 명령 세트 목록·열기, 새 명령 세트, 도움말 탭, setup 폴더 | `ui/panel/panel.tsx` · `src/infra/helpDoc.ts` · `docs/help.md` · `samples/new.renewtest` · `orca-plugin.json` · `src/worker.ts` |
+| [패널 명령 세트·도움말](./panel-sets-help.md) | 명령 세트 목록·열기, 새 명령 세트, 도움말 탭, setup 폴더 | `ui/panel/panel.tsx` · `src/infra/helpDoc.ts` · `docs/help.md` · `samples/new.remoteps` · `orca-plugin.json` · `src/worker.ts` |

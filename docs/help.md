@@ -1,6 +1,6 @@
 # Remote PowerShell Commands — 연결 도움말
 
-> 이 문서는 플러그인 폴더 `docs/help.md` 의 사본이다. 「도움말」 버튼을 누를 때마다 작업 폴더의 `.renew-help\help.md` 로 다시 복사되므로, 여기서 고친 내용은 다음에 열 때 사라진다.
+> 이 문서는 플러그인 폴더 `docs/help.md` 의 사본이다. 「도움말」 버튼을 누를 때마다 작업 폴더의 `.remote-ps-help\help.md` 로 다시 복사되므로, 여기서 고친 내용은 다음에 열 때 사라진다.
 
 테스트는 원격PC에서만 돌린다. 원격PC에는 WinRM 또는 SSH 로 연결한다. 원격PC는 같은 공유기에 연결된 워크그룹 실기기를 기준으로 한다.
 
@@ -13,10 +13,10 @@
 
 - 패널 「＋ PC」 폼의 **연결 방식** 에서 WinRM 또는 SSH 를 고른다. 원격PC를 하나도 추가하지 않으면 편집기 맨 위에 추가 안내가 뜨고 실행할 수 없다.
 - 원격PC 쪽 스크립트는 모두 **원격PC의 관리자 PowerShell** 에서 실행한다. 관리자가 아니면 아무것도 바꾸지 않고 종료코드 2 로 끝난다.
-- 스크립트는 바꾼 것을 `%ProgramData%\RenewTest\` 에 기록하고, `-Undo` 로 그것만 되돌린다.
+- 스크립트는 바꾼 것을 `%ProgramData%\RemotePs\` 에 기록하고, `-Undo` 로 그것만 되돌린다.
 - 스크립트는 이 플러그인 폴더의 `setup\` 에 있다. 사이드바 패널의 「setup 폴더」 버튼을 누르면 탐색기로 그 폴더가 열린다.
-- 원격PC용 스크립트는 원격PC로 복사해서 실행한다(USB·공유 폴더 등). WinRM 은 `Enable-RenewRemote.ps1` 하나, SSH 는 `Enable-RenewSsh.ps1`·`RenewSsh.Text.ps1`·`Install-RenewPwsh.ps1` 셋을 **같은 폴더**에 복사한다(`Enable-RenewSsh.ps1` 이 옆의 두 파일을 불러 쓴다). `setup` 폴더를 통째로 복사해도 된다.
-- 원격PC에서는 실행 정책이나 「다른 PC에서 받은 파일」 표시 때문에 `.\Enable-RenewRemote.ps1` 처럼 바로 실행하면 「파일을 로드할 수 없습니다」 가 날 수 있다. 복사한 폴더로 `cd` 한 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1` 처럼 실행한다 — `Bypass` 는 이 실행에만 적용되고 PC 의 실행 정책은 바꾸지 않는다. 예: `cd C:\Temp` 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1`.
+- 원격PC용 스크립트는 원격PC로 복사해서 실행한다(USB·공유 폴더 등). WinRM 은 `Enable-RemotePsWinRM.ps1` 하나, SSH 는 `Enable-RemotePsSsh.ps1`·`RemotePsSsh.Text.ps1`·`Install-RemotePsPwsh.ps1` 셋을 **같은 폴더**에 복사한다(`Enable-RemotePsSsh.ps1` 이 옆의 두 파일을 불러 쓴다). `setup` 폴더를 통째로 복사해도 된다.
+- 원격PC에서는 실행 정책이나 「다른 PC에서 받은 파일」 표시 때문에 `.\Enable-RemotePsWinRM.ps1` 처럼 바로 실행하면 「파일을 로드할 수 없습니다」 가 날 수 있다. 복사한 폴더로 `cd` 한 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsWinRM.ps1` 처럼 실행한다 — `Bypass` 는 이 실행에만 적용되고 PC 의 실행 정책은 바꾸지 않는다. 예: `cd C:\Temp` 뒤 `powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsWinRM.ps1`.
 - **개발PC 쪽 준비는 PC 를 추가한 뒤 PC 카드의 「설정」 버튼으로 한다.** 카드에 「개발PC 설정 필요: …」 가 보이면 누른다 — TrustedHosts 등록은 관리자 확인(UAC) 창에서 「예」를 눌러야 하고, PowerShell 7 이 없으면 관리자 확인(UAC) 뒤 winget 으로 설치하고 안 되면 GitHub 에서 MSI 를 받아 설치하며, SSH 키가 없으면 그 PC 의 개인키 경로에 만든다. 버튼이 실패할 때만 각 절의 「직접 하려면」 명령을 쓴다.
 
 ## 원격PC 사용자 계정 확인
@@ -36,7 +36,7 @@ whoami
 Get-LocalGroupMember -SID S-1-5-32-544
 ```
 
-- SSH 는 관리자 계정이면 어느 계정이든 `Enable-RenewSsh.ps1` 로 등록한 같은 공개키로 접속한다.
+- SSH 는 관리자 계정이면 어느 계정이든 `Enable-RemotePsSsh.ps1` 로 등록한 같은 공개키로 접속한다.
 
 ## 원격PC — WinRM 연결
 
@@ -45,7 +45,7 @@ Get-LocalGroupMember -SID S-1-5-32-544
 스크립트를 복사한 폴더에서:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1
+powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsWinRM.ps1
 ```
 
 - PSRemoting 을 켠다(WinRM 서비스 자동 시작, 방화벽 TCP 5985 허용).
@@ -56,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1
 
 1. 사이드바 패널 「＋ PC」 를 누른다.
 2. 연결 방식 **WinRM** 을 고른다.
-3. 이름·호스트(원격PC 이름)·사용자(원격PC 로컬 관리자 계정 — 「원격PC 사용자 계정 확인」 참고)·비밀번호·원격 작업 폴더(기본 `C:\RenewTest`)를 넣고 「추가」 를 누른다.
+3. 이름·호스트(원격PC 이름)·사용자(원격PC 로컬 관리자 계정 — 「원격PC 사용자 계정 확인」 참고)·비밀번호·원격 작업 폴더(기본 `C:\RemotePs`)를 넣고 「추가」 를 누른다.
 
 - 비밀번호는 Orca 암호화 저장소에만 둔다. 수정할 때 비밀번호를 비워 두면 저장된 값을 그대로 쓴다.
 - 「터미널로 열기」 는 비밀번호를 넘기지 않고 `Get-Credential` 창으로 다시 묻는다.
@@ -86,39 +86,39 @@ powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1
 
 1. 사이드바 패널 「＋ PC」 를 누른다.
 2. 연결 방식 **SSH** 를 고른다. 비밀번호 칸이 「개인키 파일」 칸으로 바뀐다.
-3. 이름·호스트·사용자(원격PC 관리자 계정 — 「원격PC 사용자 계정 확인」 참고)·개인키 파일·원격 작업 폴더를 넣고 「추가」 를 누른다. 개인키 파일은 키를 둘(또는 이미 둔) 파일 경로다. SSH 를 고르면 개발PC 의 기본 경로(`C:\Users\<나>\.ssh\renew_ed25519`)가 미리 들어가 있으니 다른 키를 쓸 때만 바꾼다. `%USERPROFILE%` 같은 환경변수를 적어도 저장할 때 풀어서 전체 경로로 바꾼다. 아직 키가 없어도 된다.
+3. 이름·호스트·사용자(원격PC 관리자 계정 — 「원격PC 사용자 계정 확인」 참고)·개인키 파일·원격 작업 폴더를 넣고 「추가」 를 누른다. 개인키 파일은 키를 둘(또는 이미 둔) 파일 경로다. SSH 를 고르면 개발PC 의 기본 경로(`C:\Users\<나>\.ssh\remote-ps_ed25519`)가 미리 들어가 있으니 다른 키를 쓸 때만 바꾼다. `%USERPROFILE%` 같은 환경변수를 적어도 저장할 때 풀어서 전체 경로로 바꾼다. 아직 키가 없어도 된다.
 
 ### 2. 개발PC 준비 — PC 카드의 「설정」 버튼
 
 1. 추가한 PC 카드에 「개발PC 설정 필요: PowerShell 7 · SSH 키」 처럼 빠진 것이 보이면 「설정」 을 누른다.
-2. PowerShell 7 이 없으면 관리자 확인(UAC) 창에서 「예」를 누른 뒤 `setup\Install-RenewPwsh.ps1` 로 설치한다(아래 3단계와 같은 방식). 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 공개키를 만든다 — 키 생성에는 관리자 확인 창이 뜨지 않는다. 끝나면 카드의 안내가 사라진다.
-3. 공개키는 개인키 경로 뒤에 `.pub` 을 붙인 파일이다(예: `C:\Users\<나>\.ssh\renew_ed25519.pub`). 다음 단계에서 원격PC로 복사한다.
+2. PowerShell 7 이 없으면 관리자 확인(UAC) 창에서 「예」를 누른 뒤 `setup\Install-RemotePsPwsh.ps1` 로 설치한다(아래 3단계와 같은 방식). 키가 없으면 개인키 파일 경로에 암호 없는 ed25519 키와 `.pub` 공개키를 만든다 — 키 생성에는 관리자 확인 창이 뜨지 않는다. 끝나면 카드의 안내가 사라진다.
+3. 공개키는 개인키 경로 뒤에 `.pub` 을 붙인 파일이다(예: `C:\Users\<나>\.ssh\remote-ps_ed25519.pub`). 다음 단계에서 원격PC로 복사한다.
 
 직접 하려면 (일반 PowerShell, 플러그인 폴더에서):
 
 ```powershell
 pwsh -v
 winget install --id Microsoft.PowerShell --source winget --installer-type wix
-.\setup\New-RenewSshKey.ps1
+.\setup\New-RemotePsSshKey.ps1
 ```
 
-- `New-RenewSshKey.ps1` 은 `%USERPROFILE%\.ssh\renew_ed25519`(암호 없음)와 `.pub` 공개키를 만든다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. 출력의 마지막 줄(`ssh-ed25519 …`)이 공개키다.
+- `New-RemotePsSshKey.ps1` 은 `%USERPROFILE%\.ssh\remote-ps_ed25519`(암호 없음)와 `.pub` 공개키를 만든다. 이미 있으면 덮지 않고 공개키만 다시 출력한다. 출력의 마지막 줄(`ssh-ed25519 …`)이 공개키다.
 - 다른 위치에 두려면 `-Path <경로>` 를 붙인다. 패널의 「개인키 파일」 과 같은 경로여야 한다.
 
 ### 3. 원격PC 준비 (원격PC 관리자 PowerShell)
 
-공개키 파일(`renew_ed25519.pub`)을 원격PC의 스크립트 폴더에 **같이** 복사한 뒤, 그 폴더로 `cd` 해서 실행한다. 개인키(확장자 없는 `renew_ed25519`)는 복사하지 않는다.
+공개키 파일(`remote-ps_ed25519.pub`)을 원격PC의 스크립트 폴더에 **같이** 복사한 뒤, 그 폴더로 `cd` 해서 실행한다. 개인키(확장자 없는 `remote-ps_ed25519`)는 복사하지 않는다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -PublicKeyFile .\renew_ed25519.pub
+powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsSsh.ps1 -PublicKeyFile .\remote-ps_ed25519.pub
 ```
 
 - 다른 곳에 두면 그 전체 경로를 넘긴다. 파일 이름만 넘기면 스크립트 폴더가 아니라 지금 `cd` 한 폴더에서 찾는다. 「공개키 파일을 찾지 못했다」 가 나오면 그 경로에 파일이 있는지 본다.
 
-- PowerShell 7 은 `C:\Program Files\PowerShell\7\pwsh.exe` 에 있어야 한다. 없으면 스크립트가 옆의 `Install-RenewPwsh.ps1` 로 설치한다 — 먼저 `winget install --id Microsoft.PowerShell --source winget --installer-type wix`(MSI 판)를 시도하고, 실패하거나 winget 이 없으면 GitHub 릴리스에서 MSI 가 있는 최신 정식 버전(7.7 부터는 MSI 를 배포하지 않아 7.6.x)을 받아 설치한다. 인터넷 연결이 필요하다. Microsoft Store 판은 다른 폴더에 설치돼 쓸 수 없다.
+- PowerShell 7 은 `C:\Program Files\PowerShell\7\pwsh.exe` 에 있어야 한다. 없으면 스크립트가 옆의 `Install-RemotePsPwsh.ps1` 로 설치한다 — 먼저 `winget install --id Microsoft.PowerShell --source winget --installer-type wix`(MSI 판)를 시도하고, 실패하거나 winget 이 없으면 GitHub 릴리스에서 MSI 가 있는 최신 정식 버전(7.7 부터는 MSI 를 배포하지 않아 7.6.x)을 받아 설치한다. 인터넷 연결이 필요하다. Microsoft Store 판은 다른 폴더에 설치돼 쓸 수 없다.
 - OpenSSH 서버와 PowerShell 7 설치는 시스템에 따라 **최대 20분 정도** 걸릴 수 있다. 진행 표시 없이 멈춘 것처럼 보여도 끝날 때까지 창을 닫지 않는다.
 
-공개키 문자열을 그대로 넘기려면 `-PublicKey 'ssh-ed25519 AAAA… renew-test'` 로 쓴다.
+공개키 문자열을 그대로 넘기려면 `-PublicKey 'ssh-ed25519 AAAA… remote-ps'` 로 쓴다.
 
 - OpenSSH 서버를 설치하고 sshd 를 자동 시작으로 켠다. 방화벽 TCP 22 를 연다.
 - PowerShell 7 이 없으면 `winget` 으로 설치한다(winget 이 없으면 직접 설치한 뒤 다시 실행).
@@ -135,12 +135,12 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 
 ## 연결한 뒤 — 명령 세트로 테스트하기
 
-연결이 되면 명령 세트 파일(`.renewtest`)을 만들어 편집기 탭으로 열고, 거기서 명령을 등록·실행한다.
+연결이 되면 명령 세트 파일(`.remoteps`)을 만들어 편집기 탭으로 열고, 거기서 명령을 등록·실행한다.
 
 ### 1. 명령 세트 파일 만들기
 
-- **새로 만들기** — Orca 탭 바의 **＋** 메뉴에서 「새 Renew 명령 세트」 를 고른다. 지금 작업 폴더에 `.renewtest` 파일이 생기고 편집기 탭으로 열린다.
-- 작업 폴더의 `.renewtest` 는 사이드바 패널 「명령 세트」 목록에 나오고, 누르면 탭으로 열린다. 「작업 폴더에 .renewtest 가 없다」 가 보이면 아직 파일이 없는 것이다.
+- **새로 만들기** — Orca 탭 바의 **＋** 메뉴에서 「새 원격 명령 세트」 를 고른다. 지금 작업 폴더에 `.remoteps` 파일이 생기고 편집기 탭으로 열린다.
+- 작업 폴더의 `.remoteps` 는 사이드바 패널 「명령 세트」 목록에 나오고, 누르면 탭으로 열린다. 「작업 폴더에 .remoteps 가 없다」 가 보이면 아직 파일이 없는 것이다.
 
 ### 2. 편집기 탭 화면
 
@@ -158,7 +158,7 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 
 - **타임아웃(초)** — 명령이 이 시간 안에 끝나지 않으면 강제로 끝내고 실패로 판정한다. **0 이면 무제한**이라 끝날 때까지 기다린다(기본값 0 · 칸을 비워도 0). 오래 걸리는 설치·업데이트 명령은 0 으로 두고, 멈추면 「■ 중지」 로 끝낸다. 0 이상의 정수만 받는다 — 음수·문자·소수를 넣고 「추가」/「저장」 을 누르면 칸 아래에 오류가 뜨고 저장되지 않는다. 세트 파일에 `timeoutSec` 이 없는 명령도 무제한이다.
 - **로그 명령별 보기** — 오른쪽 아래 로그 창의 원본이 「실행 출력」 이면 그 옆에 명령 선택 칸이 보인다. 「전체 명령」 은 모든 명령의 출력을 실행 순서대로 보이고, 「3. 일부러 실패」 처럼 명령 하나를 고르면 그 명령의 줄(줄 앞 `[3]`)만 보인다. 세트 시작·끝 같은 세트 전체 줄은 「전체 명령」 에서만 보인다. 칸의 목록은 마지막 실행의 명령 순서를 따른다(실행 뒤에 명령 순서를 바꿔도 로그 번호와 어긋나지 않는다). 레벨 필터(WARN 이상·ERROR)와 검색칸도 함께 걸린다. 실패 카드의 「로그 위치로」 를 누르면 그 명령이 골라진 채로 열린다.
-- 파일 형식과 명령 종류별 설정 항목은 플러그인 폴더 `README.md` 의 「명령 세트 파일(`.renewtest`)」 절에 있다.
+- 파일 형식과 명령 종류별 설정 항목은 플러그인 폴더 `README.md` 의 「명령 세트 파일(`.remoteps`)」 절에 있다.
 
 ### 4. 파일 올리기
 
@@ -178,7 +178,7 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 플러그인 폴더의 `docs\llm.md` 는 사람이 아니라 LLM 이 읽는 조작 문서다. LLM 이 이 문서를 보고 `orca plugin dev request` 명령으로 세트 실행·상태 확인·실패 명령 다시 실행·원격 파일·로그·콘솔을 직접 다루고 결과를 보고한다.
 
 1. Orca 터미널 등에서 LLM 을 플러그인 폴더(또는 그 경로를 알려 준 채)로 연다.
-2. 「`docs\llm.md` 를 읽고 <원격PC 이름> 에서 `<세트 파일>.renewtest` 실행해서 결과 알려줘」 처럼 요청한다.
+2. 「`docs\llm.md` 를 읽고 <원격PC 이름> 에서 `<세트 파일>.remoteps` 실행해서 결과 알려줘」 처럼 요청한다.
 
 - 플러그인이 개발 플러그인으로 로드돼 있어야 한다(`orca plugin dev load <플러그인 폴더>`). 설치판은 이 명령을 받지 않는다.
 - 원격PC 에서 실행·재부팅·원격 파일 삭제·PC 수정·삭제·세트 수정처럼 되돌리기 어려운 동작은 LLM 이 실행 직전에 무엇을 어디에 하는지 묻고 답을 받은 뒤에 한다.
@@ -192,12 +192,12 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 | 오류 | 뜻 | 조치 |
 |---|---|---|
 | `unreachable` | 원격PC에 닿지 않는다 | 호스트 이름(또는 주소), 같은 공유기 연결 여부, 원격PC 전원을 확인한다 |
-| `winrm-off` | WinRM(5985)이 응답하지 않는다 | 원격PC에서 `Enable-RenewRemote.ps1` 을 실행했는지, 방화벽이 5985 를 막지 않는지 확인한다 |
+| `winrm-off` | WinRM(5985)이 응답하지 않는다 | 원격PC에서 `Enable-RemotePsWinRM.ps1` 을 실행했는지, 방화벽이 5985 를 막지 않는지 확인한다 |
 | `trustedhosts` | 개발PC가 이 호스트를 신뢰하지 않는다 | PC 카드의 「설정」 을 누른다. 안 되면 개발PC 관리자 PowerShell 에서 `Add-DevTrustedHost.ps1 -Hosts <호스트>` 를 실행한다 |
-| `auth` | 계정·비밀번호(SSH 는 개인키)가 거부됐거나, 원격 관리자 권한이 걸러졌다 | 계정을 확인한다. WinRM 로컬 계정이면 `Enable-RenewRemote.ps1`, SSH 면 공개키를 `Enable-RenewSsh.ps1` 로 등록했는지 확인한다 |
-| `ssh-off` | SSH(22)가 응답하지 않는다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행했는지, 방화벽이 22 를 막지 않는지 확인한다 |
+| `auth` | 계정·비밀번호(SSH 는 개인키)가 거부됐거나, 원격 관리자 권한이 걸러졌다 | 계정을 확인한다. WinRM 로컬 계정이면 `Enable-RemotePsWinRM.ps1`, SSH 면 공개키를 `Enable-RemotePsSsh.ps1` 로 등록했는지 확인한다 |
+| `ssh-off` | SSH(22)가 응답하지 않는다 | 원격PC에서 `Enable-RemotePsSsh.ps1` 을 실행했는지, 방화벽이 22 를 막지 않는지 확인한다 |
 | `hostkey` | 원격PC의 호스트 키가 기록과 다르다 | 원격PC를 다시 설치했다면 개발PC에서 `ssh-keygen -R <호스트>` 로 옛 기록을 지운다 |
-| `ssh-subsystem` | 원격PC sshd 에 PowerShell 서브시스템이 없다 | 원격PC에서 `Enable-RenewSsh.ps1` 을 실행한다 |
+| `ssh-subsystem` | 원격PC sshd 에 PowerShell 서브시스템이 없다 | 원격PC에서 `Enable-RemotePsSsh.ps1` 을 실행한다 |
 | `pwsh-missing` | 개발PC에 PowerShell 7 이 없다 | PC 카드의 「설정」 을 누른다. 안 되면 `winget install --id Microsoft.PowerShell --source winget --installer-type wix` 로 설치한다 |
 | `key-missing` | 개인키 파일이 없다 | PC 카드의 「설정」 을 누른다(그 경로에 키를 만든다). 이미 만든 키가 있으면 PC 설정의 「개인키 파일」 경로를 확인한다 |
 
@@ -205,10 +205,10 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 
 | 무엇을 | 어디서 | 명령 |
 |---|---|---|
-| WinRM 원격PC 설정 | 원격PC 관리자 PowerShell | `powershell -ExecutionPolicy Bypass -File .\Enable-RenewRemote.ps1 -Undo` |
+| WinRM 원격PC 설정 | 원격PC 관리자 PowerShell | `powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsWinRM.ps1 -Undo` |
 | 개발PC TrustedHosts | 개발PC 관리자 PowerShell | `.\setup\Add-DevTrustedHost.ps1 -Undo` |
-| SSH 원격PC 설정 | 원격PC 관리자 PowerShell | `powershell -ExecutionPolicy Bypass -File .\Enable-RenewSsh.ps1 -Undo` |
-| 개발PC SSH 키 | 개발PC | `%USERPROFILE%\.ssh\renew_ed25519`·`.pub` 파일을 지운다 |
+| SSH 원격PC 설정 | 원격PC 관리자 PowerShell | `powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsSsh.ps1 -Undo` |
+| 개발PC SSH 키 | 개발PC | `%USERPROFILE%\.ssh\remote-ps_ed25519`·`.pub` 파일을 지운다 |
 
-- `Enable-RenewSsh.ps1 -Undo` 는 스크립트가 넣은 서브시스템 줄·공개키·방화벽 규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌린다. 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다.
-- 이 도움말 사본(작업 폴더의 `.renew-help\`)은 git 에 잡히지 않는다. 필요 없으면 폴더째 지워도 된다.
+- `Enable-RemotePsSsh.ps1 -Undo` 는 스크립트가 넣은 서브시스템 줄·공개키·방화벽 규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌린다. 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다.
+- 이 도움말 사본(작업 폴더의 `.remote-ps-help\`)은 git 에 잡히지 않는다. 필요 없으면 폴더째 지워도 된다.
