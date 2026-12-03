@@ -73,7 +73,7 @@ test('세트 삭제 단추는 「삭제 확인」 을 눌러야 sets.remove 를 
   assert.ok(!view.find({ text: '삭제 확인' }))
   await view.press({ label: 'samples/smoke.remoteps 삭제' })
   await view.press({ role: 'button', text: '삭제 확인' })
-  assert.deepEqual(calls.filter((c) => c.name === 'sets.remove').map((c) => c.input), [{ path: 'samples/smoke.remoteps' }])
+  assert.deepEqual(calls.filter((c) => c.name === 'sets.remove').map((c) => c.input), [{ path: 'samples/smoke.remoteps', workspaceId: 'ws1' }])
   assert.ok(view.find({ text: 'samples/smoke.remoteps 를 지웠다' }))
   await view.unmount()
 })
@@ -352,7 +352,37 @@ test('세트를 누르면 sets.open 요청을 보낸다', async () => {
   const calls: { name: string; input: unknown }[] = []
   const view = await mount(panel, { host: hostWith(calls) })
   await view.press({ text: 'samples/smoke.remoteps' })
-  assert.deepEqual(calls.filter((c) => c.name === 'sets.open').map((c) => c.input), [{ path: 'samples/smoke.remoteps' }])
+  assert.deepEqual(calls.filter((c) => c.name === 'sets.open').map((c) => c.input), [{ path: 'samples/smoke.remoteps', workspaceId: 'ws1' }])
+  await view.unmount()
+})
+
+test('작업 폴더가 바뀌면 세트 목록을 다시 읽고, 같은 작업 폴더의 이벤트로는 다시 읽지 않는다', async () => {
+  let listCalls = 0
+  let current = { workspaceId: 'ws1', root: 'D:\\ws', files: ['samples/new.remoteps'] }
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [],
+      'sets.list': () => {
+        listCalls++
+        return current
+      },
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'stopped' })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.settled()
+  assert.ok(view.find({ text: 'samples/new.remoteps' }))
+  const before = listCalls
+  await view.emit('workspace.changed', { context: { workspaceId: 'ws1', branch: 'main', displayName: 'ws', terminals: [{ id: 't1' }] } })
+  await view.settled()
+  assert.equal(listCalls, before)
+  current = { workspaceId: 'ws2', root: 'D:\\other', files: [] }
+  await view.emit('workspace.changed', { context: { workspaceId: 'ws2', branch: 'main', displayName: 'other', terminals: [] } })
+  await view.settled()
+  assert.equal(listCalls, before + 1)
+  assert.ok(!view.find({ text: 'samples/new.remoteps' }))
+  assert.ok(view.find({ text: /작업 폴더에 \.remoteps 가 없다/ }))
   await view.unmount()
 })
 

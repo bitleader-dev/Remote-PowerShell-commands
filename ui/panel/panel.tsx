@@ -6,6 +6,7 @@ import {
   Card,
   IconButton,
   Input,
+  on,
   plugin,
   RadioGroup,
   read,
@@ -186,7 +187,7 @@ async function removePc(pc: PcRow): Promise<void> {
 
 async function removeSet(path: string): Promise<void> {
   set(confirmSet, null)
-  await request('sets.remove', { path })
+  await request('sets.remove', { path, workspaceId: read(sets).workspaceId })
   set(message, { tone: 'neutral', text: `${path} 를 지웠다` })
   await refresh()
 }
@@ -195,7 +196,7 @@ function SetRow({ path, locked }: { path: string; locked: boolean }) {
   const confirming = !locked && read(confirmSet) === path
   return (
     <Row justify="between" align="center">
-      <Button variant="ghost" icon="file" onPress={() => guarded(() => request('sets.open', { path }))}>
+      <Button variant="ghost" icon="file" onPress={() => guarded(() => request('sets.open', { path, workspaceId: read(sets).workspaceId }))}>
         {path}
       </Button>
       {confirming ? (
@@ -227,7 +228,10 @@ export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     plugin.on('run.changed' as never, onRun as never),
     plugin.on('run.finished' as never, onRun as never),
-    plugin.on('pcs.changed' as never, onRun as never)
+    plugin.on('pcs.changed' as never, onRun as never),
+    on('workspace.changed', ({ context }) => {
+      if ((context?.workspaceId ?? null) !== read(sets).workspaceId) void guarded(async () => set(sets, await request<SetList>('sets.list')))
+    })
   )
   void guarded(refresh)
   void guarded(async () => set(defaultKeyPath, (await request<{ path: string }>('pcs.defaultKeyPath')).path))
