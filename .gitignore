@@ -2,8 +2,5 @@ node_modules/
 .orca/
 results/
 *.zip
-!.claude/
-.claude/*
-!.claude/skills/
-.claude/skills/*
-!.claude/skills/verify-remote-ps/
+.claude/
+AGENTS.md
