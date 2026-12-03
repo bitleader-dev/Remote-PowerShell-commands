@@ -20,8 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $OutputEncoding = [Text.Encoding]::UTF8
-$Key = 'local.renew-remote-test'
-$VerifyBase = Join-Path $env:TEMP 'karina-plugin\verify\renew'
+$VerifyBase = Join-Path $env:TEMP 'karina-plugin\verify\remote-ps'
 
 function Out-Json($o) { $o | ConvertTo-Json -Depth 8 -Compress }
 function Fail([string]$msg, [hashtable]$extra = @{}) { Out-Json (@{ ok = $false; error = $msg } + $extra); exit 1 }
@@ -39,14 +38,16 @@ function Orca-Json([string[]]$a, [string]$stdin) {
   [pscustomobject]@{ code = $code; json = $j; raw = $raw }
 }
 function Computer([string]$verb, [string[]]$a, [string]$stdin) {
-  $r = Orca-Json (@('computer', $verb, '--app', 'orca', '--session', "renew-verify-$Run") + $a) $stdin
+  $r = Orca-Json (@('computer', $verb, '--app', 'orca', '--session', "remote-ps-verify-$Run") + $a) $stdin
   if (-not $r.json) { return [pscustomobject]@{ ok = $false; err = "orca computer $verb 출력이 JSON 이 아니다: $($r.raw.Trim())"; result = $null } }
   $err = if ($r.json.ok) { $null } else { "$($r.json.error.code) $($r.json.error.message)" }
   [pscustomobject]@{ ok = [bool]$r.json.ok; err = $err; result = $r.json.result }
 }
-function Plugin-Row {
+function Plugin-Key([string]$root) { 'local.' + (Get-Content -Raw -LiteralPath (Join-Path $root 'orca-plugin.json') | ConvertFrom-Json).id }
+function Plugin-Row([string]$root) {
+  $key = Plugin-Key $root
   $r = Orca-Json @('plugin', 'list')
-  $r.json.result.plugins | Where-Object { $_.pluginKey -eq $Key } | Select-Object -First 1
+  $r.json.result.plugins | Where-Object { $_.pluginKey -eq $key } | Select-Object -First 1
 }
 function Orca-Window {
   $w = Orca-Json @('computer', 'list-windows', '--app', 'orca')
@@ -119,23 +120,23 @@ function Tree-Lines($nodes) {
 switch ($Command) {
   'help' {
     @'
-renew-verify.ps1 — Remote PowerShell Commands 플러그인 검증 제어 CLI (pwsh 7 · 조작 도구 orca computer). 모든 출력은 JSON 한 줄.
+remote-ps-verify.ps1 — Remote PowerShell Commands 플러그인 검증 제어 CLI (pwsh 7 · 조작 도구 orca computer). 모든 출력은 JSON 한 줄.
 
   launch    -Root <레포> [-Run <id>] [-Pc <pcId>] [-Approve <지문>]
             dev 플러그인 로드(orca plugin dev load)·준비 판정(워커 ping)·실행 기록 · -Pc 는 원격에 쓰는 시나리오의 대상 PC(cleanup 이 그 PC 를 정리)
             exit 1 + fingerprint 면 승인 필요 — 사용자 승인 뒤 -Approve <지문> 으로 다시
   doctor    -Run <id>                                  이 인스턴스를 조작해도 되는가(읽기 전용)
-  open-set  -Run <id> -Name <이름> [-From <.renewtest>] 세트 사본 .orca/verify/renew-verify-sets/<id>-<이름>.renewtest 를 편집기로 연다
-  make-data -Run <id> [-Count 120] [-SizeKB 512]        올리기 원본 폴더 renew-verify-<id> 를 만든다
+  open-set  -Run <id> -Name <이름> [-From <세트 파일>] 세트 사본 .orca/verify/remote-ps-verify-sets/<id>-<이름><확장자> 를 편집기로 연다(확장자는 매니페스트 customEditors)
+  make-data -Run <id> [-Count 120] [-SizeKB 512]        올리기 원본 폴더 remote-ps-verify-<id> 를 만든다
   act       -Run <id> -Name NN-이름 -Steps '<json>' [-Scope editor|window]
             조작 묶음 → 실제 Orca 창 촬영 → NN-이름.png · NN-이름.tree.txt
-  shot      -Run <id> -Name NN-이름 (-Panel renew | -Editor <파일>) [-Width] [-Height]
+  shot      -Run <id> -Name NN-이름 (-Panel <패널 id> | -Editor <파일>) [-Width] [-Height]
             orca plugin shot(조작 없음) → NN-이름.png
   cleanup   -Run <id> [-DryRun]                         이번 실행이 만든 것만 지운다(증거는 남긴다)
 
 act 단계(JSON 배열):
   {"click":{"name":"파일","role":"단추"}}                  이름·역할(트리의 한글 역할어 앞부분)·nth
-  {"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RenewTest"}   after = 앞에 오는 라벨
+  {"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RemotePs"}   after = 앞에 오는 라벨
   {"choose":{"role":"콤보 상자","nth":0},"key":"Up"}       select 는 click → 0.4초 → 키 → Return (Up·Down)
   {"drag":{"name":"마무리","role":"텍스트"},"to":{"name":"준비","role":"텍스트"}}   from 요소를 to 요소 위로 끌어 놓는다
   {"key":"Return"}  {"sleep":500}
@@ -143,7 +144,7 @@ act 단계(JSON 배열):
   {"wait":" · part-","shot":true}                          마지막 단계면 그 순간의 화면이 증거(지나가는 상태용)
 tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
 예:
-  pwsh -NoProfile -File renew-verify.ps1 act -Run 20261203-101500 -Name 01-files-tab -Steps '[{"click":{"name":"파일","role":"단추"}}]'
+  pwsh -NoProfile -File remote-ps-verify.ps1 act -Run 20261203-101500 -Name 01-files-tab -Steps '[{"click":{"name":"파일","role":"단추"}}]'
 '@
   }
 
@@ -153,7 +154,7 @@ tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
     if (-not $Run) { $Run = Get-Date -Format 'yyyyMMdd-HHmmss' }
     $win = Orca-Window
     if (-not $win) { Fail 'Orca 창이 없거나 최소화돼 있다 — 사용자에게 Orca 를 띄워 달라고 한다(이 스킬은 Orca 를 띄우거나 끄지 않는다)' }
-    $before = Plugin-Row
+    $before = Plugin-Row $Root
     $a = @('plugin', 'dev', 'load', $Root); if ($Approve) { $a += @('--approve', $Approve) }
     $r = Orca-Json $a
     if ($r.json.error.code -eq 'approval_required') { Fail '플러그인 승인 필요 — 사용자에게 지문을 보이고 승인받은 뒤 -Approve 로 다시 launch' @{ fingerprint = $r.json.error.data.approvalFingerprint } }
@@ -165,7 +166,7 @@ tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
       if ($p.code -eq 0 -and $p.json.result.result.version) { $ping = $p.json.result.result.version; break }
       Start-Sleep -Milliseconds 500
     }
-    if (-not $ping) { Fail '워커가 ping 에 답하지 않는다 — orca plugin logs local.renew-remote-test 를 본다' }
+    if (-not $ping) { Fail '워커가 ping 에 답하지 않는다 — orca plugin logs <플러그인 키> 를 본다' }
     New-Item -ItemType Directory -Force (RunDir) | Out-Null
     $rec = [ordered]@{
       run = $Run; root = $Root; head = (git -C $Root rev-parse HEAD); porcelain = (Porcelain $Root)
@@ -181,7 +182,7 @@ tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
     $checks = [ordered]@{}
     $cap = Orca-Json @('computer', 'capabilities'); $checks.cli = [bool]($cap.code -eq 0 -and $cap.json.result.supports.actions.click)
     $win = Orca-Window; $checks.orcaWindow = [bool]($win -and [string]$win.id -eq $r.windowId)
-    $row = Plugin-Row; $checks.pluginRunning = [bool]($row -and $row.isDev -and $row.status -eq 'running' -and -not $row.needsReconsent)
+    $row = Plugin-Row $r.root; $checks.pluginRunning = [bool]($row -and $row.isDev -and $row.status -eq 'running' -and -not $row.needsReconsent)
     $p = Orca-Json @('plugin', 'dev', 'request', $r.root, 'ping'); $checks.workerPing = ($p.code -eq 0)
     $checks.'build-matches-head' = ((git -C $r.root rev-parse HEAD) -eq $r.head)
     $checks.'tree-unchanged-since-launch' = ((Porcelain $r.root) -eq $r.porcelain)
@@ -194,11 +195,12 @@ tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
   'open-set' {
     $r = Load-Run
     if (-not $Name) { Fail '-Name <세트 파일 이름> 이 필요하다' }
-    $src = if ($From) { (Resolve-Path $From).Path } else { Join-Path $r.root 'src\domain\fixtures\smoke.renewtest' }
-    $dir = Join-Path $r.root '.orca\verify\renew-verify-sets'; New-Item -ItemType Directory -Force $dir | Out-Null
-    $dst = Join-Path $dir "$($r.run)-$Name.renewtest"; Copy-Item $src $dst -Force
+    $ext = (Get-Content -Raw -LiteralPath (Join-Path $r.root 'orca-plugin.json') | ConvertFrom-Json).contributes.customEditors[0].extensions[0]
+    $src = if ($From) { (Resolve-Path $From).Path } else { Join-Path $r.root "src\domain\fixtures\smoke$ext" }
+    $dir = Join-Path $r.root '.orca\verify\remote-ps-verify-sets'; New-Item -ItemType Directory -Force $dir | Out-Null
+    $dst = Join-Path $dir "$($r.run)-$Name$ext"; Copy-Item $src $dst -Force
     $r.sets = @($r.sets) + $dst; $r.contentHash = (Content-Hash $r.root); Save-Run $r
-    $o = Orca-Json @('plugin', 'open', $Key, '--editor', $dst)
+    $o = Orca-Json @('plugin', 'open', (Plugin-Key $r.root), '--editor', $dst)
     if ($o.code -ne 0) { Fail 'orca plugin open 실패' @{ raw = $o.raw } }
     $deadline = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $deadline) {
@@ -211,12 +213,12 @@ tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
 
   'make-data' {
     $r = Load-Run
-    $dir = Join-Path (RunDir) "data\renew-verify-$($r.run)"
+    $dir = Join-Path (RunDir) "data\remote-ps-verify-$($r.run)"
     New-Item -ItemType Directory -Force (Join-Path $dir 'sub') | Out-Null
     New-Item -ItemType Directory -Force (Join-Path $dir 'empty') | Out-Null
     $buf = [byte[]]::new($SizeKB * 1024)
     for ($i = 1; $i -le $Count; $i++) { [IO.File]::WriteAllBytes((Join-Path $dir ('part-{0:000}.bin' -f $i)), $buf) }
-    Set-Content -Encoding utf8 (Join-Path $dir 'sub\note.txt') 'renew verify'
+    Set-Content -Encoding utf8 (Join-Path $dir 'sub\note.txt') 'remote-ps verify'
     $r.dataDir = $dir; Save-Run $r
     Out-Json @{ ok = $true; path = $dir; files = $Count + 1; bytes = $Count * $SizeKB * 1024 + 14 }
   }
@@ -289,7 +291,7 @@ tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
     if (-not $Name) { Fail '-Name NN-이름 이 필요하다' }
     $png = Join-Path (RunDir) "$Name.png"
     $a = @('plugin', 'shot')
-    if ($Editor) { $a += @($r.root, '--editor', (Resolve-Path $Editor).Path) } elseif ($Panel) { $a += @($Key, '--panel', $Panel) } else { Fail '-Panel renew 또는 -Editor <파일> 이 필요하다' }
+    if ($Editor) { $a += @($r.root, '--editor', (Resolve-Path $Editor).Path) } elseif ($Panel) { $a += @((Plugin-Key $r.root), '--panel', $Panel) } else { Fail '-Panel <패널 id> 또는 -Editor <파일> 이 필요하다' }
     if ($Width) { $a += @('--width', [string]$Width) }; if ($Height) { $a += @('--height', [string]$Height) }
     $a += @('--out', $png)
     $o = Orca-Json $a
@@ -303,7 +305,7 @@ tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
     if ($r.dataDir) { $plan += @{ kind = 'dir'; path = (Split-Path $r.dataDir) } }
     $pcs = (Orca-Json @('plugin', 'dev', 'request', $r.root, 'pcs.list')).json.result.result
     $target = if ($r.pc) { $pcs | Where-Object { $_.id -eq $r.pc } | Select-Object -First 1 }
-    if ($target) { $plan += @{ kind = 'remote'; pcId = $target.id; path = "$($target.workDir.TrimEnd('\'))\renew-verify-$($r.run)" } }
+    if ($target) { $plan += @{ kind = 'remote'; pcId = $target.id; path = "$($target.workDir.TrimEnd('\'))\remote-ps-verify-$($r.run)" } }
     foreach ($row in @($pcs | Where-Object { $_.name -like "verify-$($r.run)*" })) { $plan += @{ kind = 'pc'; id = $row.id; name = $row.name } }
     if (-not $r.wasLoaded) { $plan += @{ kind = 'unload'; path = $r.root } }
     if ($DryRun) { Out-Json @{ ok = $true; dryRun = $true; plan = $plan }; return }

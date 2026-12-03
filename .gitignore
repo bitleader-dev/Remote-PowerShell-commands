@@ -6,4 +6,4 @@ results/
 .claude/*
 !.claude/skills/
 .claude/skills/*
-!.claude/skills/verify-renew/
+!.claude/skills/verify-remote-ps/

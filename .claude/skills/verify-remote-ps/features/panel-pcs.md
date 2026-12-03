@@ -16,7 +16,7 @@
 
 - Orca 오른쪽 사이드바의 「Remote PowerShell Commands: Renew 테스트」 단추로 패널을 연다(`orca plugin open local.renew-remote-test --panel renew` 와 같다).
 
-## Driving it with renew-verify
+## Driving it with remote-ps-verify
 
 Preconditions:
 

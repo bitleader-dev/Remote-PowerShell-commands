@@ -15,7 +15,7 @@
 
 - 패널 「명령 세트」 목록에서 세트를 누르거나 탭 바 ＋ 메뉴 「새 Renew 명령 세트」 로 편집기를 연다. 왼쪽 위 탭 「명령」·「이력」.
 
-## Driving it with renew-verify
+## Driving it with remote-ps-verify
 
 Preconditions:
 

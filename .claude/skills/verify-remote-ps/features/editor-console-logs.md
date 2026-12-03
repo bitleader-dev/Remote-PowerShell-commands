@@ -13,7 +13,7 @@
 
 - 세트를 연 편집기의 오른쪽 영역. 별도 진입 없음.
 
-## Driving it with renew-verify
+## Driving it with remote-ps-verify
 
 Preconditions:
 

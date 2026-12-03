@@ -14,7 +14,7 @@
 
 - 「Renew 테스트」 패널을 연다. 세트 목록은 패널 아래, 도움말·setup 폴더는 「원격PC」 제목 아래 단추 줄.
 
-## Driving it with renew-verify
+## Driving it with remote-ps-verify
 
 Preconditions:
 
@@ -26,7 +26,7 @@ Preconditions:
 
 ## Gotchas
 
-- 세트 목록은 「지금 작업 폴더」 의 `.renewtest` 를 보인다. `open-set` 이 연 사본의 작업 폴더는 Orca 프로젝트 「renew-verify-sets」 라, 그 프로젝트가 활성일 때 목록에 `<id>-smoke.renewtest` 가 나온다(2026-11-26 실측).
+- 세트 목록은 「지금 작업 폴더」 의 `.renewtest` 를 보인다. `open-set` 이 연 사본의 작업 폴더는 Orca 프로젝트 「remote-ps-verify-sets」 라, 그 프로젝트가 활성일 때 목록에 `<id>-smoke.renewtest` 가 나온다(2026-11-26 실측).
 - `sets-new` 는 사용자 작업 폴더에 새 파일을 만든다 — 만들었으면 그 파일을 지우고 탭을 닫는다. 아직 이 하니스로 돌리지 않았다.
 - 「setup 폴더」 는 편집기 밖 탐색기 창을 띄운다 — 하니스는 그 창을 조작하지 않는다. 탐색기 창이 떴는지만 `orca computer list-windows --app explorer` 로 본다.
 - 이 기능의 목록·도움말 단계는 트리에서 본 이름으로 썼고 아직 끝까지 돌리지 않았다.

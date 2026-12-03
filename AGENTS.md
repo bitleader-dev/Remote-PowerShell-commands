@@ -6,7 +6,7 @@
 - **Screenshot (화면 확인)**: `orca plugin shot . --editor <file> [--act '<json>'] --width <px> --height <px> --out <png>` · `orca plugin shot . --scenario <name> --width <px> --out <png>` · `orca plugin shot local.renew-remote-test --panel renew --width <px> --act '<json>' --out <png>` (`--act`·`--scenario` 는 Orca 창이 숨김·최소화일 때만 · `--scenario` 는 `--act` 불가 · `--editor`·`--panel` 은 Run (개발) 로드 뒤) · 실제 Orca 창 조작(입력·진행 중 상태 확인): `orca computer get-app-state|click|set-value --app orca --window-id <id> --json`
 - **Lint/Format**: 없음
 - **Release**: 없음 — 비공개, Orca 카탈로그에 올리지 않는다
-- **Verify (앱 조작)**: .claude/skills/verify-renew/
+- **Verify (앱 조작)**: .claude/skills/verify-remote-ps/
 - **UI 경로**: `ui/*`
 > ⚠️ Build/Test가 비면 `karina:implement`의 검증이 무의미해진다.
 

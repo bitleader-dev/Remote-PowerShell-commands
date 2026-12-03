@@ -1,6 +1,6 @@
 # Remote PowerShell Commands 검증 지도
 
-이 폴더는 Remote PowerShell Commands 플러그인의 사용자 기능을 검증하는 유지 대상 정본이다. 조작하기 전에 이 색인을 읽고, 맞는 기능 파일을 조작법으로 쓴다. 명령은 모두 `../helpers/renew-verify.ps1`(아래 `$H`)이다.
+이 폴더는 Remote PowerShell Commands 플러그인의 사용자 기능을 검증하는 유지 대상 정본이다. 조작하기 전에 이 색인을 읽고, 맞는 기능 파일을 조작법으로 쓴다. 명령은 모두 `../helpers/remote-ps-verify.ps1`(아래 `$H`)이다.
 
 ## 기본 전제
 
@@ -24,7 +24,7 @@
 
 ## 기능 파일 규칙
 
-기능 파일은 H1 과 사용자에게 보이는 동작 한 문단으로 시작하고, H2 넷을 이 순서로 쓴다: `Sub-features` · `How to get to it (user POV)` · `Driving it with renew-verify` · `Gotchas`. 소스 경로는 아래 색인의 「닿는 코드」 열에만 둔다.
+기능 파일은 H1 과 사용자에게 보이는 동작 한 문단으로 시작하고, H2 넷을 이 순서로 쓴다: `Sub-features` · `How to get to it (user POV)` · `Driving it with remote-ps-verify` · `Gotchas`. 소스 경로는 아래 색인의 「닿는 코드」 열에만 둔다.
 
 ## 기능
 
