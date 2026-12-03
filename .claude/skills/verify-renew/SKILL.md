@@ -1,11 +1,11 @@
 ---
 name: verify-renew
-description: Remote PowerShell Commands Orca 플러그인(패널 「Renew 테스트」·.renewtest 편집기)을 사용자의 실제 Orca 창에 dev 플러그인으로 올려, karina-cli computer 로 버튼·입력칸을 이름으로 조작하고 스크린샷·트리·부수 효과를 증거로 남긴다. 화면·편집기·워커 동작을 바꾼 뒤 「실제로 되는가」를 증명할 때 쓴다.
+description: Remote PowerShell Commands Orca 플러그인(패널 「Renew 테스트」·.renewtest 편집기)을 사용자의 실제 Orca 창에 dev 플러그인으로 올려(orca plugin dev load), orca computer 로 버튼·입력칸을 이름으로 조작하고 스크린샷·트리·부수 효과를 증거로 남긴다. 화면·편집기·워커 동작을 바꾼 뒤 「실제로 되는가」를 증명할 때 쓴다.
 ---
 
 # verify-renew — Remote PowerShell Commands 플러그인 실물 검증
 
-이 플러그인은 따로 띄우는 앱이 아니라 **사용자가 쓰는 Orca 하나에 올리는 dev 플러그인**이다. 표면은 둘이다 — 오른쪽 사이드바 패널 「Renew 테스트」(`ui/panel/panel.tsx`, components 패널)와 `.renewtest` 파일 편집기 탭(`ui/editor/main.ts`, isolated iframe). 워커(`src/worker.ts`)는 화면 뒤에서 PowerShell 브리지를 돌린다. 조작은 karina-cli `computer` 로 실제 Orca 창의 접근성 트리를 쓴다 — 편집기 iframe 과 패널의 버튼·입력칸이 이름(버튼 글자·placeholder·aria label)으로 보인다.
+이 플러그인은 따로 띄우는 앱이 아니라 **사용자가 쓰는 Orca 하나에 올리는 dev 플러그인**이다. 표면은 둘이다 — 오른쪽 사이드바 패널 「Renew 테스트」(`ui/panel/panel.tsx`, components 패널)와 `.renewtest` 파일 편집기 탭(`ui/editor/main.ts`, isolated iframe). 워커(`src/worker.ts`)는 화면 뒤에서 PowerShell 브리지를 돌린다. 조작은 Orca 내장 `orca computer`(`get-app-state`·`click`·`set-value`·`press-key`·`drag`)로 실제 Orca 창의 접근성 트리를 쓴다 — 편집기 iframe 과 패널의 버튼·입력칸이 이름(버튼 글자·placeholder·aria label)으로 보인다. 패널은 Orca 오른쪽 사이드바 단추 「Remote PowerShell Commands: Renew 테스트」 로 열리고, 사이드바 단추 이름도 `orca computer get-app-state --app orca --no-screenshot` 트리에서 읽는다.
 
 모든 조작은 `helpers/renew-verify.ps1` 한 CLI 로 한다(pwsh 7 · 출력은 JSON 한 줄 · `help` 로 전체 문법).
 
@@ -22,7 +22,7 @@ pwsh -NoProfile -File $H help
 - **같은 키(`local.renew-remote-test`)는 한 폴더만 로드된다** — 다른 worktree 에서 launch 하면 그 폴더로 바뀐다. 병렬 체인 워커 둘이 동시에 이 스킬을 돌리지 않는다.
 - **launch 뒤 플러그인 폴더의 어떤 파일이든 바꾸면(이 스킬 폴더 포함) Orca 가 플러그인을 다시 읽어 편집기 상태가 처음으로 돌아간다** — 조작 중에는 레포 파일을 고치지 않는다. 고쳤으면 doctor 가 거짓을 내고, cleanup 뒤 launch 를 다시 한다.
 - **`orca plugin open --editor` 는 Orca 프로젝트 밖 파일이면 그 폴더를 Orca 프로젝트로 추가한다(삭제 CLI 없음 · 숨기기만 `orca repo hide`)** — 그래서 세트 사본은 늘 같은 폴더 `renew-verify-sets` 에 둔다. 사용자 사이드바에 「renew-verify-sets」 프로젝트 하나가 남는 것은 의도다. 실행마다 다른 폴더를 열지 않는다(2026-11-26 실측 — 실행 폴더마다 프로젝트가 하나씩 늘었다).
-- 조작은 `--restore-window` 로 Orca 창을 앞으로 가져와 사용자 포커스를 뺏는다. 화면 가리기(cover)가 켜진 모니터에서는 조작이 막힌다.
+- 조작은 `--restore-window` 로 Orca 창을 앞으로 가져와 사용자 포커스를 뺏는다 — Windows 공급자는 배경 입력을 지원하지 않는다(`orca computer capabilities` 의 `input.background: false`). 관찰(`get-app-state`)은 창을 앞으로 가져오지 않는다. Orca 창이 최소화돼 있으면 launch 가 거부한다.
 
 ## Launch
 
@@ -50,7 +50,7 @@ pwsh -NoProfile -File $H doctor -Run <id>
 ```
 
 무언가 이상하면 가장 먼저 돌린다. 읽기 전용이다. `checks` 가 모두 참이어야 조작한다:
-`cli`(karina-cli `skills get karina-computer-use` exit 0) · `orcaWindow`(launch 때의 창 id 그대로) · `pluginRunning`(dev·running·재승인 불필요) · `workerPing` · `build-matches-head` · `tree-unchanged-since-launch` · `content-hash-unchanged-since-launch`(launch 뒤 플러그인 폴더가 바뀌어 Orca 가 다시 읽지 않았나 — 빌드 단계가 없는 플러그인이라 「다시 빌드」 대신 이 해시를 본다). 하나라도 거짓이면 cleanup 뒤 launch 를 다시 한다.
+`cli`(`orca computer capabilities` 가 click 지원을 답한다) · `orcaWindow`(launch 때의 창 id 그대로) · `pluginRunning`(dev·running·재승인 불필요) · `workerPing` · `build-matches-head` · `tree-unchanged-since-launch` · `content-hash-unchanged-since-launch`(launch 뒤 플러그인 폴더가 바뀌어 Orca 가 다시 읽지 않았나 — 빌드 단계가 없는 플러그인이라 「다시 빌드」 대신 이 해시를 본다). 하나라도 거짓이면 cleanup 뒤 launch 를 다시 한다.
 
 ## Drive
 
@@ -78,15 +78,18 @@ pwsh -NoProfile -File $H shot -Run <id> -Name NN-editor -Editor <세트 파일> 
 
 ### 자주 틀리는 옵션
 
-- 2026-11-26 — `orca plugin shot --act` 와 `--scenario` 는 Orca 창이 숨김·최소화일 때만 된다(`orca plugin shot --help`). 사용자가 쓰는 창은 떠 있으므로 상호작용은 `act`(karina-cli)로 한다.
-- 2026-11-26 — karina-cli `get-app-state` JSON 은 `ok·snapshot·screenshot·screenshotStatus` 가 최상위다(`result` 래퍼 없음).
+- 2026-11-26 — `orca plugin shot --act` 와 `--scenario` 는 Orca 창이 숨김·최소화일 때만 된다(`orca plugin shot --help`). 사용자가 쓰는 창은 떠 있으므로 상호작용은 `act`(orca computer)로 한다.
+- 2026-12-03 — karina-cli 는 이 PC 에 없다(`karina-cli: command not found`). 조작 도구는 `orca computer` 다.
+- 2026-12-03 — `orca computer get-app-state --json` 의 값은 `result.snapshot.treeText`·`result.snapshot.disabledElementIndexes`·`result.screenshot.path`(`%TEMP%\orca-computer-use\` 아래 png — 헬퍼가 증거 폴더로 옮긴다)다. `--screenshot-dir`·`--no-state` 옵션은 없다(촬영 생략은 `--no-screenshot`).
+- 2026-12-03 — 꺼진 요소는 트리 줄에 `단추 (disabled) 앞으로` 처럼 나온다. 헬퍼는 `(disabled)` 를 이름에서 떼고 tree.txt 에 「· 비활성」 을 붙인다 — 요소를 찾을 때 이름에 `(disabled)` 를 넣지 않는다.
+- 2026-12-03 — Orca 탭 줄은 `sortable <파일 이름> 탭 닫기` 이고 그 뒤 첫 `단추 탭 닫기` 가 닫기 단추다(파일을 지운 뒤면 `<파일 이름> deleted 탭 닫기`).
 - 2026-11-26 — 편집기 입력칸 set-value 는 `verification: unverified` 로 와도 값이 들어간다 — tree.txt 의 `= 값` 으로 확인한다.
-- 2026-11-26 — 패널 `IconButton` 과 편집기 `<button disabled>` 의 꺼짐은 tree.txt 에 「· 비활성」 으로 나오지 않는다(Orca 자체 전환에만 붙는다) — 단추 활성 여부는 스크린샷의 흐린 색으로 판정한다.
+- 2026-12-03 — 편집기 `<button disabled>` 의 꺼짐도 tree.txt 에 「· 비활성」 으로 나온다(실측 `단추 ■ 중지 · 비활성` — karina-cli 때는 안 나왔다). 패널 `IconButton` 의 꺼짐은 아직 재지 않았다 — 거기서는 스크린샷의 흐린 색과 함께 본다.
 
 ## Evidence
 
 - 위치: `%TEMP%\karina-plugin\verify\renew\<run>\` — 레포 밖. 앞 실행 폴더는 지우지 않는다(세션 시작 정리가 기한으로 지운다).
-- 이름은 `NN-` 순번으로 조작 순서를 보인다. 한 장은 Orca 창 전체(접근성 캡처 `engine: print-window`)다.
+- 이름은 `NN-` 순번으로 조작 순서를 보인다. 한 장은 Orca 창 전체(`orca computer get-app-state` 촬영)다.
 - 조작 전·후를 함께 남긴다 — 마지막 화면만으로는 증명이 아니다. 판정은 스크린샷을 Read 로 한 번 열어 통과 조건과 대조하고, 글자는 `tree.txt` 로 확인한다.
 - 부수 효과는 앱 밖에서 다시 읽는다 — 원격PC 올리기는 `orca plugin dev request <루트> files.list --data '{"pcId":"<pcId>","path":"<workDir>\\renew-verify-<run>"}'` 의 파일 수·크기, 실행은 결과 폴더의 `run.json`, PC 추가는 `orca plugin dev request <루트> pcs.list`.
 - 시험 데이터: `make-data -Run <id> [-Count 1500] [-SizeKB 64]` 가 `<증거>\data\renew-verify-<run>\`(part-NNN.bin · `sub\note.txt` · 빈 폴더 `empty`)를 만든다. 진행 중 상태를 찍으려면 작은 파일을 많이(1500×64KB) 쓴다 — 개발PC 대상은 300MB 도 몇 초에 끝난다.

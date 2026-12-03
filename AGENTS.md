@@ -3,7 +3,7 @@
 ## Build & Test
 - **Build**: 없음 — Orca 가 로드할 때 `.ts`/`.tsx` 를 변환한다   - **Run (개발)**: `orca plugin dev load . --approve <지문>` (지문은 `orca plugin dev load . --json` 의 `error.data.approvalFingerprint` · 끝나면 `orca plugin dev unload .`)   - **Test**: `orca plugin validate . ; orca plugin test . ; orca plugin check .`
 - **Run (워커 요청)**: `orca plugin dev request . <method> --data '<json>'` (Run (개발) 로드 뒤)
-- **Screenshot (화면 확인)**: `orca plugin shot . --editor <file> [--act '<json>'] --width <px> --height <px> --out <png>` · `orca plugin shot . --scenario <name> --width <px> --out <png>` · `orca plugin shot local.renew-remote-test --panel renew --width <px> --act '<json>' --out <png>` (`--act`·`--scenario` 는 Orca 창이 숨김·최소화일 때만 · `--scenario` 는 `--act` 불가 · `--editor`·`--panel` 은 Run (개발) 로드 뒤) · 실제 Orca 창 조작(입력·진행 중 상태 확인): `karina-cli computer get-app-state|click|set-value --app orca --window-id <id> --json`
+- **Screenshot (화면 확인)**: `orca plugin shot . --editor <file> [--act '<json>'] --width <px> --height <px> --out <png>` · `orca plugin shot . --scenario <name> --width <px> --out <png>` · `orca plugin shot local.renew-remote-test --panel renew --width <px> --act '<json>' --out <png>` (`--act`·`--scenario` 는 Orca 창이 숨김·최소화일 때만 · `--scenario` 는 `--act` 불가 · `--editor`·`--panel` 은 Run (개발) 로드 뒤) · 실제 Orca 창 조작(입력·진행 중 상태 확인): `orca computer get-app-state|click|set-value --app orca --window-id <id> --json`
 - **Lint/Format**: 없음
 - **Release**: 없음 — 비공개, Orca 카탈로그에 올리지 않는다
 - **Verify (앱 조작)**: .claude/skills/verify-renew/

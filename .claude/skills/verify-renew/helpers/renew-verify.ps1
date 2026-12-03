@@ -21,7 +21,6 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $OutputEncoding = [Text.Encoding]::UTF8
 $Key = 'local.renew-remote-test'
-$Cli = if ($env:KARINA_CLI_COMMAND) { $env:KARINA_CLI_COMMAND } else { (Get-Command karina-cli -ErrorAction SilentlyContinue).Source }
 $VerifyBase = Join-Path $env:TEMP 'karina-plugin\verify\renew'
 
 function Out-Json($o) { $o | ConvertTo-Json -Depth 8 -Compress }
@@ -33,36 +32,40 @@ function Load-Run {
   Get-Content $f -Raw | ConvertFrom-Json
 }
 function Save-Run($r) { $r | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 (Join-Path (RunDir) 'run.json') }
-function Orca-Json([string[]]$a) {
-  $raw = & orca @a --json 2>&1 | Out-String
+function Orca-Json([string[]]$a, [string]$stdin) {
+  $raw = if ($stdin) { $stdin | & orca @a --json 2>&1 | Out-String } else { & orca @a --json 2>&1 | Out-String }
   $code = $LASTEXITCODE
   try { $j = $raw | ConvertFrom-Json } catch { $j = $null }
   [pscustomobject]@{ code = $code; json = $j; raw = $raw }
 }
-function Karina([string[]]$a, [string]$stdin) {
-  if (-not $Cli) { Fail 'karina-cli 를 찾지 못했다 — KARINA_CLI_COMMAND 또는 PATH 의 karina-cli 가 필요하다' }
-  $raw = if ($stdin) { $stdin | & $Cli @a --json 2>&1 | Out-String } else { & $Cli @a --json 2>&1 | Out-String }
-  $raw | ConvertFrom-Json
+function Computer([string]$verb, [string[]]$a, [string]$stdin) {
+  $r = Orca-Json (@('computer', $verb, '--app', 'orca', '--session', "renew-verify-$Run") + $a) $stdin
+  if (-not $r.json) { return [pscustomobject]@{ ok = $false; err = "orca computer $verb 출력이 JSON 이 아니다: $($r.raw.Trim())"; result = $null } }
+  $err = if ($r.json.ok) { $null } else { "$($r.json.error.code) $($r.json.error.message)" }
+  [pscustomobject]@{ ok = [bool]$r.json.ok; err = $err; result = $r.json.result }
 }
 function Plugin-Row {
   $r = Orca-Json @('plugin', 'list')
   $r.json.result.plugins | Where-Object { $_.pluginKey -eq $Key } | Select-Object -First 1
 }
 function Orca-Window {
-  $w = Karina @('computer', 'list-windows', '--app', 'orca')
-  $w.windows | Where-Object { $_.title -eq 'Orca' } | Sort-Object zIndex -Descending | Select-Object -First 1
+  $w = Orca-Json @('computer', 'list-windows', '--app', 'orca')
+  $w.json.result.windows | Where-Object { $_.title -eq 'Orca' -and -not $_.isMinimized } | Select-Object -First 1
 }
 function Porcelain([string]$root) { (git -C $root status --porcelain --untracked-files=all | Where-Object { $_ -notmatch '^\?\? \.orca/' }) -join "`n" }
 function Content-Hash([string]$root) { (Orca-Json @('plugin', 'inspect', $root)).json.result.contentHash }
 
-function Parse-Tree([string]$text) {
+function Parse-Tree($snap) {
+  $off = @($snap.disabledElementIndexes)
   $i = 0
-  foreach ($line in ($text -split "`n")) {
+  foreach ($line in ($snap.treeText -split "`n")) {
     if ($line -match '^(\t*)(\d+) (.*)$') {
       $depth = $Matches[1].Length; $index = [int]$Matches[2]; $body = $Matches[3]
       $value = if ($body -match ', Value: (.*?)(, Secondary Actions:.*)?$') { $Matches[1] } else { $null }
       $head = ($body -replace ', Value: .*$', '') -replace ', Secondary Actions:.*$', ''
-      [pscustomobject]@{ pos = $i; depth = $depth; index = $index; head = $head; value = $value }
+      $disabled = ($off -contains $index) -or $head.Contains(' (disabled) ')
+      $head = $head.Replace(' (disabled) ', ' ')
+      [pscustomobject]@{ pos = $i; depth = $depth; index = $index; head = $head; value = $value; disabled = $disabled }
       $i++
     }
   }
@@ -100,20 +103,27 @@ function Find-Node($nodes, $sel) {
   $hits[$nth]
 }
 function Observe([string]$win, [switch]$Shot) {
-  $a = @('computer', 'get-app-state', '--app', 'orca', '--window-id', $win, '--restore-window')
-  if ($Shot) { $a += @('--screenshot-dir', (RunDir)) } else { $a += '--no-screenshot' }
-  $o = Karina $a
-  if (-not $o.ok) { Fail "get-app-state 실패: $($o.code) $($o.error)" }
-  $o
+  $a = @('--window-id', $win, '--max-elements', '1200')
+  if (-not $Shot) { $a += '--no-screenshot' }
+  $o = Computer 'get-app-state' $a
+  if (-not $o.ok) { Fail "get-app-state 실패: $($o.err)" }
+  $o.result
+}
+function Act([string]$verb, [string]$win, [string[]]$a, [string]$stdin) {
+  Computer $verb (@('--window-id', $win, '--restore-window', '--no-screenshot') + $a) $stdin
+}
+function Tree-Lines($nodes) {
+  ($nodes | ForEach-Object { "$($_.index) $($_.head)$(if ($_.disabled) { ' · 비활성' })$(if ($null -ne $_.value) { " = $($_.value)" })" }) -join "`n"
 }
 
 switch ($Command) {
   'help' {
     @'
-renew-verify.ps1 — Remote PowerShell Commands 플러그인 검증 제어 CLI (pwsh 7). 모든 출력은 JSON 한 줄.
+renew-verify.ps1 — Remote PowerShell Commands 플러그인 검증 제어 CLI (pwsh 7 · 조작 도구 orca computer). 모든 출력은 JSON 한 줄.
 
   launch    -Root <레포> [-Run <id>] [-Pc <pcId>] [-Approve <지문>]
-            dev 플러그인 로드·준비 판정·실행 기록 · -Pc 는 원격에 쓰는 시나리오의 대상 PC(cleanup 이 그 PC 를 정리)
+            dev 플러그인 로드(orca plugin dev load)·준비 판정(워커 ping)·실행 기록 · -Pc 는 원격에 쓰는 시나리오의 대상 PC(cleanup 이 그 PC 를 정리)
+            exit 1 + fingerprint 면 승인 필요 — 사용자 승인 뒤 -Approve <지문> 으로 다시
   doctor    -Run <id>                                  이 인스턴스를 조작해도 되는가(읽기 전용)
   open-set  -Run <id> -Name <이름> [-From <.renewtest>] 세트 사본 .orca/verify/renew-verify-sets/<id>-<이름>.renewtest 를 편집기로 연다
   make-data -Run <id> [-Count 120] [-SizeKB 512]        올리기 원본 폴더 renew-verify-<id> 를 만든다
@@ -126,13 +136,14 @@ renew-verify.ps1 — Remote PowerShell Commands 플러그인 검증 제어 CLI (
 act 단계(JSON 배열):
   {"click":{"name":"파일","role":"단추"}}                  이름·역할(트리의 한글 역할어 앞부분)·nth
   {"set":{"role":"편집","after":"원격 경로"},"value":"C:\\RenewTest"}   after = 앞에 오는 라벨
-  {"choose":{"role":"콤보 상자","nth":0},"key":"Up"}       select 는 click → 0.4초 → 키 → Return (Home·End 는 안 먹는다 — Up·Down)
+  {"choose":{"role":"콤보 상자","nth":0},"key":"Up"}       select 는 click → 0.4초 → 키 → Return (Up·Down)
   {"drag":{"name":"마무리","role":"텍스트"},"to":{"name":"준비","role":"텍스트"}}   from 요소를 to 요소 위로 끌어 놓는다
   {"key":"Return"}  {"sleep":500}
   {"wait":"올리기 완료","timeoutMs":60000}                 범위 안 이름·값에 그 문자열이 나올 때까지
   {"wait":" · part-","shot":true}                          마지막 단계면 그 순간의 화면이 증거(지나가는 상태용)
+tree.txt 줄: "<요소 번호> <역할> <이름>[ · 비활성][ = 값]"
 예:
-  pwsh -NoProfile -File renew-verify.ps1 act -Run 20261126-101500 -Name 01-files-tab -Steps '[{"click":{"name":"파일","role":"단추"}}]'
+  pwsh -NoProfile -File renew-verify.ps1 act -Run 20261203-101500 -Name 01-files-tab -Steps '[{"click":{"name":"파일","role":"단추"}}]'
 '@
   }
 
@@ -141,12 +152,12 @@ act 단계(JSON 배열):
     $Root = (Resolve-Path $Root).Path
     if (-not $Run) { $Run = Get-Date -Format 'yyyyMMdd-HHmmss' }
     $win = Orca-Window
-    if (-not $win) { Fail 'Orca 창이 없다 — 사용자의 Orca 를 띄워 달라고 한다(이 스킬은 Orca 를 띄우거나 끄지 않는다)' }
+    if (-not $win) { Fail 'Orca 창이 없거나 최소화돼 있다 — 사용자에게 Orca 를 띄워 달라고 한다(이 스킬은 Orca 를 띄우거나 끄지 않는다)' }
     $before = Plugin-Row
     $a = @('plugin', 'dev', 'load', $Root); if ($Approve) { $a += @('--approve', $Approve) }
     $r = Orca-Json $a
-    if ($r.code -eq 3) { Fail '플러그인 승인 필요 — 사용자에게 지문을 보이고 승인받은 뒤 -Approve 로 다시 launch' @{ fingerprint = $r.json.error.data.approvalFingerprint } }
-    if ($r.code -ne 0) { Fail "dev load 실패(exit $($r.code))" @{ raw = $r.raw } }
+    if ($r.json.error.code -eq 'approval_required') { Fail '플러그인 승인 필요 — 사용자에게 지문을 보이고 승인받은 뒤 -Approve 로 다시 launch' @{ fingerprint = $r.json.error.data.approvalFingerprint } }
+    if ($r.code -ne 0 -or -not $r.json.ok) { Fail "dev load 실패(exit $($r.code))" @{ raw = $r.raw } }
     if ($r.json.result.path -ne $Root) { Fail "다른 폴더가 같은 키로 로드돼 있다: $($r.json.result.path)" }
     $deadline = (Get-Date).AddSeconds(30); $ping = $null
     while ((Get-Date) -lt $deadline) {
@@ -168,15 +179,15 @@ act 단계(JSON 배열):
   'doctor' {
     $r = Load-Run
     $checks = [ordered]@{}
-    & $Cli skills get karina-computer-use *> $null; $checks.cli = ($LASTEXITCODE -eq 0)
-    $win = Orca-Window; $checks.orcaWindow = ($win -and [string]$win.id -eq $r.windowId)
-    $row = Plugin-Row; $checks.pluginRunning = ($row -and $row.isDev -and $row.status -eq 'running' -and -not $row.needsReconsent)
+    $cap = Orca-Json @('computer', 'capabilities'); $checks.cli = [bool]($cap.code -eq 0 -and $cap.json.result.supports.actions.click)
+    $win = Orca-Window; $checks.orcaWindow = [bool]($win -and [string]$win.id -eq $r.windowId)
+    $row = Plugin-Row; $checks.pluginRunning = [bool]($row -and $row.isDev -and $row.status -eq 'running' -and -not $row.needsReconsent)
     $p = Orca-Json @('plugin', 'dev', 'request', $r.root, 'ping'); $checks.workerPing = ($p.code -eq 0)
     $checks.'build-matches-head' = ((git -C $r.root rev-parse HEAD) -eq $r.head)
     $checks.'tree-unchanged-since-launch' = ((Porcelain $r.root) -eq $r.porcelain)
     $checks.'content-hash-unchanged-since-launch' = ((Content-Hash $r.root) -eq $r.contentHash)
     $ok = -not ($checks.Values -contains $false)
-    $hint = if ($ok) { $null } elseif (-not $checks.orcaWindow) { 'Orca 창 id 가 바뀌었다 — cleanup 뒤 launch' } else { '거짓 항목이 있으면 cleanup 뒤 launch 를 다시 한다' }
+    $hint = if ($ok) { $null } elseif (-not $checks.orcaWindow) { 'Orca 창 id 가 바뀌었거나 최소화됐다 — cleanup 뒤 launch' } else { '거짓 항목이 있으면 cleanup 뒤 launch 를 다시 한다' }
     Out-Json @{ ok = $ok; run = $r.run; checks = $checks; hint = $hint }
   }
 
@@ -191,7 +202,7 @@ act 단계(JSON 배열):
     if ($o.code -ne 0) { Fail 'orca plugin open 실패' @{ raw = $o.raw } }
     $deadline = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $deadline) {
-      $nodes = Parse-Tree (Observe $r.windowId).snapshot.treeText
+      $nodes = Parse-Tree (Observe $r.windowId).snapshot
       if (@(Scope-Nodes $nodes).Count -gt 5) { Out-Json @{ ok = $true; file = $dst }; return }
       Start-Sleep -Milliseconds 500
     }
@@ -213,6 +224,7 @@ act 단계(JSON 배열):
   'act' {
     $r = Load-Run
     if (-not $Name) { Fail '-Name NN-이름 이 필요하다' }
+    $w = $r.windowId
     $list = if ($Steps) { @($Steps | ConvertFrom-Json) } else { @() }
     $results = @(); $final = $null
     foreach ($s in $list) {
@@ -220,15 +232,15 @@ act 단계(JSON 배열):
       try {
         if ($null -ne $s.sleep) { Start-Sleep -Milliseconds ([int]$s.sleep); $res.ok = $true }
         elseif ($s.key -and -not $s.choose) {
-          $o = Karina @('computer', 'press-key', '--app', 'orca', '--window-id', $r.windowId, '--key', $s.key, '--restore-window', '--no-state')
-          $res.ok = [bool]$o.ok; if (-not $o.ok) { $res.error = "$($o.code) $($o.error)" }
+          $o = Act 'press-key' $w @('--key', $s.key)
+          $res.ok = $o.ok; if (-not $o.ok) { $res.error = $o.err }
         }
         elseif ($s.wait) {
           $limit = if ($s.timeoutMs) { [int]$s.timeoutMs } else { 10000 }
           $deadline = (Get-Date).AddMilliseconds($limit); $res.ok = $false
           while ((Get-Date) -lt $deadline) {
-            $obs = if ($s.shot) { Observe $r.windowId -Shot } else { Observe $r.windowId }
-            $nodes = Scope-Nodes (Parse-Tree $obs.snapshot.treeText)
+            $obs = if ($s.shot) { Observe $w -Shot } else { Observe $w }
+            $nodes = Scope-Nodes (Parse-Tree $obs.snapshot)
             if ($nodes | Where-Object { ($_.head + ' ' + $_.value).Contains($s.wait) }) { $res.ok = $true; if ($s.shot) { $final = $obs }; break }
             if ($s.shot -and $obs.screenshot.path) { Remove-Item -LiteralPath $obs.screenshot.path -ErrorAction SilentlyContinue }
             Start-Sleep -Milliseconds 300
@@ -237,7 +249,7 @@ act 단계(JSON 배열):
         }
         else {
           $sel = if ($s.click) { $s.click } elseif ($s.set) { $s.set } elseif ($s.choose) { $s.choose } elseif ($s.drag) { $s.drag } else { throw '알 수 없는 단계 — click·set·choose·drag·key·wait·sleep 중 하나' }
-          $nodes = Scope-Nodes (Parse-Tree (Observe $r.windowId).snapshot.treeText)
+          $nodes = Scope-Nodes (Parse-Tree (Observe $w).snapshot)
           $n = Find-Node $nodes $sel
           if (-not $n) { throw "요소를 찾지 못했다: $($sel | ConvertTo-Json -Compress) — 범위($Scope) 트리를 tree.txt 로 본다" }
           $res.element = "$($n.index) $($n.head)"
@@ -245,31 +257,31 @@ act 단계(JSON 배열):
             $t = Find-Node $nodes $s.to
             if (-not $t) { throw "끌어 놓을 요소를 찾지 못했다: $($s.to | ConvertTo-Json -Compress)" }
             $res.element += " → $($t.index) $($t.head)"
-            $o = Karina @('computer', 'drag', '--app', 'orca', '--window-id', $r.windowId, '--from-element-index', [string]$n.index, '--to-element-index', [string]$t.index, '--restore-window', '--no-state')
+            $o = Act 'drag' $w @('--from-element-index', [string]$n.index, '--to-element-index', [string]$t.index)
           } elseif ($s.set) {
-            $o = Karina @('computer', 'set-value', '--app', 'orca', '--window-id', $r.windowId, '--element-index', [string]$n.index, '--value-stdin', '--no-state') ([string]$s.value)
+            $o = Act 'set-value' $w @('--element-index', [string]$n.index, '--value-stdin') ([string]$s.value)
           } else {
-            $o = Karina @('computer', 'click', '--app', 'orca', '--window-id', $r.windowId, '--element-index', [string]$n.index, '--restore-window', '--no-state')
+            $o = Act 'click' $w @('--element-index', [string]$n.index)
             if ($o.ok -and $s.choose) {
               Start-Sleep -Milliseconds 400
-              $o = Karina @('computer', 'press-key', '--app', 'orca', '--window-id', $r.windowId, '--key', $s.key, '--restore-window', '--no-state')
-              if ($o.ok) { $o = Karina @('computer', 'press-key', '--app', 'orca', '--window-id', $r.windowId, '--key', 'Return', '--restore-window', '--no-state') }
+              $o = Act 'press-key' $w @('--key', $s.key)
+              if ($o.ok) { $o = Act 'press-key' $w @('--key', 'Return') }
             }
           }
-          $res.ok = [bool]$o.ok; $res.verification = $o.action.verification.state
-          if (-not $o.ok) { $res.error = "$($o.code) $($o.error)" }
+          $res.ok = $o.ok
+          if (-not $o.ok) { $res.error = $o.err }
         }
       } catch { $res.ok = $false; $res.error = $_.Exception.Message }
       $results += [pscustomobject]$res
       if (-not $res.ok) { break }
     }
-    if (-not $final -or -not ($results[-1].step -like '*"shot":true*')) { $final = Observe $r.windowId -Shot }
+    if (-not $final -or -not ($results[-1].step -like '*"shot":true*')) { $final = Observe $w -Shot }
     $png = Join-Path (RunDir) "$Name.png"
-    if ($final.screenshot.path) { Move-Item -Force $final.screenshot.path $png }
+    if ($final.screenshot.path) { Move-Item -Force $final.screenshot.path $png } else { $png = $null }
     $treeFile = Join-Path (RunDir) "$Name.tree.txt"
-    (Scope-Nodes (Parse-Tree $final.snapshot.treeText) | ForEach-Object { "$($_.index) $($_.head)$(if ($null -ne $_.value) { " = $($_.value)" })" }) -join "`n" | Set-Content -Encoding utf8 $treeFile
+    Tree-Lines (Scope-Nodes (Parse-Tree $final.snapshot)) | Set-Content -Encoding utf8 $treeFile
     $allOk = -not ($results | Where-Object { -not $_.ok })
-    Out-Json @{ ok = [bool]$allOk; name = $Name; png = $png; width = $final.screenshot.width; height = $final.screenshot.height; engine = $final.screenshotStatus.metadata.engine; tree = $treeFile; steps = $results }
+    Out-Json @{ ok = [bool]$allOk; name = $Name; png = $png; width = $final.screenshot.width; height = $final.screenshot.height; screenshot = $final.screenshotStatus.state; tree = $treeFile; steps = $results }
   }
 
   'shot' {
@@ -301,12 +313,16 @@ act 단계(JSON 배열):
         switch ($p.kind) {
           'tab' {
             $Scope = 'window'
-            $nodes = @(Parse-Tree (Observe $r.windowId).snapshot.treeText)
-            $tab = $nodes | Where-Object { $_.head -like "* $($p.name) 탭 닫기" } | Select-Object -First 1
-            if ($tab) {
-              $btn = $nodes | Where-Object { $_.pos -gt $tab.pos -and $_.head -eq '단추 탭 닫기' } | Select-Object -First 1
-              if ($btn) { $null = Karina @('computer', 'click', '--app', 'orca', '--window-id', $r.windowId, '--element-index', [string]$btn.index, '--restore-window', '--no-state') }
-            }
+            $findTab = { @(Parse-Tree (Observe $r.windowId).snapshot) | Where-Object { $_.head -like "sortable *$($p.name)* 탭 닫기*" } | Select-Object -First 1 }
+            $nodes = @(Parse-Tree (Observe $r.windowId).snapshot)
+            $tab = $nodes | Where-Object { $_.head -like "sortable *$($p.name)* 탭 닫기*" } | Select-Object -First 1
+            if (-not $tab) { $p.note = '열린 탭이 없다'; break }
+            $btn = $nodes | Where-Object { $_.pos -gt $tab.pos -and $_.head -like '단추 탭 닫기*' } | Select-Object -First 1
+            if (-not $btn) { throw "탭의 「탭 닫기」 단추를 찾지 못했다: $($p.name)" }
+            $o = Act 'click' $r.windowId @('--element-index', [string]$btn.index)
+            if (-not $o.ok) { throw "탭을 닫지 못했다: $($o.err)" }
+            Start-Sleep -Milliseconds 500
+            if (& $findTab) { throw "「탭 닫기」 뒤에도 탭이 남아 있다: $($p.name)" }
           }
           'set' { if (Test-Path $p.path) { Remove-Item -LiteralPath $p.path -Force } }
           'dir' {
