@@ -1,6 +1,6 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { readFileSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { parseSet, type Command, type CommandSet } from './domain/commandSet'
@@ -509,6 +509,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     const ws = workspaces.find((w) => w.id === ctx.workspaceId)
     if (!ws) return { workspaceId: ctx.workspaceId, root: null, files: [] }
     return { workspaceId: ws.id, root: ws.path, files: (await findSets(ws.path)).sort() }
+  })
+  orca.panels.handle('sets.remove', async ({ path }: { path: string }) => {
+    const ctx = await orca.host.call('workspace.readContext', {})
+    if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없다')
+    const { workspaces } = await orca.host.call('workspace.list', {})
+    const ws = workspaces.find((w) => w.id === ctx.workspaceId)
+    if (!ws || !(await findSets(ws.path)).includes(path)) throw new Error(`작업 폴더에 ${path} 가 없다`)
+    await unlink(join(ws.path, path))
+    return { ok: true }
   })
   orca.panels.handle('sets.open', async ({ path }: { path: string }) => {
     const ctx = await orca.host.call('workspace.readContext', {})

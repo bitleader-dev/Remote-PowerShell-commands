@@ -36,6 +36,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
         return { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }
       },
       'sets.open': record('sets.open'),
+      'sets.remove': record('sets.remove'),
       'pcs.defaultKeyPath': () => ({ path: 'C:\\Users\\tester\\.ssh\\remote-ps_ed25519' }),
       'help.open': record('help.open'),
       'setup.openFolder': record('setup.openFolder'),
@@ -60,6 +61,20 @@ test('원격PC 목록과 연결·실행 상태, 세트 목록이 보이고 개�
   assert.ok(view.find({ text: '실행 중' }))
   assert.ok(view.find({ text: 'samples/smoke.remoteps' }))
   assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('세트 삭제 단추는 「삭제 확인」 을 눌러야 sets.remove 를 부르고 「취소」 는 아무것도 지우지 않는다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ label: 'samples/smoke.remoteps 삭제' })
+  assert.equal(calls.filter((c) => c.name === 'sets.remove').length, 0)
+  await view.press({ role: 'button', text: '취소' })
+  assert.ok(!view.find({ text: '삭제 확인' }))
+  await view.press({ label: 'samples/smoke.remoteps 삭제' })
+  await view.press({ role: 'button', text: '삭제 확인' })
+  assert.deepEqual(calls.filter((c) => c.name === 'sets.remove').map((c) => c.input), [{ path: 'samples/smoke.remoteps' }])
+  assert.ok(view.find({ text: 'samples/smoke.remoteps 를 지웠다' }))
   await view.unmount()
 })
 

@@ -6,8 +6,6 @@ import {
   Card,
   IconButton,
   Input,
-  List,
-  ListItem,
   plugin,
   RadioGroup,
   read,
@@ -58,6 +56,7 @@ const formOpen = atom(false)
 const editingId = atom<string | null>(null)
 const form = atom({ ...EMPTY_FORM })
 const defaultKeyPath = atom('')
+const confirmSet = atom<string | null>(null)
 const message = atom<{ tone: 'success' | 'danger' | 'neutral'; text: string } | null>(null)
 
 const request = <T,>(name: string, input?: unknown) => plugin.request(name as never, input as never) as unknown as Promise<T>
@@ -182,6 +181,36 @@ async function removePc(pc: PcRow): Promise<void> {
   await request('pcs.remove', { id: pc.id })
   set(message, { tone: 'neutral', text: `${pc.name} 를 지웠다` })
   await refresh()
+}
+
+async function removeSet(path: string): Promise<void> {
+  set(confirmSet, null)
+  await request('sets.remove', { path })
+  set(message, { tone: 'neutral', text: `${path} 를 지웠다` })
+  await refresh()
+}
+
+function SetRow({ path }: { path: string }) {
+  const confirming = read(confirmSet) === path
+  return (
+    <Row justify="between" align="center">
+      <Button variant="ghost" icon="file" onPress={() => guarded(() => request('sets.open', { path }))}>
+        {path}
+      </Button>
+      {confirming ? (
+        <Row gap="xs">
+          <Button size="sm" variant="ghost" onPress={() => set(confirmSet, null)}>
+            취소
+          </Button>
+          <Button size="sm" tone="danger" onPress={() => guarded(() => removeSet(path))}>
+            삭제 확인
+          </Button>
+        </Row>
+      ) : (
+        <IconButton icon="delete" label={`${path} 삭제`} variant="ghost" tone="danger" onPress={() => set(confirmSet, path)} />
+      )}
+    </Row>
+  )
 }
 
 export function setup(ctx: PanelContext): void {
@@ -336,11 +365,11 @@ export default function Panel() {
       ) : s.files.length === 0 ? (
         <Text muted>작업 폴더에 .remoteps 가 없다. 탭 바 ＋ 메뉴의 「새 원격 명령 세트」 로 만든다.</Text>
       ) : (
-        <List label="명령 세트">
+        <Stack gap="xs">
           {s.files.map((f) => (
-            <ListItem title={f} icon="file" onPress={() => guarded(() => request('sets.open', { path: f }))} />
+            <SetRow path={f} />
           ))}
-        </List>
+        </Stack>
       )}
     </Stack>
   )

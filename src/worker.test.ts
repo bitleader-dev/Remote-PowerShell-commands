@@ -1,5 +1,5 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Command } from './domain/commandSet'
@@ -181,6 +181,24 @@ test('sets.list 는 작업 폴더의 .remoteps 만 돌려주고 node_modules 는
   assert.deepEqual(r.files.sort(), ['a.remoteps', 'tests/b.remoteps'])
   await worker.request('sets.open', { path: 'tests/b.remoteps' })
   assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: 'tests/b.remoteps' }])
+  await worker.deactivate()
+})
+
+test('sets.remove 는 작업 폴더의 세트 파일만 지우고, 목록에 없는 경로는 거부한다', async () => {
+  writeFileSync(join(workspace, 'gone.remoteps'), '{}')
+  const host = mockHost({
+    results: {
+      'workspace.readContext': { workspaceId: 'ws1', branch: 'main', displayName: 'ws', terminals: [] },
+      'workspace.list': { workspaces: [{ id: 'ws1', kind: 'folder', name: 'ws', path: workspace, branch: null, hostId: 'local' }], truncated: false }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  await worker.request('sets.remove', { path: 'gone.remoteps' })
+  assert.equal(existsSync(join(workspace, 'gone.remoteps')), false)
+  await assert.rejects(worker.request('sets.remove', { path: 'tests/readme.md' }), /작업 폴더에 tests\/readme.md 가 없다/)
+  await assert.rejects(worker.request('sets.remove', { path: '../ws/a.remoteps' }))
+  assert.equal(existsSync(join(workspace, 'tests', 'readme.md')), true)
+  assert.equal(existsSync(join(workspace, 'a.remoteps')), true)
   await worker.deactivate()
 })
 
