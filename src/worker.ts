@@ -141,6 +141,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     return pc
   }
 
+  async function workspaceOf(workspaceId?: string) {
+    const id = workspaceId ?? (await orca.host.call('workspace.readContext', {}))?.workspaceId
+    if (!id) return { id: null, ws: undefined }
+    const { workspaces } = await orca.host.call('workspace.list', {})
+    return { id, ws: workspaces.find((w) => w.id === id) }
+  }
+
   async function openNew(pcId: string): Promise<PcSession> {
     const pc = await requirePc(pcId)
     const s = await deps.openSession(pc, await pcs.password(pc.id))
@@ -511,36 +518,28 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('sets.list', async () => {
-    const ctx = await orca.host.call('workspace.readContext', {})
-    if (!ctx?.workspaceId) return { workspaceId: null, root: null, files: [] }
-    const { workspaces } = await orca.host.call('workspace.list', {})
-    const ws = workspaces.find((w) => w.id === ctx.workspaceId)
-    if (!ws) return { workspaceId: ctx.workspaceId, root: null, files: [] }
+    const { id, ws } = await workspaceOf()
+    if (!ws) return { workspaceId: id, root: null, files: [] }
     const files = (await findSets(ws.path)).sort()
     return { workspaceId: ws.id, root: ws.path, files, locked: files.filter((f) => isPluginFile(ws.path, f)) }
   })
-  orca.panels.handle('sets.remove', async ({ path }: { path: string }) => {
-    const ctx = await orca.host.call('workspace.readContext', {})
-    if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없다')
-    const { workspaces } = await orca.host.call('workspace.list', {})
-    const ws = workspaces.find((w) => w.id === ctx.workspaceId)
+  orca.panels.handle('sets.remove', async ({ path, workspaceId }: { path: string; workspaceId?: string }) => {
+    const { id, ws } = await workspaceOf(workspaceId)
+    if (!id) throw new Error('열린 작업 폴더가 없다')
     if (!ws || !(await findSets(ws.path)).includes(path)) throw new Error(`작업 폴더에 ${path} 가 없다`)
     if (isPluginFile(ws.path, path)) throw new Error(`${path} 는 이 플러그인의 파일이라 지울 수 없다`)
     await unlink(join(ws.path, path))
     return { ok: true }
   })
-  orca.panels.handle('sets.open', async ({ path }: { path: string }) => {
-    const ctx = await orca.host.call('workspace.readContext', {})
-    if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없다')
-    await orca.host.call('editor.open', { workspaceId: ctx.workspaceId, path })
+  orca.panels.handle('sets.open', async ({ path, workspaceId }: { path: string; workspaceId?: string }) => {
+    const { ws } = await workspaceOf(workspaceId)
+    if (!ws) throw new Error('열린 작업 폴더가 없다')
+    await orca.host.call('editor.open', { workspaceId: ws.id, path })
     return { ok: true }
   })
 
   orca.panels.handle('help.open', async () => {
-    const ctx = await orca.host.call('workspace.readContext', {})
-    if (!ctx?.workspaceId) throw new Error('열린 작업 폴더가 없다. Orca 에서 작업 폴더를 연 뒤 다시 누른다.')
-    const { workspaces } = await orca.host.call('workspace.list', {})
-    const ws = workspaces.find((w) => w.id === ctx.workspaceId)
+    const { ws } = await workspaceOf()
     if (!ws) throw new Error('열린 작업 폴더가 없다. Orca 에서 작업 폴더를 연 뒤 다시 누른다.')
     if (ws.hostId !== 'local') throw new Error('원격 작업 폴더에는 도움말 사본을 만들 수 없다. 개발PC의 작업 폴더를 연 뒤 다시 누른다.')
     const path = await writeHelpCopy(ws.path)

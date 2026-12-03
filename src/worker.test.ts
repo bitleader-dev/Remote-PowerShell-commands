@@ -203,6 +203,36 @@ test('sets.remove 는 작업 폴더의 세트 파일만 지우고, 목록에 없
   await worker.deactivate()
 })
 
+test('sets.open·sets.remove 는 포커스가 다른 작업 폴더여도 입력 workspaceId 의 폴더로 경로를 푼다', async () => {
+  const other = join(root, 'ws-other')
+  mkdirSync(other, { recursive: true })
+  writeFileSync(join(workspace, 'same.remoteps'), '{}')
+  writeFileSync(join(other, 'same.remoteps'), '{}')
+  const host = mockHost({
+    results: {
+      'workspace.readContext': { workspaceId: 'ws2', branch: 'main', displayName: 'other', terminals: [] },
+      'workspace.list': {
+        workspaces: [
+          { id: 'ws1', kind: 'folder', name: 'ws', path: workspace, branch: null, hostId: 'local' },
+          { id: 'ws2', kind: 'folder', name: 'other', path: other, branch: null, hostId: 'local' }
+        ],
+        truncated: false
+      },
+      'editor.open': { opened: true }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  await worker.request('sets.open', { path: 'tests/b.remoteps', workspaceId: 'ws1' })
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: 'tests/b.remoteps' }])
+  await worker.request('sets.remove', { path: 'same.remoteps', workspaceId: 'ws1' })
+  assert.equal(existsSync(join(workspace, 'same.remoteps')), false)
+  assert.equal(existsSync(join(other, 'same.remoteps')), true)
+  await assert.rejects(worker.request('sets.open', { path: 'a.remoteps', workspaceId: 'gone' }), /작업 폴더/)
+  await assert.rejects(worker.request('sets.remove', { path: 'a.remoteps', workspaceId: 'gone' }), /작업 폴더/)
+  assert.equal(existsSync(join(workspace, 'a.remoteps')), true)
+  await worker.deactivate()
+})
+
 test('작업 폴더가 플러그인 폴더면 플러그인 파일(새 세트 템플릿 등)은 locked 로 내고 sets.remove 가 거부한다', async () => {
   const pluginRoot = fileURLToPath(new URL('..', import.meta.url))
   const host = mockHost({

@@ -81,7 +81,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `pcs.add` | `{pc:{name,host,user,workDir,transport:'ssh',keyPath}}` | 저장된 PC | SSH 만 CLI 로 — 3절 |
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 · 그 PC 가 실행 중이면 오류로 거부한다 |
 | `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.remoteps` 상대 경로 |
-| `sets.open` | `{path}` | `{ok}` | 그 세트를 Orca 편집기 탭으로 연다(사용자에게 보여줄 때) |
+| `sets.open` | `{path,workspaceId?}` | `{ok}` | 그 세트를 Orca 편집기 탭으로 연다(사용자에게 보여줄 때) · `workspaceId` 는 `sets.list` 가 준 값 — 없으면 지금 연 작업 폴더 |
 | `run.start` | `{pcId,setText,allowSmartAppControl?}` | `{ok:true,runId}` 또는 `{ok:false,errors}` · 스마트 앱 컨트롤이 켜진 PC 면 `{ok:false,smartAppControl:'on',errors}` | `setText` 는 세트 파일 **내용**(문자열). 바로 돌아온다 · 켜진 PC 는 `allowSmartAppControl:true` 일 때만 시작한다 |
 | `run.status` | `{pcId}` | 실행 상태 또는 `null` | 8절 |
 | `run.stop` | `{pcId}` | `{ok}` | 지금 명령을 끊고 멈춘다 |
