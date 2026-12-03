@@ -46,6 +46,7 @@ interface SetList {
   workspaceId: string | null
   root: string | null
   files: string[]
+  locked?: string[]
 }
 
 const EMPTY_FORM = { name: '', host: '', user: '', password: '', workDir: 'C:\\RemotePs', transport: 'winrm', keyPath: '' }
@@ -190,8 +191,8 @@ async function removeSet(path: string): Promise<void> {
   await refresh()
 }
 
-function SetRow({ path }: { path: string }) {
-  const confirming = read(confirmSet) === path
+function SetRow({ path, locked }: { path: string; locked: boolean }) {
+  const confirming = !locked && read(confirmSet) === path
   return (
     <Row justify="between" align="center">
       <Button variant="ghost" icon="file" onPress={() => guarded(() => request('sets.open', { path }))}>
@@ -207,7 +208,15 @@ function SetRow({ path }: { path: string }) {
           </Button>
         </Row>
       ) : (
-        <IconButton icon="delete" label={`${path} 삭제`} variant="ghost" tone="danger" onPress={() => set(confirmSet, path)} />
+        <IconButton
+          icon="delete"
+          label={`${path} 삭제`}
+          tooltip={locked ? '이 플러그인의 파일이라 지울 수 없다' : undefined}
+          variant="ghost"
+          tone="danger"
+          disabled={locked}
+          onPress={() => set(confirmSet, path)}
+        />
       )}
     </Row>
   )
@@ -367,7 +376,7 @@ export default function Panel() {
       ) : (
         <Stack gap="xs">
           {s.files.map((f) => (
-            <SetRow path={f} />
+            <SetRow path={f} locked={s.locked?.includes(f) ?? false} />
           ))}
         </Stack>
       )}

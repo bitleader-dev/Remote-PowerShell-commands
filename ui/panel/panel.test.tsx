@@ -78,6 +78,21 @@ test('세트 삭제 단추는 「삭제 확인」 을 눌러야 sets.remove 를 
   await view.unmount()
 })
 
+test('플러그인 파일(locked) 세트는 삭제 단추가 꺼져 있다', async () => {
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [],
+      'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: ['mine.remoteps', 'samples/new.remoteps'], locked: ['samples/new.remoteps'] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'stopped' })
+    }
+  })
+  const view = await mount(panel, { host })
+  assert.equal(view.find({ label: 'samples/new.remoteps 삭제' })?.disabled, true)
+  assert.equal(view.find({ label: 'mine.remoteps 삭제' })?.disabled, false)
+  await view.unmount()
+})
+
 test('연결된 PC 카드(실행 중 포함)에 스마트 앱 컨트롤 배지가 보이고, 연결 안 된 PC 에는 없다', async () => {
   const view = await mount(panel, { host: hostWith([]) })
   assert.ok(view.find({ text: '스마트 앱 컨트롤: 켬' }), '테스트 1 켬')

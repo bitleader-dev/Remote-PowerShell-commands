@@ -2,6 +2,7 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Command } from './domain/commandSet'
 import type { ExecHandle, Executor, PollResult } from './domain/runner'
 import type { PcSession } from './infra/sessions'
@@ -199,6 +200,23 @@ test('sets.remove 는 작업 폴더의 세트 파일만 지우고, 목록에 없
   await assert.rejects(worker.request('sets.remove', { path: '../ws/a.remoteps' }))
   assert.equal(existsSync(join(workspace, 'tests', 'readme.md')), true)
   assert.equal(existsSync(join(workspace, 'a.remoteps')), true)
+  await worker.deactivate()
+})
+
+test('작업 폴더가 플러그인 폴더면 플러그인 파일(새 세트 템플릿 등)은 locked 로 내고 sets.remove 가 거부한다', async () => {
+  const pluginRoot = fileURLToPath(new URL('..', import.meta.url))
+  const host = mockHost({
+    results: {
+      'workspace.readContext': { workspaceId: 'ws1', branch: 'main', displayName: 'ws', terminals: [] },
+      'workspace.list': { workspaces: [{ id: 'ws1', kind: 'folder', name: 'ws', path: pluginRoot, branch: null, hostId: 'local' }], truncated: false }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  const r = (await worker.request('sets.list')) as { files: string[]; locked: string[] }
+  assert.ok(r.locked.includes('samples/new.remoteps'), JSON.stringify(r))
+  assert.deepEqual(r.locked, r.files)
+  await assert.rejects(worker.request('sets.remove', { path: 'samples/new.remoteps' }), /이 플러그인의 파일이라 지울 수 없다/)
+  assert.equal(existsSync(join(pluginRoot, 'samples', 'new.remoteps')), true)
   await worker.deactivate()
 })
 

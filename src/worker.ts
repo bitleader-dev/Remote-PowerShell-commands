@@ -2,7 +2,8 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { readFileSync } from 'node:fs'
 import { readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, relative, sep } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseSet, type Command, type CommandSet } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
 import {
@@ -65,6 +66,13 @@ async function findSets(root: string, dir = root, depth = 0, out: string[] = [])
     }
   }
   return out
+}
+
+const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+function isPluginFile(workspaceRoot: string, path: string): boolean {
+  const r = relative(PLUGIN_ROOT, join(workspaceRoot, path))
+  return !r.startsWith('..') && !isAbsolute(r)
 }
 
 interface RunEntry {
@@ -508,7 +516,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     const { workspaces } = await orca.host.call('workspace.list', {})
     const ws = workspaces.find((w) => w.id === ctx.workspaceId)
     if (!ws) return { workspaceId: ctx.workspaceId, root: null, files: [] }
-    return { workspaceId: ws.id, root: ws.path, files: (await findSets(ws.path)).sort() }
+    const files = (await findSets(ws.path)).sort()
+    return { workspaceId: ws.id, root: ws.path, files, locked: files.filter((f) => isPluginFile(ws.path, f)) }
   })
   orca.panels.handle('sets.remove', async ({ path }: { path: string }) => {
     const ctx = await orca.host.call('workspace.readContext', {})
@@ -516,6 +525,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const { workspaces } = await orca.host.call('workspace.list', {})
     const ws = workspaces.find((w) => w.id === ctx.workspaceId)
     if (!ws || !(await findSets(ws.path)).includes(path)) throw new Error(`작업 폴더에 ${path} 가 없다`)
+    if (isPluginFile(ws.path, path)) throw new Error(`${path} 는 이 플러그인의 파일이라 지울 수 없다`)
     await unlink(join(ws.path, path))
     return { ok: true }
   })
