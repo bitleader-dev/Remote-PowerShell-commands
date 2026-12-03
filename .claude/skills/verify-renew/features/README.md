@@ -1,6 +1,6 @@
-# Renew 원격 테스트 검증 지도
+# Remote PowerShell Commands 검증 지도
 
-이 폴더는 Renew 원격 테스트 플러그인의 사용자 기능을 검증하는 유지 대상 정본이다. 조작하기 전에 이 색인을 읽고, 맞는 기능 파일을 조작법으로 쓴다. 명령은 모두 `../helpers/renew-verify.ps1`(아래 `$H`)이다.
+이 폴더는 Remote PowerShell Commands 플러그인의 사용자 기능을 검증하는 유지 대상 정본이다. 조작하기 전에 이 색인을 읽고, 맞는 기능 파일을 조작법으로 쓴다. 명령은 모두 `../helpers/renew-verify.ps1`(아래 `$H`)이다.
 
 ## 기본 전제
 

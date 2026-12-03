@@ -1,4 +1,4 @@
-# Renew 원격 테스트 (Orca 플러그인)
+# Remote PowerShell Commands (Orca 플러그인)
 
 LG Update & Renew 빌드 산출물을 원격PC(실기기)에 복사하고, 등록한 PowerShell 명령을 순서대로 실행·감시·판정하는 비공개 Orca 플러그인이다. 원격 연결은 PC마다 WinRM(PSRemoting)과 SSH(PowerShell 7 SSH 원격) 중에서 고르고, Windows 전용이다. 대상은 원격PC 뿐이다.
 

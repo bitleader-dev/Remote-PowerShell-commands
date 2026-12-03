@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
   "id": "renew-remote-test",
-  "name": "Renew 원격 테스트",
+  "name": "Remote PowerShell Commands",
   "version": "0.1.0",
   "description": "LG Update & Renew 빌드 산출물을 원격PC(WinRM·SSH)에 복사하고 PowerShell 명령을 순서대로 실행·감시·판정한다.",
   "engines": {
@@ -44,7 +44,7 @@
         "id": "renew-status",
         "text": "Renew 대기",
         "icon": "activity",
-        "tooltip": "Renew 원격 테스트 진행 상태"
+        "tooltip": "Remote PowerShell Commands 진행 상태"
       }
     ],
     "settings": [

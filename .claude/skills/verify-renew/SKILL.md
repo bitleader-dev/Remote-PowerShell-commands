@@ -1,9 +1,9 @@
 ---
 name: verify-renew
-description: Renew 원격 테스트 Orca 플러그인(패널 「Renew 테스트」·.renewtest 편집기)을 사용자의 실제 Orca 창에 dev 플러그인으로 올려, karina-cli computer 로 버튼·입력칸을 이름으로 조작하고 스크린샷·트리·부수 효과를 증거로 남긴다. 화면·편집기·워커 동작을 바꾼 뒤 「실제로 되는가」를 증명할 때 쓴다.
+description: Remote PowerShell Commands Orca 플러그인(패널 「Renew 테스트」·.renewtest 편집기)을 사용자의 실제 Orca 창에 dev 플러그인으로 올려, karina-cli computer 로 버튼·입력칸을 이름으로 조작하고 스크린샷·트리·부수 효과를 증거로 남긴다. 화면·편집기·워커 동작을 바꾼 뒤 「실제로 되는가」를 증명할 때 쓴다.
 ---
 
-# verify-renew — Renew 원격 테스트 플러그인 실물 검증
+# verify-renew — Remote PowerShell Commands 플러그인 실물 검증
 
 이 플러그인은 따로 띄우는 앱이 아니라 **사용자가 쓰는 Orca 하나에 올리는 dev 플러그인**이다. 표면은 둘이다 — 오른쪽 사이드바 패널 「Renew 테스트」(`ui/panel/panel.tsx`, components 패널)와 `.renewtest` 파일 편집기 탭(`ui/editor/main.ts`, isolated iframe). 워커(`src/worker.ts`)는 화면 뒤에서 PowerShell 브리지를 돌린다. 조작은 karina-cli `computer` 로 실제 Orca 창의 접근성 트리를 쓴다 — 편집기 iframe 과 패널의 버튼·입력칸이 이름(버튼 글자·placeholder·aria label)으로 보인다.
 

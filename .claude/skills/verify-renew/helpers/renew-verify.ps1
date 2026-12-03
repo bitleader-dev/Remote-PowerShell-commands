@@ -110,7 +110,7 @@ function Observe([string]$win, [switch]$Shot) {
 switch ($Command) {
   'help' {
     @'
-renew-verify.ps1 — Renew 원격 테스트 플러그인 검증 제어 CLI (pwsh 7). 모든 출력은 JSON 한 줄.
+renew-verify.ps1 — Remote PowerShell Commands 플러그인 검증 제어 CLI (pwsh 7). 모든 출력은 JSON 한 줄.
 
   launch    -Root <레포> [-Run <id>] [-Pc <pcId>] [-Approve <지문>]
             dev 플러그인 로드·준비 판정·실행 기록 · -Pc 는 원격에 쓰는 시나리오의 대상 PC(cleanup 이 그 PC 를 정리)

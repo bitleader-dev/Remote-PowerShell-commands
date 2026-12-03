@@ -7,7 +7,7 @@
 - `sets-list` — 작업 폴더의 `.renewtest` 목록. 없으면 「작업 폴더에 .renewtest 가 없다…」, 작업 폴더가 없으면 「열린 작업 폴더가 없다…」.
 - `sets-open` — 목록 항목을 누르면 그 파일이 편집기 탭으로 열린다.
 - `sets-new` — 탭 바 ＋ 메뉴 「새 Renew 명령 세트」 가 `samples/new.renewtest` 로 새 파일을 만든다.
-- `help-open` — 「도움말」 → 마크다운 탭 「Renew 원격 테스트 — 연결 도움말」.
+- `help-open` — 「도움말」 → 마크다운 탭 「Remote PowerShell Commands — 연결 도움말」.
 - `setup-folder` — 「setup 폴더」 → 탐색기 창.
 
 ## How to get to it (user POV)

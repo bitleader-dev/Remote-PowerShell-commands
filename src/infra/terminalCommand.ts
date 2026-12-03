@@ -12,6 +12,6 @@ export function buildTerminalCommand(t: { host: string; user: string; transport?
     if (!keyPath || UNSAFE_PATH.test(keyPath)) throw new Error(`키 파일 경로에 쓸 수 없는 문자가 있다: ${keyPath}`)
     return `pwsh.exe -NoExit -NoLogo -Command "Enter-PSSession -HostName ${quote(t.host)} -UserName ${quote(t.user)} -KeyFilePath ${quote(keyPath)}"`
   }
-  const script = `Enter-PSSession -ComputerName ${quote(t.host)} -Credential (Get-Credential -UserName ${quote(t.user)} -Message 'Renew 원격 테스트')`
+  const script = `Enter-PSSession -ComputerName ${quote(t.host)} -Credential (Get-Credential -UserName ${quote(t.user)} -Message 'Remote PowerShell Commands')`
   return `powershell.exe -NoExit -NoLogo -Command "${script}"`
 }

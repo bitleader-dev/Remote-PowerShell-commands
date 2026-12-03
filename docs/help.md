@@ -1,4 +1,4 @@
-# Renew 원격 테스트 — 연결 도움말
+# Remote PowerShell Commands — 연결 도움말
 
 > 이 문서는 플러그인 폴더 `docs/help.md` 의 사본이다. 「도움말」 버튼을 누를 때마다 작업 폴더의 `.renew-help\help.md` 로 다시 복사되므로, 여기서 고친 내용은 다음에 열 때 사라진다.
 

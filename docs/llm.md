@@ -1,10 +1,10 @@
-# Renew 원격 테스트 — LLM 조작 가이드
+# Remote PowerShell Commands — LLM 조작 가이드
 
 > 이 문서는 사람이 아니라 LLM 이 읽는다. 사용자가 「원격PC 에서 이 세트 돌려줘」 · 「실패한 명령 로그 보여줘」 처럼 플러그인 조작을 요청하면, 이 문서대로 명령을 실행해 결과를 보고한다. 사람용 설명은 `docs/help.md` 다.
 
 ## 1. 무엇을 조작하는가
 
-Orca 플러그인 `local.renew-remote-test`(이름 「Renew 원격 테스트」)는 개발PC에서 원격PC(WinRM 또는 SSH)로 PowerShell 명령 목록(명령 세트, `.renewtest` 파일)을 차례로 실행하고 명령마다 판정한다. 대상은 원격PC 뿐이다.
+Orca 플러그인 `local.renew-remote-test`(이름 「Remote PowerShell Commands」)는 개발PC에서 원격PC(WinRM 또는 SSH)로 PowerShell 명령 목록(명령 세트, `.renewtest` 파일)을 차례로 실행하고 명령마다 판정한다. 대상은 원격PC 뿐이다.
 
 조작 수단은 둘이다.
 
