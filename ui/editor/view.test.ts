@@ -53,7 +53,7 @@ test('오른쪽 PowerShell·로그 창은 접힌 쪽을 머리 높이로 줄이�
 test('콘솔 프롬프트는 원격 세션 머리 [호스트]: 를 떼고 경로만 남긴다', () => {
   assert.equal(consolePrompt('[192.0.2.10]: PS C:\\Users\\tester\\Documents> '), 'PS C:\\Users\\tester\\Documents>')
   assert.equal(consolePrompt('[test-pc-01]: PS D:\\>'), 'PS D:\\>')
-  assert.equal(consolePrompt('PS C:\\RenewTest> '), 'PS C:\\RenewTest>')
+  assert.equal(consolePrompt('PS C:\\RemotePs> '), 'PS C:\\RemotePs>')
   assert.equal(consolePrompt(''), 'PS>')
 })
 
@@ -65,7 +65,7 @@ const r = parseSet(
       { id: 'a', name: '첫째', kind: 'ps', script: 'exit 0', description: '설명 a' },
       { id: 'b', name: '둘째', kind: 'ps', script: 'exit 1', successExitCodes: [0, 3010] },
       { id: 'c', name: '셋째', kind: 'reboot', enabled: false },
-      { id: 'd', name: '넷째', kind: 'copy', source: 'D:\\out', dest: 'C:\\RenewTest' }
+      { id: 'd', name: '넷째', kind: 'copy', source: 'D:\\out', dest: 'C:\\RemotePs' }
     ]
   })
 )
@@ -100,7 +100,7 @@ test('실행 전 모델: 체크된 명령 수·번호(비활성은 번호 없음
   assert.deepEqual(m.items.map((i) => i.no), [1, 2, null, 3])
   assert.deepEqual(m.items.map((i) => i.status), ['pending', 'pending', 'disabled', 'pending'])
   assert.equal(m.items[0].description, '설명 a')
-  assert.equal(m.items[3].command, 'D:\\out → C:\\RenewTest')
+  assert.equal(m.items[3].command, 'D:\\out → C:\\RemotePs')
   assert.equal(m.items.some((i) => i.failCard), false)
 })
 
@@ -132,7 +132,7 @@ test('실행 중이면 진행 중 명령의 소요를 지금 시각까지로 잰
 })
 
 test('여러 줄 stderr 는 첫 의미 있는 줄을 카드에 싣는다(PowerShell 오류 꼬리 줄이 아니라)', () => {
-  const stderr = "C:\\RenewTest\\cmd.ps1 : 의도한 실패\r\n    + CategoryInfo          : NotSpecified\r\n    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException,cmd.ps1\r\n"
+  const stderr = "C:\\RemotePs\\cmd.ps1 : 의도한 실패\r\n    + CategoryInfo          : NotSpecified\r\n    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException,cmd.ps1\r\n"
   const multi: RunSnapshot = { ...run, steps: [run.steps[0], { ...run.steps[1], stderr }, run.steps[2], run.steps[3]] }
   const detail = buildModel(set, multi, t0).items[1].failCard?.detail ?? ''
   assert.ok(detail.includes('의도한 실패'), detail)

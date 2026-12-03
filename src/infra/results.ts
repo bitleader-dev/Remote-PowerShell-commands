@@ -34,7 +34,7 @@ const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_')
 
 export function defaultResultsRoot(env: Record<string, string | undefined>, home: string): string {
   const localAppData = env.LOCALAPPDATA?.trim() || join(home, 'AppData', 'Local')
-  return join(localAppData, 'RenewTest', 'results')
+  return join(localAppData, 'RemotePs', 'results')
 }
 
 export class ResultStore {

@@ -6,7 +6,7 @@ import { PsBridge } from './bridge'
 import { FileOps } from './fileOps'
 import { UploadJob, type UploadDeps, type UploadProgress } from './upload'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-upload-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-upload-test-'))
 const src = join(root, 'build')
 mkdirSync(join(src, 'sub', 'deep'), { recursive: true })
 mkdirSync(join(src, 'empty'), { recursive: true })

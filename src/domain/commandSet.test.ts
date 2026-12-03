@@ -30,7 +30,7 @@ test('빠진 선택 필드에 기본값을 채운다', () => {
   const set = parsed(minimal)
   assert.equal(set.onError, 'stop')
   assert.equal(set.resumeAfterReboot, true)
-  assert.equal(set.remoteDir, 'C:\\RenewTest')
+  assert.equal(set.remoteDir, 'C:\\RemotePs')
   const a = set.commands[0]
   assert.deepEqual(
     { runAs: a.runAs, codes: a.successExitCodes, timeout: a.timeoutSec, onError: a.onError, enabled: a.enabled, desc: a.description },

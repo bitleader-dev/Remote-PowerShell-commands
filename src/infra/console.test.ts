@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PsConsole } from './console'
 import { ConnectFailure } from './remote'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-console-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-console-test-'))
 const con = new PsConsole()
 
 test('로컬 콘솔을 열면 프롬프트에 현재 폴더가 나온다', async () => {
@@ -14,8 +14,8 @@ test('로컬 콘솔을 열면 프롬프트에 현재 폴더가 나온다', async
 })
 
 test('변수는 명령 사이에 유지된다', async () => {
-  await con.eval('$renewA = 41 + 1')
-  const r = await con.eval('$renewA')
+  await con.eval('$remotePsA = 41 + 1')
+  const r = await con.eval('$remotePsA')
   assert.equal(r.output.trim(), '42')
 })
 
@@ -41,7 +41,7 @@ test('Orca 워커처럼 ProgramData 가 빠진 환경에서 띄운 브리지에�
 })
 
 test('오류는 error 로 돌려준다', async () => {
-  const r = await con.eval("Get-Item -LiteralPath 'Z:\\renew-no-such'")
+  const r = await con.eval("Get-Item -LiteralPath 'Z:\\remote-ps-no-such'")
   assert.ok(r.error.length > 0)
 })
 
@@ -54,12 +54,12 @@ test('긴 명령은 중단하면 몇 초 안에 끝난다', async () => {
   assert.ok(Date.now() - started < 10_000, `${Date.now() - started}ms`)
   assert.equal(r.stopped, true)
   assert.ok(!r.output.includes('끝'))
-  const after = await con.eval('$renewA')
+  const after = await con.eval('$remotePsA')
   assert.equal(after.output.trim(), '42', '중단 뒤에도 세션 상태가 남는다')
 })
 
 test('SSH 콘솔을 22번 포트가 닫힌 localhost 로 열면 ssh-off', async () => {
-  const keyPath = join(root, 'renew_ed25519')
+  const keyPath = join(root, 'remote-ps_ed25519')
   writeFileSync(keyPath, 'not-a-real-key')
   const ssh = new PsConsole({ exe: 'pwsh' })
   try {

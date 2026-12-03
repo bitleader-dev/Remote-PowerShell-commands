@@ -8,7 +8,7 @@ import type { PcSession } from './infra/sessions'
 import { ConnectFailure } from './infra/remote'
 import * as main from './worker'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-worker-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-worker-test-'))
 const results = join(root, 'results')
 const workspace = join(root, 'ws')
 mkdirSync(join(workspace, 'tests', 'node_modules'), { recursive: true })
@@ -61,7 +61,7 @@ main.configure({
 const smoke = readFileSync(new URL('./domain/fixtures/smoke.remoteps', import.meta.url), 'utf8')
 
 const PC = 'test-ssh'
-const sshStorage = () => ({ pcs: [{ id: PC, name: 'SSH 테스트', host: 'test-ssh', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' }] })
+const sshStorage = () => ({ pcs: [{ id: PC, name: 'SSH 테스트', host: 'test-ssh', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\k' }] })
 
 async function waitFor<T>(fn: () => T | undefined, label: string): Promise<T> {
   for (let i = 0; i < 200; i++) {
@@ -75,7 +75,7 @@ async function waitFor<T>(fn: () => T | undefined, label: string): Promise<T> {
 test('PC 연결이 새로 열리거나 버려지면 pcs.changed 를 보낸다', async () => {
   const worker = await mountWorker(main, { host: mockHost() })
   const changed = () => worker.posts.filter((p) => p.event === 'pcs.changed').map((p) => (p.payload as { pcId: string }).pcId)
-  const pc = (await worker.request('pcs.add', { pc: { name: '연결 알림', host: 'notify-pc', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' } })) as { id: string }
+  const pc = (await worker.request('pcs.add', { pc: { name: '연결 알림', host: 'notify-pc', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\k' } })) as { id: string }
   await worker.request('logs.read', { pcId: pc.id, path: 'C:\\x.log' })
   assert.deepEqual(changed(), [pc.id])
   await worker.request('logs.read', { pcId: pc.id, path: 'C:\\x.log' })
@@ -150,7 +150,7 @@ test('이 명령부터 다시·건너뛰고 계속', async () => {
 test('terminal.open 은 비밀번호 없는 Enter-PSSession 명령으로 터미널을 만들고 포커스한다', async () => {
   const host = mockHost({
     secrets: { 'pc:test-pc-01:password': 'pw-test-only' },
-    storage: { pcs: [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', local: false }] },
+    storage: { pcs: [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RemotePs', local: false }] },
     results: {
       'workspace.readContext': { workspaceId: 'ws1', branch: 'main', displayName: 'ws', terminals: [] },
       'terminal.create': { terminalId: 't1' },
@@ -249,9 +249,9 @@ test('logs.fetch 는 원격 로그 파일을 결과 폴더의 fetched 아래로 
     openSession: async () => ({ ...fakeSession({}), files: { download: async (remote: string, local: string) => void downloads.push({ remote, local }) } as never })
   })
   const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
-  const r = (await worker.request('logs.fetch', { pcId: PC, path: 'C:\\RenewTest\\log\\app.log' })) as { local: string }
+  const r = (await worker.request('logs.fetch', { pcId: PC, path: 'C:\\RemotePs\\log\\app.log' })) as { local: string }
   assert.equal(downloads.length, 1)
-  assert.equal(downloads[0].remote, 'C:\\RenewTest\\log\\app.log')
+  assert.equal(downloads[0].remote, 'C:\\RemotePs\\log\\app.log')
   assert.equal(downloads[0].local, r.local)
   assert.ok(r.local.startsWith(join(results, PC, 'fetched')) && r.local.endsWith('app.log'), r.local)
   await worker.deactivate()
@@ -325,7 +325,7 @@ test('사용자 세션 콘솔 명령은 console.interrupt 로 취소된다', asy
 test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => {
   const host = mockHost()
   const worker = await mountWorker(main, { host })
-  await worker.request('pcs.add', { pc: { name: '테스트 2', host: 'test-pc-02', user: 'tester', workDir: 'C:\\RenewTest' }, password: 'pw-test-2' })
+  await worker.request('pcs.add', { pc: { name: '테스트 2', host: 'test-pc-02', user: 'tester', workDir: 'C:\\RemotePs' }, password: 'pw-test-2' })
   const list = (await worker.request('pcs.list')) as { id: string }[]
   assert.deepEqual(list.map((p) => p.id), ['test-pc-02'])
   assert.ok(!JSON.stringify(host.data().storage).includes('pw-test-2'))
@@ -336,10 +336,10 @@ test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => 
 test('pcs.add 는 SSH PC 를 비밀번호 없이 받는다', async () => {
   const host = mockHost()
   const worker = await mountWorker(main, { host })
-  await worker.request('pcs.add', { pc: { name: 'SSH', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\renew_ed25519' } })
+  await worker.request('pcs.add', { pc: { name: 'SSH', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\keys\\remote-ps_ed25519' } })
   const list = (await worker.request('pcs.list')) as { id: string; transport: string; keyPath: string }[]
   assert.equal(list[0].transport, 'ssh')
-  assert.equal(list[0].keyPath, 'C:\\keys\\renew_ed25519')
+  assert.equal(list[0].keyPath, 'C:\\keys\\remote-ps_ed25519')
   assert.equal(Object.keys(host.data().secrets ?? {}).length, 0)
   await worker.deactivate()
 })
@@ -357,7 +357,7 @@ function configureDev(o: { trusted: () => string; run?: (pc: { id: string }, ite
   })
 }
 
-const devStorage = { pcs: [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', transport: 'winrm', keyPath: '', local: false }] }
+const devStorage = { pcs: [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RemotePs', transport: 'winrm', keyPath: '', local: false }] }
 
 test('pcs.list 는 PC마다 빠진 개발PC 설정을 싣는다', async () => {
   configureDev({ trusted: () => 'other-pc' })
@@ -396,11 +396,11 @@ test('setup.openFolder 는 플러그인 setup 폴더를 연다', async () => {
   await worker.deactivate()
 })
 
-test('pcs.defaultKeyPath 는 개발PC 사용자 폴더의 .ssh\\renew_ed25519 를 돌려준다', async () => {
+test('pcs.defaultKeyPath 는 개발PC 사용자 폴더의 .ssh\\remote-ps_ed25519 를 돌려준다', async () => {
   main.configure({ homeDir: () => 'C:\\Users\\tester' })
   const worker = await mountWorker(main, { host: mockHost() })
   const r = (await worker.request('pcs.defaultKeyPath')) as { path: string }
-  assert.equal(r.path, 'C:\\Users\\tester\\.ssh\\renew_ed25519')
+  assert.equal(r.path, 'C:\\Users\\tester\\.ssh\\remote-ps_ed25519')
   await worker.deactivate()
 })
 
@@ -737,7 +737,7 @@ test('연결을 여는 중에 같은 PC 연결을 또 부르면 연결은 한 �
 })
 
 const threePcs = () => ({
-  pcs: ['pc-a', 'pc-b', 'pc-c'].map((id, i) => ({ id, name: `PC ${i + 1}`, host: id, user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\k' }))
+  pcs: ['pc-a', 'pc-b', 'pc-c'].map((id, i) => ({ id, name: `PC ${i + 1}`, host: id, user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\k' }))
 })
 
 test('pcs.connectAll 은 모든 PC 연결을 열고, 한 PC 실패는 그 PC 결과에만 남는다', async () => {

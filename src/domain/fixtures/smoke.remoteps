@@ -4,7 +4,7 @@
   "description": "원격PC에서 실행기 동작을 확인한다. 3번 명령이 일부러 실패한다.",
   "onError": "stop",
   "resumeAfterReboot": true,
-  "remoteDir": "C:\\RenewTest",
+  "remoteDir": "C:\\RemotePs",
   "commands": [
     {
       "id": "c1",

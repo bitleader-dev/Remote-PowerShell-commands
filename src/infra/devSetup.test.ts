@@ -21,7 +21,7 @@ import {
   type CommandSpec
 } from './devSetup'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-devsetup-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-devsetup-test-'))
 const winrmPc: PcInfo = { id: 'w', name: 'w', host: 'test-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'winrm', keyPath: '' }
 const sshPc: PcInfo = { id: 's', name: 's', host: 'ssh-pc-01', user: 'tester', workDir: 'C:\\T', transport: 'ssh', keyPath: join(root, 'k') }
 const env = (o: Partial<{ trustedHosts: string; pwshPath: string | null; files: string[] }> = {}) => ({
@@ -64,13 +64,13 @@ test('관리자 TrustedHosts 명령은 UAC·Bypass·-File·-Hosts 로 구성된�
   }
 })
 
-test('PowerShell 7 설치는 UAC 를 거쳐 원격PC와 같은 Install-RenewPwsh.ps1 로 한다(winget 실패 시 MSI 대체 경로)', () => {
+test('PowerShell 7 설치는 UAC 를 거쳐 원격PC와 같은 Install-RemotePsPwsh.ps1 로 한다(winget 실패 시 MSI 대체 경로)', () => {
   const [c] = devSetupCommands(sshPc, ['pwsh'], 'D:\\Plug in\\setup')
   const text = [c.file, ...c.args].join(' ')
-  for (const part of ['-Verb RunAs', "'-ExecutionPolicy','Bypass'", "'-File'", 'Install-RenewPwsh.ps1']) {
+  for (const part of ['-Verb RunAs', "'-ExecutionPolicy','Bypass'", "'-File'", 'Install-RemotePsPwsh.ps1']) {
     assert.ok(text.includes(part), `${part} 없음: ${text}`)
   }
-  assert.ok(existsSync(join(SETUP_DIR, 'Install-RenewPwsh.ps1')))
+  assert.ok(existsSync(join(SETUP_DIR, 'Install-RemotePsPwsh.ps1')))
   assert.ok(c.timeoutMs >= 900_000, '내려받기·설치 시간')
 })
 
@@ -114,7 +114,7 @@ test('실제 reg.exe 조회는 값이 없으면 빈 문자열을 돌려준다', 
 
 const FOLDER_VARS = ['ProgramData', 'ALLUSERSPROFILE', 'ProgramFiles', 'APPDATA', 'LOCALAPPDATA']
 
-test('Orca 워커처럼 ProgramData 등이 빠진 환경에서도 New-RenewSshKey.ps1 로 키를 만들고 출력은 한글로 읽힌다', async () => {
+test('Orca 워커처럼 ProgramData 등이 빠진 환경에서도 New-RemotePsSshKey.ps1 로 키를 만들고 출력은 한글로 읽힌다', async () => {
   const saved = Object.fromEntries(FOLDER_VARS.map((k) => [k, process.env[k]]))
   for (const k of FOLDER_VARS) delete process.env[k]
   const outputs: string[] = []

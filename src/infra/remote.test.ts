@@ -19,7 +19,7 @@ test('닿지 않는 호스트로 연결하면 unreachable 또는 winrm-off 로 �
 
 test('이름을 풀 수 없는 호스트는 unreachable', async () => {
   await assert.rejects(
-    connectTarget(bridge, { host: 'renew-no-such-host.invalid', user: 'tester', password: 'x' }),
+    connectTarget(bridge, { host: 'remote-ps-no-such-host.invalid', user: 'tester', password: 'x' }),
     (e: unknown) => e instanceof ConnectFailure && e.kind === 'unreachable'
   )
 })
@@ -31,8 +31,8 @@ test('localhost 를 사용자 없이 고르면 세션 없이 로컬 대상이 �
   assert.equal(ping.target, 'localhost')
 })
 
-const keyDir = mkdtempSync(join(tmpdir(), 'renew-ssh-key-'))
-const keyPath = join(keyDir, 'renew_ed25519')
+const keyDir = mkdtempSync(join(tmpdir(), 'remote-ps-ssh-key-'))
+const keyPath = join(keyDir, 'remote-ps_ed25519')
 writeFileSync(keyPath, 'not-a-real-key')
 const sshBridge = new PsBridge({ exe: 'pwsh' })
 
@@ -60,7 +60,7 @@ test('SSH 로 22번 포트가 닫힌 localhost 에 연결하면 ssh-off', async 
 
 test('SSH 로 이름을 풀 수 없는 호스트는 unreachable', async () => {
   await assert.rejects(
-    connectTarget(sshBridge, targetFor({ ...sshPc, host: 'renew-no-such-host.invalid' }, null).spec),
+    connectTarget(sshBridge, targetFor({ ...sshPc, host: 'remote-ps-no-such-host.invalid' }, null).spec),
     (e: unknown) => e instanceof ConnectFailure && e.kind === 'unreachable'
   )
 })

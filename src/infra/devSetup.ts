@@ -79,11 +79,11 @@ export function devSetupCommands(pc: PcInfo, items: DevSetupItem[], dir: string 
       return elevated(item, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`, '-Hosts', pc.host], 120_000)
     }
     if (item === 'pwsh') {
-      const script = join(dir, 'Install-RenewPwsh.ps1')
+      const script = join(dir, 'Install-RemotePsPwsh.ps1')
       return elevated(item, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', `"${script}"`], 1_200_000)
     }
     if (!pc.keyPath) throw new Error('SSH 개인키 파일 경로가 비었다')
-    const command = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ${psQuote(join(dir, 'New-RenewSshKey.ps1'))} -Path ${psQuote(pc.keyPath)}; exit $LASTEXITCODE`
+    const command = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ${psQuote(join(dir, 'New-RemotePsSshKey.ps1'))} -Path ${psQuote(pc.keyPath)}; exit $LASTEXITCODE`
     return {
       item,
       file: 'powershell.exe',

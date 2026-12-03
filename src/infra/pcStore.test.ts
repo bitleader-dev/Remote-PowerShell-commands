@@ -20,8 +20,8 @@ const ENV = { USERPROFILE: 'C:\\Users\\tester' }
 
 test('SSH 키 경로의 환경변수는 풀어서 저장한다(이름은 대소문자 무관)', async () => {
   const { store, storage } = memory(ENV)
-  const pc = await store.add({ name: 's', host: 'h', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: '%USERPROFILE%\\.ssh\\renew_ed25519' }, '')
-  assert.equal(pc.keyPath, 'C:\\Users\\tester\\.ssh\\renew_ed25519')
+  const pc = await store.add({ name: 's', host: 'h', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: '%USERPROFILE%\\.ssh\\remote-ps_ed25519' }, '')
+  assert.equal(pc.keyPath, 'C:\\Users\\tester\\.ssh\\remote-ps_ed25519')
   assert.ok(JSON.stringify(storage.get('pcs')).includes('C:\\\\Users\\\\tester\\\\.ssh'), JSON.stringify(storage.get('pcs')))
   const next = await store.update(pc.id, { keyPath: '%userprofile%\\.ssh\\other' })
   assert.equal(next.keyPath, 'C:\\Users\\tester\\.ssh\\other')
@@ -29,8 +29,8 @@ test('SSH 키 경로의 환경변수는 풀어서 저장한다(이름은 대소�
 
 test('정의되지 않은 환경변수는 그대로 둔다', async () => {
   const { store } = memory(ENV)
-  const pc = await store.add({ name: 's', host: 'h', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: '%RENEW_NO_SUCH%\\k' }, '')
-  assert.equal(pc.keyPath, '%RENEW_NO_SUCH%\\k')
+  const pc = await store.add({ name: 's', host: 'h', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: '%REMOTE_PS_NO_SUCH%\\k' }, '')
+  assert.equal(pc.keyPath, '%REMOTE_PS_NO_SUCH%\\k')
 })
 
 test('처음에는 목록이 비었다', async () => {
@@ -56,7 +56,7 @@ test('호스트가 localhost 인 PC 를 더해도 id 는 localhost 가 아니다
 
 test('PC 를 추가하면 목록에 나오고 비밀번호는 storage 에 없다', async () => {
   const { store, storage, secrets } = memory()
-  const pc = await store.add({ name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest' }, 'pw-값-1')
+  const pc = await store.add({ name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RemotePs' }, 'pw-값-1')
   const list = await store.list()
   assert.deepEqual(list.map((p) => p.id), [pc.id])
   assert.equal(list[0].host, 'test-pc-01')
@@ -99,9 +99,9 @@ test('연결 방식이 없는 옛 저장분은 WinRM 으로 읽는다', async ()
 
 test('SSH PC 는 키 경로를 저장하고 비밀번호를 저장하지 않는다', async () => {
   const { store, secrets } = memory()
-  const pc = await store.add({ name: 's', host: 'ssh-pc', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: 'C:\\keys\\renew_ed25519' }, '')
+  const pc = await store.add({ name: 's', host: 'ssh-pc', user: 'u', workDir: 'C:\\T', transport: 'ssh', keyPath: 'C:\\keys\\remote-ps_ed25519' }, '')
   assert.equal((await store.get(pc.id))?.transport, 'ssh')
-  assert.equal((await store.get(pc.id))?.keyPath, 'C:\\keys\\renew_ed25519')
+  assert.equal((await store.get(pc.id))?.keyPath, 'C:\\keys\\remote-ps_ed25519')
   assert.equal(secrets.size, 0)
 })
 

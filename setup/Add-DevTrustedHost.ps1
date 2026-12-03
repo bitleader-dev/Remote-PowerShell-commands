@@ -8,7 +8,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     exit 2
 }
 
-$stateDir = Join-Path $env:ProgramData 'RenewTest'
+$stateDir = Join-Path $env:ProgramData 'RemotePs'
 $stateFile = Join-Path $stateDir 'trustedhosts-backup.json'
 
 if ($Undo) {

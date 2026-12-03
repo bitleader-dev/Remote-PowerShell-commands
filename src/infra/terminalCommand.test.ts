@@ -14,10 +14,10 @@ test('사용자 이름의 작은따옴표는 겹쳐 적고 도메인 역슬래�
 })
 
 test('SSH PC 는 pwsh 의 Enter-PSSession -HostName 과 키 파일로 연다', () => {
-  const cmd = buildTerminalCommand({ host: 'test-pc-01', user: 'tester', transport: 'ssh', keyPath: 'C:\\Users\\dev\\.ssh\\renew_ed25519' })
+  const cmd = buildTerminalCommand({ host: 'test-pc-01', user: 'tester', transport: 'ssh', keyPath: 'C:\\Users\\dev\\.ssh\\remote-ps_ed25519' })
   assert.equal(
     cmd,
-    "pwsh.exe -NoExit -NoLogo -Command \"Enter-PSSession -HostName 'test-pc-01' -UserName 'tester' -KeyFilePath 'C:\\Users\\dev\\.ssh\\renew_ed25519'\""
+    "pwsh.exe -NoExit -NoLogo -Command \"Enter-PSSession -HostName 'test-pc-01' -UserName 'tester' -KeyFilePath 'C:\\Users\\dev\\.ssh\\remote-ps_ed25519'\""
   )
 })
 

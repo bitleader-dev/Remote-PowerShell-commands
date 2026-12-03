@@ -50,7 +50,7 @@ interface SetList {
   files: string[]
 }
 
-const EMPTY_FORM = { name: '', host: '', user: '', password: '', workDir: 'C:\\RenewTest', transport: 'winrm', keyPath: '' }
+const EMPTY_FORM = { name: '', host: '', user: '', password: '', workDir: 'C:\\RemotePs', transport: 'winrm', keyPath: '' }
 
 const pcs = atom<PcRow[]>([])
 const sets = atom<SetList>({ workspaceId: null, root: null, files: [] })
@@ -109,7 +109,7 @@ async function savePc(): Promise<void> {
     name: f.name.trim() || f.host.trim(),
     host: f.host.trim(),
     user: f.user.trim(),
-    workDir: f.workDir.trim() || 'C:\\RenewTest',
+    workDir: f.workDir.trim() || 'C:\\RemotePs',
     transport: ssh ? 'ssh' : 'winrm',
     keyPath: ssh ? f.keyPath.trim() : ''
   }
@@ -234,12 +234,12 @@ function PcForm() {
   const ssh = f.transport === 'ssh'
   const wasSsh = editing && read(pcs).find((p) => p.id === read(editingId))?.transport === 'ssh'
   const description = ssh
-    ? '추가한 뒤 PC 카드의 「설정」 으로 개발PC 준비(PowerShell 7·키)를 하고, 원격PC에서 setup\\Enable-RenewSsh.ps1 로 공개키(.pub)를 등록한다.'
+    ? '추가한 뒤 PC 카드의 「설정」 으로 개발PC 준비(PowerShell 7·키)를 하고, 원격PC에서 setup\\Enable-RemotePsSsh.ps1 로 공개키(.pub)를 등록한다.'
     : wasSsh
-      ? 'SSH 에서 WinRM 으로 바꾸면 저장된 비밀번호가 없어 비밀번호를 입력해야 한다. 원격PC에서 setup\\Enable-RenewRemote.ps1 을 먼저 실행한다.'
+      ? 'SSH 에서 WinRM 으로 바꾸면 저장된 비밀번호가 없어 비밀번호를 입력해야 한다. 원격PC에서 setup\\Enable-RemotePsWinRM.ps1 을 먼저 실행한다.'
       : editing
       ? '비밀번호를 비워 두면 저장된 비밀번호를 그대로 쓴다.'
-      : '원격PC에서 setup\\Enable-RenewRemote.ps1 을 먼저 실행한다. 비밀번호는 Orca 암호화 저장소에만 둔다.'
+      : '원격PC에서 setup\\Enable-RemotePsWinRM.ps1 을 먼저 실행한다. 비밀번호는 Orca 암호화 저장소에만 둔다.'
   return (
     <Card title={editing ? '원격PC 수정' : '원격PC 추가'} description={description}>
       <Stack gap="sm">
@@ -257,7 +257,7 @@ function PcForm() {
         <Input label="호스트" value={f.host} placeholder="컴퓨터 이름" onChange={(v) => patchForm('host', v)} />
         <Input label="사용자" value={f.user} placeholder="로컬 관리자 계정" onChange={(v) => patchForm('user', v)} />
         {ssh ? (
-          <Input label="개인키 파일" value={f.keyPath} placeholder="%USERPROFILE%\.ssh\renew_ed25519" onChange={(v) => patchForm('keyPath', v)} />
+          <Input label="개인키 파일" value={f.keyPath} placeholder="%USERPROFILE%\.ssh\remote-ps_ed25519" onChange={(v) => patchForm('keyPath', v)} />
         ) : (
           <Input label="비밀번호" type="password" value={f.password} placeholder={editing ? '바꿀 때만 입력' : ''} onChange={(v) => patchForm('password', v)} />
         )}

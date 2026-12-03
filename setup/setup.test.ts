@@ -25,13 +25,13 @@ function runScript(name: string, args: string[]) {
 const admin = isAdmin()
 
 for (const [name, args] of [
-  ['Enable-RenewRemote.ps1', []],
-  ['Enable-RenewRemote.ps1', ['-Undo']],
+  ['Enable-RemotePsWinRM.ps1', []],
+  ['Enable-RemotePsWinRM.ps1', ['-Undo']],
   ['Add-DevTrustedHost.ps1', ['-Hosts', 'test-pc-01']],
   ['Add-DevTrustedHost.ps1', ['-Undo']],
-  ['Enable-RenewSsh.ps1', ['-PublicKey', 'ssh-ed25519 AAAATESTONLY renew-test']],
-  ['Enable-RenewSsh.ps1', ['-Undo']],
-  ['Install-RenewPwsh.ps1', ['-Target', 'C:\\renew-no-such-dir\\pwsh.exe']]
+  ['Enable-RemotePsSsh.ps1', ['-PublicKey', 'ssh-ed25519 AAAATESTONLY remote-ps']],
+  ['Enable-RemotePsSsh.ps1', ['-Undo']],
+  ['Install-RemotePsPwsh.ps1', ['-Target', 'C:\\remote-ps-no-such-dir\\pwsh.exe']]
 ] as const) {
   const title = `비관리자 셸에서 ${name} ${args.join(' ')} 는 아무것도 바꾸지 않고 종료코드 2`
   const run = () => {
@@ -43,28 +43,28 @@ for (const [name, args] of [
   else test(title, run)
 }
 
-const keyDir = mkdtempSync(join(tmpdir(), 'renew-sshkey-test-'))
+const keyDir = mkdtempSync(join(tmpdir(), 'remote-ps-sshkey-test-'))
 
-test('New-RenewSshKey.ps1 은 ed25519 키를 만들고 공개키를 출력한다', () => {
+test('New-RemotePsSshKey.ps1 은 ed25519 키를 만들고 공개키를 출력한다', () => {
   const key = join(keyDir, 'k')
-  const r = runScript('New-RenewSshKey.ps1', ['-Path', key])
+  const r = runScript('New-RemotePsSshKey.ps1', ['-Path', key])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.ok(existsSync(key) && existsSync(`${key}.pub`))
   assert.ok(r.stdout.includes('ssh-ed25519 '), r.stdout)
 })
 
-test('New-RenewSshKey.ps1 은 있는 키를 덮지 않는다', () => {
+test('New-RemotePsSshKey.ps1 은 있는 키를 덮지 않는다', () => {
   const key = join(keyDir, 'k')
   const before = statSync(key).mtimeMs
   const pub = readFileSync(`${key}.pub`, 'utf8')
-  const r = runScript('New-RenewSshKey.ps1', ['-Path', key])
+  const r = runScript('New-RemotePsSshKey.ps1', ['-Path', key])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.equal(statSync(key).mtimeMs, before)
   assert.ok(r.stdout.includes(pub.trim()), r.stdout)
 })
 
 function textOp(op: string, text: string, line: string): { text: string; changed: boolean } {
-  const lib = fileURLToPath(new URL('./RenewSsh.Text.ps1', import.meta.url))
+  const lib = fileURLToPath(new URL('./RemotePsSsh.Text.ps1', import.meta.url))
   const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64')
   const dec = (s: string) => `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64(s)}'))`
   const command = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; . '${lib.replace(/'/g, "''")}'; ${op} -Text (${dec(text)}) -Line (${dec(line)}) | ConvertTo-Json -Compress`
@@ -88,7 +88,7 @@ test('서브시스템 줄은 Match 블록 앞에 한 번만 들어간다', () =>
 })
 
 test('공개키는 끝에 한 번만 더해진다', () => {
-  const key = 'ssh-ed25519 AAAATESTONLY renew-test'
+  const key = 'ssh-ed25519 AAAATESTONLY remote-ps'
   const once = textOp('Add-KeyLine', 'ssh-ed25519 AAAAOTHER other\r\n', key)
   assert.equal(once.changed, true)
   assert.deepEqual(once.text.split('\r\n').filter(Boolean), ['ssh-ed25519 AAAAOTHER other', key])
@@ -103,42 +103,42 @@ test('되돌리기는 넣은 줄만 빼고 원래 줄은 남긴다', () => {
   assert.equal(undone.text, CONFIG)
 })
 
-test('Enable-RenewSsh.ps1 은 공개키 파일이 없으면 관리자 확인 전에 그 경로를 말하고 종료코드 1', () => {
-  const r = runScript('Enable-RenewSsh.ps1', ['-PublicKeyFile', join(keyDir, 'no-such.pub')])
+test('Enable-RemotePsSsh.ps1 은 공개키 파일이 없으면 관리자 확인 전에 그 경로를 말하고 종료코드 1', () => {
+  const r = runScript('Enable-RemotePsSsh.ps1', ['-PublicKeyFile', join(keyDir, 'no-such.pub')])
   assert.equal(r.status, 1, r.stdout + r.stderr)
   assert.ok(r.stdout.includes('공개키 파일을 찾지 못했다'), r.stdout + r.stderr)
 })
 
-test('Enable-RenewSsh.ps1 은 따옴표째 넘어온 공개키 파일 경로도 읽는다(Get-Content -Raw 오류 없음)', () => {
+test('Enable-RemotePsSsh.ps1 은 따옴표째 넘어온 공개키 파일 경로도 읽는다(Get-Content -Raw 오류 없음)', () => {
   const pub = `${join(keyDir, 'k')}.pub`
-  const r = runScript('Enable-RenewSsh.ps1', ['-PublicKeyFile', ` "${pub}" `])
+  const r = runScript('Enable-RemotePsSsh.ps1', ['-PublicKeyFile', ` "${pub}" `])
   assert.ok(!/Raw|NamedParameterNotFound/.test(r.stdout + r.stderr), r.stdout + r.stderr)
   assert.equal(r.status, admin ? 0 : 2, r.stdout + r.stderr)
 })
 
-test('Install-RenewPwsh.ps1 은 대상 pwsh.exe 가 이미 있으면 관리자 없이도 아무것도 하지 않고 0', () => {
+test('Install-RemotePsPwsh.ps1 은 대상 pwsh.exe 가 이미 있으면 관리자 없이도 아무것도 하지 않고 0', () => {
   const target = join(keyDir, 'pwsh.exe')
   writeFileSync(target, '')
-  const r = runScript('Install-RenewPwsh.ps1', ['-Target', target])
+  const r = runScript('Install-RemotePsPwsh.ps1', ['-Target', target])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.ok(r.stdout.includes('이미 있다'), r.stdout)
 })
 
-test('Install-RenewPwsh.ps1 은 winget 출처 MSI(wix) 판을 먼저 시도하고, 안 되면 MSI 가 있는 최신 정식 릴리스를 GitHub 에서 받는다', () => {
-  const script = readFileSync(fileURLToPath(new URL('./Install-RenewPwsh.ps1', import.meta.url)), 'utf8')
+test('Install-RemotePsPwsh.ps1 은 winget 출처 MSI(wix) 판을 먼저 시도하고, 안 되면 MSI 가 있는 최신 정식 릴리스를 GitHub 에서 받는다', () => {
+  const script = readFileSync(fileURLToPath(new URL('./Install-RemotePsPwsh.ps1', import.meta.url)), 'utf8')
   assert.ok(script.includes('install --id Microsoft.PowerShell --source winget --installer-type wix -e --silent'), 'winget 명령')
   assert.ok(script.includes('api.github.com/repos/PowerShell/PowerShell/releases'), 'GitHub 릴리스 대체 경로')
   assert.ok(/prerelease/.test(script) && /win-\$arch\.msi/.test(script), '정식 릴리스의 MSI 자산만 고른다')
 })
 
-test('Enable-RenewSsh.ps1 은 PowerShell 7 설치를 Install-RenewPwsh.ps1 에 맡기고, 되돌릴 때 받아 둔 MSI 로 제거한다', () => {
-  const script = readFileSync(fileURLToPath(new URL('./Enable-RenewSsh.ps1', import.meta.url)), 'utf8')
-  assert.ok(script.includes("Install-RenewPwsh.ps1"), 'Install-RenewPwsh.ps1 호출')
+test('Enable-RemotePsSsh.ps1 은 PowerShell 7 설치를 Install-RemotePsPwsh.ps1 에 맡기고, 되돌릴 때 받아 둔 MSI 로 제거한다', () => {
+  const script = readFileSync(fileURLToPath(new URL('./Enable-RemotePsSsh.ps1', import.meta.url)), 'utf8')
+  assert.ok(script.includes("Install-RemotePsPwsh.ps1"), 'Install-RemotePsPwsh.ps1 호출')
   assert.ok(script.includes('/x'), 'msiexec /x 로 제거')
 })
 
 function ruleCovers(profile: string, categories: string[]): boolean {
-  const lib = fileURLToPath(new URL('./RenewSsh.Text.ps1', import.meta.url))
+  const lib = fileURLToPath(new URL('./RemotePsSsh.Text.ps1', import.meta.url))
   const cats = categories.map((c) => `'${c}'`).join(',')
   const command = `. '${lib.replace(/'/g, "''")}'; Test-RuleCoversNetwork -RuleProfile '${profile}' -Categories @(${cats})`
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { encoding: 'utf8' })
@@ -154,8 +154,8 @@ test('방화벽 규칙은 지금 연결된 네트워크 종류를 모두 덮을 
   assert.equal(ruleCovers('Domain, Private', ['Private', 'Public']), false)
 })
 
-test('Enable-RenewSsh.ps1 은 이 판정으로 규칙을 고르고, 새로 만드는 규칙은 모든 네트워크(Any)에 연다', () => {
-  const script = readFileSync(fileURLToPath(new URL('./Enable-RenewSsh.ps1', import.meta.url)), 'utf8')
+test('Enable-RemotePsSsh.ps1 은 이 판정으로 규칙을 고르고, 새로 만드는 규칙은 모든 네트워크(Any)에 연다', () => {
+  const script = readFileSync(fileURLToPath(new URL('./Enable-RemotePsSsh.ps1', import.meta.url)), 'utf8')
   assert.ok(script.includes('Test-RuleCoversNetwork'), '판정 사용')
   assert.ok(/New-NetFirewallRule[^\n]*-Profile Any/.test(script), '-Profile Any')
 })

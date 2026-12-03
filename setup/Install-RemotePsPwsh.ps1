@@ -10,7 +10,7 @@ $ProgressPreference = 'SilentlyContinue'
 function Get-PwshMsiAsset {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
-    $releases = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=30' -Headers @{ 'User-Agent' = 'renew-setup' }
+    $releases = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=30' -Headers @{ 'User-Agent' = 'remote-ps-setup' }
     foreach ($release in $releases) {
         if ($release.prerelease -or $release.draft) { continue }
         $asset = $release.assets | Where-Object { $_.name -like "PowerShell-*-win-$arch.msi" } | Select-Object -First 1

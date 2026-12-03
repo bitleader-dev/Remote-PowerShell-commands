@@ -39,9 +39,9 @@ test('브리지가 가른 SSH 포트·pwsh 실패는 그대로 쓴다', () => {
 })
 
 test('SSH 분류에도 안내 문장이 있다', () => {
-  assert.ok(describeConnectError('ssh-off').includes('Enable-RenewSsh.ps1'))
-  assert.ok(describeConnectError('ssh-subsystem').includes('Enable-RenewSsh.ps1'))
-  assert.ok(describeConnectError('key-missing').includes('New-RenewSshKey.ps1'))
+  assert.ok(describeConnectError('ssh-off').includes('Enable-RemotePsSsh.ps1'))
+  assert.ok(describeConnectError('ssh-subsystem').includes('Enable-RemotePsSsh.ps1'))
+  assert.ok(describeConnectError('key-missing').includes('New-RemotePsSshKey.ps1'))
   assert.ok(describeConnectError('hostkey').includes('known_hosts'))
   assert.ok(describeConnectError('pwsh-missing').includes('PowerShell 7'))
 })
@@ -55,5 +55,5 @@ test('분류마다 사용자에게 보일 안내 문장이 있다', () => {
     assert.ok(describeConnectError(kind).length > 10, kind)
   }
   assert.ok(describeConnectError('trustedhosts').includes('Add-DevTrustedHost.ps1'))
-  assert.ok(describeConnectError('winrm-off').includes('Enable-RenewRemote.ps1'))
+  assert.ok(describeConnectError('winrm-off').includes('Enable-RemotePsWinRM.ps1'))
 })

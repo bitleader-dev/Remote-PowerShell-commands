@@ -8,7 +8,7 @@ import { Runner } from '../domain/runner'
 import { PsBridge } from './bridge'
 import { PsExecutor } from './psExecutor'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-collect-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-collect-test-'))
 const logs = join(root, 'log')
 const out = join(root, 'results')
 mkdirSync(join(logs, 'sub'), { recursive: true })

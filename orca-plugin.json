@@ -51,7 +51,7 @@
       {
         "key": "resultsDir",
         "title": "결과 폴더",
-        "description": "실행 결과(run.json·명령별 출력·회수 zip)를 저장할 개발PC 폴더. 비우면 %LOCALAPPDATA%\\RenewTest\\results",
+        "description": "실행 결과(run.json·명령별 출력·회수 zip)를 저장할 개발PC 폴더. 비우면 %LOCALAPPDATA%\\RemotePs\\results",
         "type": "string",
         "default": ""
       }

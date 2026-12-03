@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultResultsRoot, makeRunId, ResultStore, type RunRecord } from './results'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-results-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-results-test-'))
 const store = new ResultStore(root)
 
 function record(runId: string, startedAt: number): Omit<RunRecord, 'dir'> {
@@ -45,8 +45,8 @@ test('목록은 시작 시각 내림차순이고 한 건을 다시 읽으면 출
 })
 
 test('기본 결과 폴더는 LOCALAPPDATA 가 없어도(Orca 워커 환경) 사용자 AppData\\Local 아래다', () => {
-  assert.equal(defaultResultsRoot({ LOCALAPPDATA: 'D:\\L' }, 'C:\\Users\\u'), join('D:\\L', 'RenewTest', 'results'))
-  assert.equal(defaultResultsRoot({ TEMP: 'C:\\T' }, 'C:\\Users\\u'), join('C:\\Users\\u', 'AppData', 'Local', 'RenewTest', 'results'))
+  assert.equal(defaultResultsRoot({ LOCALAPPDATA: 'D:\\L' }, 'C:\\Users\\u'), join('D:\\L', 'RemotePs', 'results'))
+  assert.equal(defaultResultsRoot({ TEMP: 'C:\\T' }, 'C:\\Users\\u'), join('C:\\Users\\u', 'AppData', 'Local', 'RemotePs', 'results'))
 })
 
 test('없는 폴더면 빈 목록', async () => {

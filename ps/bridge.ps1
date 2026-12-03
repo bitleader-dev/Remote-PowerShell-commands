@@ -165,7 +165,7 @@ function Op-ExecStart($a) {
 
 function Op-ExecStartUser($a) {
     $dir = Write-RunFiles $a
-    $task = 'RenewTest-' + [string]$a.runId + '-' + [string]$a.index
+    $task = 'RemotePs-' + [string]$a.runId + '-' + [string]$a.index
     $r = Invoke-OnTarget {
         param($dir, $task)
         $user = [string](Get-CimInstance Win32_ComputerSystem).UserName
@@ -243,7 +243,7 @@ function Op-SacState($a) {
 
 function Op-Reboot($a) {
     if ($script:Target.Local) { throw (New-BridgeError 'local_reboot' 'refusing to reboot the development PC') }
-    Invoke-OnTarget { & shutdown.exe /r /t 5 /c 'Renew remote test reboot' 2>&1 | Out-Null } | Out-Null
+    Invoke-OnTarget { & shutdown.exe /r /t 5 /c 'Remote PowerShell Commands reboot' 2>&1 | Out-Null } | Out-Null
     return @{ rebooting = $true }
 }
 
@@ -285,7 +285,7 @@ function Op-Collect($a) {
     $remoteZip = Invoke-OnTarget {
         param($source)
         if (-not (Test-Path -LiteralPath $source)) { return @{ missing = $true } }
-        $tmp = Join-Path $env:TEMP ('renew-collect-' + [guid]::NewGuid().ToString('N'))
+        $tmp = Join-Path $env:TEMP ('remote-ps-collect-' + [guid]::NewGuid().ToString('N'))
         $data = Join-Path $tmp 'data'
         New-Item -ItemType Directory -Path $data -Force | Out-Null
         Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $data -Recurse -Force
@@ -349,7 +349,7 @@ function Send-FileToSession([string]$Path, [string]$Dest) {
     $streams = Get-ExtraStreams $Path
     if (-not $streams.Count) { Copy-Item -LiteralPath $Path -Destination $Dest -Force -ToSession $script:Target.Session; return }
     $src = Get-Item -LiteralPath $Path -Force
-    $tmp = Join-Path $env:TEMP ('renew-upload-' + [guid]::NewGuid().ToString('N'))
+    $tmp = Join-Path $env:TEMP ('remote-ps-upload-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
     try {
         $plain = Join-Path $tmp $src.Name

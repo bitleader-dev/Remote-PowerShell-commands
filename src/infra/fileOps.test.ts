@@ -8,7 +8,7 @@ import { PsBridge } from './bridge'
 import { FileOps } from './fileOps'
 import { PsExecutor } from './psExecutor'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-files-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-files-test-'))
 const src = join(root, 'src')
 const dest = join(root, 'dest')
 mkdirSync(join(src, 'sub'), { recursive: true })

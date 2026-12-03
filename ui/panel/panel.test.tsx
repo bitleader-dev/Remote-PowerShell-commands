@@ -4,9 +4,9 @@ import * as panel from './panel'
 function hostWith(calls: { name: string; input: unknown }[]) {
   let winrm = 'stopped'
   let pcs = [
-    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: false, smartAppControl: 'on' },
-    { id: 'test-pc-04', name: '테스트 4', host: 'test-pc-04', user: 'tester', workDir: 'C:\\RenewTest', connected: true, running: true, smartAppControl: 'unsupported' },
-    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RenewTest', transport: 'ssh', keyPath: 'C:\\keys\\k', connected: false, running: false, devSetup: ['pwsh', 'sshkey'], smartAppControl: 'on' }
+    { id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RemotePs', connected: true, running: false, smartAppControl: 'on' },
+    { id: 'test-pc-04', name: '테스트 4', host: 'test-pc-04', user: 'tester', workDir: 'C:\\RemotePs', connected: true, running: true, smartAppControl: 'unsupported' },
+    { id: 'ssh-pc-03', name: '테스트 3', host: 'ssh-pc-03', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\keys\\k', connected: false, running: false, devSetup: ['pwsh', 'sshkey'], smartAppControl: 'on' }
   ]
   const record = (name: string) => (input: unknown) => {
     calls.push({ name, input })
@@ -36,7 +36,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
         return { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }
       },
       'sets.open': record('sets.open'),
-      'pcs.defaultKeyPath': () => ({ path: 'C:\\Users\\tester\\.ssh\\renew_ed25519' }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\Users\\tester\\.ssh\\remote-ps_ed25519' }),
       'help.open': record('help.open'),
       'setup.openFolder': record('setup.openFolder'),
       'pcs.winrm': (input: { on: boolean }) => {
@@ -116,7 +116,7 @@ test('워커가 pcs.changed 를 보내면 PC 목록을 다시 읽어 상태 배�
   let connected = false
   const host = mockHost({
     requests: {
-      'pcs.list': () => [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RenewTest', connected, running: false }],
+      'pcs.list': () => [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RemotePs', connected, running: false }],
       'sets.list': () => ({ workspaceId: null, root: '', files: [] }),
       'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
       'dev.winrmState': () => ({ winrm: 'running' })
@@ -142,7 +142,7 @@ test('PC 추가 폼을 채워 제출하면 pcs.add 요청을 보내고 목록에
   await view.press({ text: '추가' })
   const add = calls.find((c) => c.name === 'pcs.add')?.input as { pc: { host: string; workDir: string }; password: string }
   assert.equal(add.pc.host, 'test-pc-02')
-  assert.equal(add.pc.workDir, 'C:\\RenewTest')
+  assert.equal(add.pc.workDir, 'C:\\RemotePs')
   assert.equal(add.password, 'pw-panel-test')
   assert.ok(view.find({ text: '테스트 2' }))
   await view.unmount()
@@ -161,11 +161,11 @@ test('연결 방식을 SSH 로 고르면 비밀번호 대신 개인키 파일을
   await view.type({ label: '개인키 파일' }, '', { replace: true })
   await view.press({ text: '추가' })
   assert.equal(calls.filter((c) => c.name === 'pcs.add').length, 0, '키 경로가 비면 보내지 않는다')
-  await view.type({ label: '개인키 파일' }, 'C:\\keys\\renew_ed25519')
+  await view.type({ label: '개인키 파일' }, 'C:\\keys\\remote-ps_ed25519')
   await view.press({ text: '추가' })
   const add = calls.find((c) => c.name === 'pcs.add')?.input as { pc: { transport: string; keyPath: string }; password?: string }
   assert.equal(add.pc.transport, 'ssh')
-  assert.equal(add.pc.keyPath, 'C:\\keys\\renew_ed25519')
+  assert.equal(add.pc.keyPath, 'C:\\keys\\remote-ps_ed25519')
   assert.equal(add.password, undefined)
   await view.unmount()
 })
@@ -175,12 +175,12 @@ test('SSH 를 고르면 개인키 파일 칸에 개발PC의 실제 기본 키 �
   const view = await mount(panel, { host: hostWith(calls) })
   await view.press({ text: '＋ PC' })
   await view.select({ label: '연결 방식' }, 'ssh')
-  assert.equal(view.valueOf({ label: '개인키 파일' }), 'C:\\Users\\tester\\.ssh\\renew_ed25519')
+  assert.equal(view.valueOf({ label: '개인키 파일' }), 'C:\\Users\\tester\\.ssh\\remote-ps_ed25519')
   await view.type({ label: '호스트' }, 'ssh-pc-02')
   await view.type({ label: '사용자' }, 'tester')
   await view.press({ text: '추가' })
   const add = calls.find((c) => c.name === 'pcs.add')?.input as { pc: { keyPath: string } }
-  assert.equal(add.pc.keyPath, 'C:\\Users\\tester\\.ssh\\renew_ed25519')
+  assert.equal(add.pc.keyPath, 'C:\\Users\\tester\\.ssh\\remote-ps_ed25519')
   await view.unmount()
 })
 

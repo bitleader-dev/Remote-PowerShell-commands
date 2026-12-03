@@ -8,18 +8,18 @@ import { Runner } from '../domain/runner'
 import { PsBridge } from './bridge'
 import { PsExecutor } from './psExecutor'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-usertask-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-usertask-test-'))
 const bridge = new PsBridge()
 
-function renewTasks(): string {
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', "Get-ScheduledTask -TaskName 'RenewTest-*' -ErrorAction SilentlyContinue | ForEach-Object TaskName"], {
+function remotePsTasks(): string {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', "Get-ScheduledTask -TaskName 'RemotePs-*' -ErrorAction SilentlyContinue | ForEach-Object TaskName"], {
     encoding: 'utf8'
   })
   return r.stdout.trim()
 }
 
 test('runAs user 명령은 로그온 사용자의 대화형 예약 작업으로 돌고 끝나면 작업을 지운다', async () => {
-  const script = "whoami; (Get-ScheduledTask -TaskName 'RenewTest-*' | Where-Object State -eq 'Running').TaskName"
+  const script = "whoami; (Get-ScheduledTask -TaskName 'RemotePs-*' | Where-Object State -eq 'Running').TaskName"
   const r = parseSet(JSON.stringify({ version: 1, name: 't', commands: [{ id: 'c1', name: 'whoami', kind: 'ps', script, runAs: 'user', timeoutSec: 120 }] }))
   if (!r.ok) throw new Error(r.errors.join('; '))
   const runner = new Runner(r.set, new PsExecutor(bridge, { runId: `u${process.pid}`, workDir: root }), {
@@ -31,8 +31,8 @@ test('runAs user 명령은 로그온 사용자의 대화형 예약 작업으로 
   const step = runner.state.steps[0]
   assert.equal(step.status, 'passed', `${step.reason} ${step.stderr}`)
   assert.ok(step.stdout.toLowerCase().includes(userInfo().username.toLowerCase()), step.stdout)
-  assert.ok(step.stdout.includes('RenewTest-'), `예약 작업 안에서 돌아야 한다: ${step.stdout}`)
-  assert.equal(renewTasks(), '', '예약 작업이 남지 않아야 한다')
+  assert.ok(step.stdout.includes('RemotePs-'), `예약 작업 안에서 돌아야 한다: ${step.stdout}`)
+  assert.equal(remotePsTasks(), '', '예약 작업이 남지 않아야 한다')
 })
 
 test('정리', async () => {

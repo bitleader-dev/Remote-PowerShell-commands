@@ -4,6 +4,6 @@
   "description": "",
   "onError": "stop",
   "resumeAfterReboot": true,
-  "remoteDir": "C:\\RenewTest",
+  "remoteDir": "C:\\RemotePs",
   "commands": []
 }

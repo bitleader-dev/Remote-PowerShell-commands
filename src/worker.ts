@@ -264,7 +264,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('local.pick', async ({ mode, initial }: { mode: PickMode; initial?: string }) => ({
     path: await deps.pickLocal(mode === 'folder' ? 'folder' : 'file', initial ?? '')
   }))
-  orca.panels.handle('pcs.defaultKeyPath', async () => ({ path: join(deps.homeDir(), '.ssh', 'renew_ed25519') }))
+  orca.panels.handle('pcs.defaultKeyPath', async () => ({ path: join(deps.homeDir(), '.ssh', 'remote-ps_ed25519') }))
   orca.panels.handle('setup.openFolder', async () => {
     deps.openFolder(SETUP_DIR)
     return { ok: true, path: SETUP_DIR }

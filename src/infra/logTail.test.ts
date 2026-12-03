@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PsBridge } from './bridge'
 import { LogTail, readEvents } from './logTail'
 
-const root = mkdtempSync(join(tmpdir(), 'renew-tail-test-'))
+const root = mkdtempSync(join(tmpdir(), 'remote-ps-tail-test-'))
 const bridge = new PsBridge()
 
 test('처음 읽으면 끝까지 읽고, 덧붙인 줄만 다음에 돌려준다', async () => {

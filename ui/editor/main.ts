@@ -295,8 +295,8 @@ function renderForm(): void {
   const kindFields: Record<CommandKind, string> = {
     ps: `<label>PowerShell 명령</label><textarea name="script" class="mono" rows="3">${esc(c.script ?? '')}</textarea>`,
     copy: field('개발PC 원본 폴더', 'source', c.source, true, 'D:\\...\\bin\\Release') + field('대상 폴더(비우면 원격 작업 폴더)', 'dest', c.dest, true),
-    collect: field('회수할 원격 폴더', 'source', c.source, true, 'C:\\RenewTest\\log'),
-    snapshot: field('파일 버전을 볼 exe(선택)', 'exePath', c.exePath, true, 'C:\\RenewTest\\LGUpdateCli.exe'),
+    collect: field('회수할 원격 폴더', 'source', c.source, true, 'C:\\RemotePs\\log'),
+    snapshot: field('파일 버전을 볼 exe(선택)', 'exePath', c.exePath, true, 'C:\\RemotePs\\app.exe'),
     reboot: '<div class="mute">원격PC를 재부팅하고 다시 접속될 때까지 기다린다.</div>'
   }
   host.innerHTML = `<div class="card form" style="border-color:var(--pri)">
@@ -383,7 +383,7 @@ function stripUndefined<T extends object>(o: T): T {
 
 function renderFiles(): void {
   const s = set()
-  if (!state.filesPath) state.filesPath = s?.remoteDir ?? 'C:\\RenewTest'
+  if (!state.filesPath) state.filesPath = s?.remoteDir ?? 'C:\\RemotePs'
   const rows = state.files
     .slice()
     .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))

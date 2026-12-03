@@ -1,6 +1,6 @@
 const LEGACY_LOCAL_ID = 'localhost'
 const PCS_KEY = 'pcs'
-const DEFAULT_WORK_DIR = 'C:\\RenewTest'
+const DEFAULT_WORK_DIR = 'C:\\RemotePs'
 
 export interface KeyValue {
   get(key: string): Promise<unknown>

@@ -34,7 +34,7 @@ export type NewCommand = Partial<Omit<Command, 'id'>> & { name: string; kind: Co
 export type ParseResult = { ok: true; set: CommandSet } | { ok: false; errors: string[] }
 
 const KINDS: readonly CommandKind[] = ['ps', 'copy', 'snapshot', 'collect', 'reboot']
-const DEFAULT_REMOTE_DIR = 'C:\\RenewTest'
+const DEFAULT_REMOTE_DIR = 'C:\\RemotePs'
 const DEFAULT_TIMEOUT_SEC = 0
 
 type Raw = Record<string, unknown>

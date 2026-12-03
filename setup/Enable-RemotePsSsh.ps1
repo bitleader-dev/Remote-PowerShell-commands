@@ -13,7 +13,7 @@ if (-not $Undo) {
     }
     $PublicKey = ([string]$PublicKey).Trim()
     if ($PublicKey -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-\S+)\s+\S+') {
-        Write-Host '공개키가 없거나 형식이 아니다. 개발PC에서 setup\New-RenewSshKey.ps1 이 출력한 줄을 -PublicKey 로, 또는 .pub 파일 경로를 -PublicKeyFile 로 넘긴다. 아무것도 바꾸지 않았다.'
+        Write-Host '공개키가 없거나 형식이 아니다. 개발PC에서 setup\New-RemotePsSshKey.ps1 이 출력한 줄을 -PublicKey 로, 또는 .pub 파일 경로를 -PublicKeyFile 로 넘긴다. 아무것도 바꾸지 않았다.'
         exit 1
     }
 }
@@ -24,14 +24,14 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     exit 2
 }
 
-. (Join-Path $PSScriptRoot 'RenewSsh.Text.ps1')
+. (Join-Path $PSScriptRoot 'RemotePsSsh.Text.ps1')
 
-$stateDir = Join-Path $env:ProgramData 'RenewTest'
+$stateDir = Join-Path $env:ProgramData 'RemotePs'
 $stateFile = Join-Path $stateDir 'ssh-setup.json'
 $sshDir = Join-Path $env:ProgramData 'ssh'
 $sshdConfig = Join-Path $sshDir 'sshd_config'
 $adminKeys = Join-Path $sshDir 'administrators_authorized_keys'
-$ruleName = 'RenewTest-SSH-In-TCP'
+$ruleName = 'RemotePs-SSH-In-TCP'
 $pwshPath = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
 $keptMsi = Join-Path $stateDir 'pwsh-installer.msi'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -138,13 +138,13 @@ $existingRule = Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object
 if (-not $existingRule -and (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue)) {
     Set-NetFirewallRule -Name $ruleName -Enabled True -Profile Any
 } elseif (-not $existingRule) {
-    New-NetFirewallRule -Name $ruleName -DisplayName 'Renew Test SSH (TCP 22)' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow -Profile Any | Out-Null
+    New-NetFirewallRule -Name $ruleName -DisplayName 'Remote PowerShell Commands SSH (TCP 22)' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow -Profile Any | Out-Null
     $state.firewallRuleAdded = $true
     & $saveState
 }
 
 if (-not (Test-Path -LiteralPath $pwshPath)) {
-    & (Join-Path $PSScriptRoot 'Install-RenewPwsh.ps1') -Target $pwshPath -MsiKeepPath $keptMsi
+    & (Join-Path $PSScriptRoot 'Install-RemotePsPwsh.ps1') -Target $pwshPath -MsiKeepPath $keptMsi
     if (-not (Test-Path -LiteralPath $pwshPath)) { Write-Host "PowerShell 7 설치에 실패했다: $pwshPath"; exit 1 }
     $state.pwshInstalled = $true
     & $saveState

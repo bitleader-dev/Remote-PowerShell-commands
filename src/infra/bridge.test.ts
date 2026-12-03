@@ -7,7 +7,7 @@ import { Runner, type PollResult } from '../domain/runner'
 import { PsBridge, timerDelay } from './bridge'
 import { PsExecutor } from './psExecutor'
 
-const work = mkdtempSync(join(tmpdir(), 'renew-bridge-test-'))
+const work = mkdtempSync(join(tmpdir(), 'remote-ps-bridge-test-'))
 const logs: string[] = []
 const bridge = new PsBridge({ log: (line) => logs.push(line) })
 let runSeq = 0
@@ -64,11 +64,11 @@ test('브리지가 ping 에 응답한다', async () => {
 })
 
 test('exit 0 명령의 표준출력(한글 포함)을 돌려준다', async () => {
-  const r = await runToEnd("Write-Output '안녕 renew'")
+  const r = await runToEnd("Write-Output '안녕 remote-ps'")
   assert.equal(r.state, 'done')
   if (r.state !== 'done') return
   assert.equal(r.exitCode, 0)
-  assert.ok(r.stdout.includes('안녕 renew'), JSON.stringify(r.stdout))
+  assert.ok(r.stdout.includes('안녕 remote-ps'), JSON.stringify(r.stdout))
 })
 
 test('exit 3 은 종료코드 3', async () => {
