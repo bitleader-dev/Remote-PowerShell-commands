@@ -4,7 +4,7 @@ import { readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseSet, type Command, type CommandSet } from './domain/commandSet'
+import { isRunAs, parseSet, RUN_AS, withRunAs, type Command, type CommandSet, type RunAs } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
 import {
   missingDevSetup,
@@ -319,9 +319,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
-  orca.panels.handle('run.start', async ({ pcId, setText, allowSmartAppControl }: { pcId: string; setText: string; allowSmartAppControl?: boolean }) => {
+  orca.panels.handle('run.start', async ({ pcId, setText, allowSmartAppControl, runAs }: { pcId: string; setText: string; allowSmartAppControl?: boolean; runAs?: unknown }) => {
+    if (runAs !== undefined && !isRunAs(runAs)) return { ok: false, errors: [`runAs 는 ${RUN_AS.join('|')} 중 하나여야 한다 (받은 값 ${JSON.stringify(runAs)})`] }
     const parsed = parseSet(setText)
     if (!parsed.ok) return { ok: false, errors: parsed.errors }
+    const set = runAs === undefined ? parsed.set : withRunAs(parsed.set, runAs)
     if (busy(pcId)) return { ok: false, errors: ['이 PC 에서 이미 실행 중이다'] }
     starting.add(pcId)
     orca.panels.post('pcs.changed', { pcId })
@@ -338,8 +340,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       const runId = makeRunId(deps.now())
       const collectDir = new ResultStore(await deps.resultsRoot()).runDir(pcId, runId)
-      const entry: RunEntry = { pc, set: parsed.set, runId, collectDir, runner: undefined as never }
-      entry.runner = new Runner(parsed.set, s.executor(runId, parsed.set.remoteDir, collectDir), {
+      const entry: RunEntry = { pc, set, runId, collectDir, runner: undefined as never }
+      entry.runner = new Runner(set, s.executor(runId, set.remoteDir, collectDir), {
         now: deps.now,
         sleep: deps.sleep,
         pollMs: deps.pollMs,
@@ -457,7 +459,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('console.open', async ({ pcId }: { pcId: string }) => (await session(pcId)).console.open())
   orca.panels.handle('console.eval', async ({ pcId, code }: { pcId: string; code: string }) => (await session(pcId)).console.eval(code))
-  orca.panels.handle('console.evalUser', async ({ pcId, code }: { pcId: string; code: string }) => {
+  async function evalOnce(pcId: string, code: string, runAs: Exclude<RunAs, 'remote'>) {
+    const label = runAs === 'system' ? 'SYSTEM' : '사용자 세션'
     const pc = await requirePc(pcId)
     const s = await session(pcId)
     const exec = s.executor(`console-${makeRunId(deps.now())}`, pc.workDir, '')
@@ -467,7 +470,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       description: '',
       kind: 'ps',
       script: code,
-      runAs: 'user',
+      runAs,
       successExitCodes: [0],
       timeoutSec: 120,
       onError: 'stop',
@@ -484,14 +487,16 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (r.state === 'lost') throw new Error('원격PC 연결이 끊겼다')
         if (deps.now() >= deadline) {
           await exec.cancel(handle)
-          throw new Error(`사용자 세션 명령이 ${cmd.timeoutSec}초 안에 끝나지 않아 중단했다`)
+          throw new Error(`${label} 명령이 ${cmd.timeoutSec}초 안에 끝나지 않아 중단했다`)
         }
         await deps.sleep(500)
       }
     } finally {
       if (userConsoles.get(pcId) === job) userConsoles.delete(pcId)
     }
-  })
+  }
+  orca.panels.handle('console.evalUser', ({ pcId, code }: { pcId: string; code: string }) => evalOnce(pcId, code, 'user'))
+  orca.panels.handle('console.evalSystem', ({ pcId, code }: { pcId: string; code: string }) => evalOnce(pcId, code, 'system'))
   orca.panels.handle('console.interrupt', async ({ pcId }: { pcId: string }) => {
     const job = userConsoles.get(pcId)
     if (job) {

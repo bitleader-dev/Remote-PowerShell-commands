@@ -357,6 +357,75 @@ test('console.evalUser 는 한 줄을 사용자 세션(runAs user) 명령으로 
   await worker.deactivate()
 })
 
+function recordingSession(started: Command[]) {
+  return async () => ({
+    ...fakeSession({}),
+    executor: () =>
+      ({
+        start: async (cmd: Command) => {
+          started.push(cmd)
+          return { id: cmd.id }
+        },
+        poll: async () => ({ state: 'done', exitCode: 0, stdout: 'nt authority\\system', stderr: '' }),
+        cancel: async () => {},
+        reboot: async () => {},
+        waitReboot: async () => true
+      }) as Executor
+  })
+}
+
+const mixedSet = JSON.stringify({
+  version: 1,
+  name: '계정 덮어쓰기',
+  commands: [
+    { id: 'a', name: 'a', kind: 'ps', script: 'whoami' },
+    { id: 'b', name: 'b', kind: 'ps', script: 'whoami', runAs: 'user' },
+    { id: 'c', name: 'c', kind: 'copy', source: 'C:\\src' }
+  ]
+})
+
+test('run.start 의 runAs 는 그 실행의 ps 명령 실행 계정을 모두 덮어쓰고 다른 종류는 건드리지 않는다', async () => {
+  const started: Command[] = []
+  main.configure({ now: () => (t += 1000), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: recordingSession(started) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const r = (await worker.request('run.start', { pcId: PC, setText: mixedSet, runAs: 'system' })) as { ok: boolean }
+  assert.equal(r.ok, true)
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'run.finished')
+  assert.deepEqual(
+    started.map((c) => [c.id, c.kind, c.runAs]),
+    [
+      ['a', 'ps', 'system'],
+      ['b', 'ps', 'system'],
+      ['c', 'copy', 'remote']
+    ]
+  )
+  await worker.deactivate()
+})
+
+test('run.start 의 runAs 가 remote·user·system 밖이면 실행하지 않고 오류를 돌려준다', async () => {
+  const started: Command[] = []
+  main.configure({ now: () => (t += 1000), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: recordingSession(started) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const r = (await worker.request('run.start', { pcId: PC, setText: mixedSet, runAs: 'admin' })) as { ok: boolean; errors: string[] }
+  assert.equal(r.ok, false)
+  assert.ok(r.errors.length > 0)
+  assert.deepEqual(started, [])
+  await worker.deactivate()
+})
+
+test('console.evalSystem 은 한 줄을 SYSTEM(runAs system) 명령으로 실행해 출력과 종료코드를 돌려준다', async () => {
+  const started: Command[] = []
+  main.configure({ now: () => (t += 1000), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: recordingSession(started) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const r = (await worker.request('console.evalSystem', { pcId: PC, code: 'whoami' })) as { output: string; exitCode: number }
+  assert.deepEqual(
+    started.map((c) => [c.runAs, c.script]),
+    [['system', 'whoami']]
+  )
+  assert.deepEqual([r.output, r.exitCode], ['nt authority\\system', 0])
+  await worker.deactivate()
+})
+
 test('사용자 세션 콘솔 명령은 console.interrupt 로 취소된다', async () => {
   let cancels = 0
   let cancelled = false

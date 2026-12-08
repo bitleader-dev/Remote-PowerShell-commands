@@ -1,6 +1,15 @@
 export type CommandKind = 'ps' | 'copy' | 'snapshot' | 'collect' | 'reboot'
 export type ErrorPolicy = 'stop' | 'continue'
-export type RunAs = 'remote' | 'user'
+export type RunAs = 'remote' | 'user' | 'system'
+export const RUN_AS: readonly RunAs[] = ['remote', 'user', 'system']
+
+export function isRunAs(v: unknown): v is RunAs {
+  return RUN_AS.includes(v as RunAs)
+}
+
+export function withRunAs(set: CommandSet, runAs: RunAs): CommandSet {
+  return { ...set, commands: set.commands.map((c) => (c.kind === 'ps' ? { ...c, runAs } : c)) }
+}
 
 export interface Command {
   id: string
@@ -103,7 +112,7 @@ function parseCommand(raw: unknown, index: number, seen: Set<string>, errors: st
     name: raw.name as string,
     description: optionalText(raw, 'description', where, errors) ?? '',
     kind: kind as CommandKind,
-    runAs: oneOf<RunAs>(raw, 'runAs', ['remote', 'user'], 'remote', where, errors),
+    runAs: oneOf<RunAs>(raw, 'runAs', RUN_AS, 'remote', where, errors),
     successExitCodes,
     timeoutSec,
     onError: oneOf<'inherit' | ErrorPolicy>(raw, 'onError', ['inherit', 'stop', 'continue'], 'inherit', where, errors),

@@ -164,21 +164,25 @@ function Op-ExecStart($a) {
     return @{ dir = $dir; pid = $procId; task = '' }
 }
 
-function Op-ExecStartUser($a) {
+function Start-RunTask($a, [string]$principalKind) {
     $dir = Write-RunFiles $a
     $task = 'RemotePs-' + [string]$a.runId + '-' + [string]$a.index
     $r = Invoke-OnTarget {
-        param($dir, $task)
-        $user = [string](Get-CimInstance Win32_ComputerSystem).UserName
-        if (-not $user) { return @{ noUser = $true } }
+        param($dir, $task, $principalKind)
+        if ($principalKind -eq 'system') {
+            $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+        } else {
+            $user = [string](Get-CimInstance Win32_ComputerSystem).UserName
+            if (-not $user) { return @{ noUser = $true } }
+            $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
+        }
         $arg = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $dir 'wrap.ps1') + '"'
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg -WorkingDirectory $dir
-        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan)
         Register-ScheduledTask -TaskName $task -Action $action -Principal $principal -Settings $settings -Force | Out-Null
         Start-ScheduledTask -TaskName $task
-        return @{ noUser = $false; user = $user }
-    } @($dir, $task)
+        return @{ noUser = $false }
+    } @($dir, $task, $principalKind)
     if ($r.noUser) { throw (New-BridgeError 'no-user' 'no interactive user is logged on') }
     return @{ dir = $dir; pid = 0; task = $task }
 }
@@ -600,7 +604,8 @@ function Op-ConsoleClose($a) {
 }
 
 $Ops = @{
-    'exec.startUser' = { param($a) Op-ExecStartUser $a }
+    'exec.startUser' = { param($a) Start-RunTask $a 'user' }
+    'exec.startSystem' = { param($a) Start-RunTask $a 'system' }
     'boot.time'      = { param($a) Op-BootTime $a }
     'reboot'         = { param($a) Op-Reboot $a }
     'sac.state'      = { param($a) Op-SacState $a }

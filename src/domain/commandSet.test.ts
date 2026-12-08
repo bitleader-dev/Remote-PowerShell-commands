@@ -41,6 +41,14 @@ test('빠진 선택 필드에 기본값을 채운다', () => {
   assert.equal(set.commands[2].enabled, false)
 })
 
+test('runAs 는 remote·user·system 을 받고 그 밖의 값은 오류다', () => {
+  const one = (runAs: unknown) => parseSet(JSON.stringify({ version: 1, name: 't', commands: [{ id: 'a', name: 'a', kind: 'ps', script: 'x', runAs }] }))
+  const system = one('system')
+  assert.ok(system.ok && system.set.commands[0].runAs === 'system', JSON.stringify(system))
+  const bad = one('admin')
+  assert.ok(!bad.ok && bad.errors.some((e) => e.includes('runAs')), JSON.stringify(bad))
+})
+
 test('timeoutSec 는 0(무제한) 이상의 정수만 받는다', () => {
   const one = (t: unknown) => parseSet(JSON.stringify({ version: 1, name: 't', commands: [{ id: 'a', name: 'a', kind: 'ps', script: 'x', timeoutSec: t }] }))
   const zero = one(0)

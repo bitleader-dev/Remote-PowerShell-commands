@@ -49,7 +49,8 @@ export class PsExecutor implements Executor {
   }
 
   private async startScript(cmd: Command, index: number): Promise<ExecHandle> {
-    const r = await this.bridge.request<Started>(cmd.runAs === 'user' ? 'exec.startUser' : 'exec.start', {
+    const op = { remote: 'exec.start', user: 'exec.startUser', system: 'exec.startSystem' }[cmd.runAs]
+    const r = await this.bridge.request<Started>(op, {
       workDir: this.opts.workDir,
       runId: this.opts.runId,
       index,
