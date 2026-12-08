@@ -7,7 +7,7 @@ export interface ExecHandle {
 
 export type PollResult =
   | { state: 'running' }
-  | { state: 'done'; exitCode: number; stdout: string; stderr: string }
+  | { state: 'done'; exitCode: number; stdout: string; stderr: string; account?: string }
   | { state: 'lost' }
 
 export interface Executor {
@@ -31,6 +31,7 @@ export interface StepState {
   stderr: string
   reason?: FailReason
   rebooted?: boolean
+  account?: string
 }
 
 export interface RunState {
@@ -182,6 +183,8 @@ export class Runner {
         step.exitCode = result.exitCode
         step.stdout = result.stdout
         step.stderr = result.stderr
+        if (result.account !== undefined) step.account = result.account
+        else delete step.account
         const verdict = judge(cmd, result.exitCode, result.stdout)
         if (!verdict.ok) return this.fail(step, cmd, verdict.reason)
         if (REBOOT_EXIT_CODES.includes(result.exitCode)) return this.afterReboot(step, cmd)

@@ -160,6 +160,14 @@ test('3010 이면 재부팅하고 다시 붙으면 다음 명령으로 간다', 
   assert.equal(runner.state.state, 'completed')
 })
 
+test('실행기가 알려 준 실행 계정을 그 명령 결과에 싣는다', async () => {
+  const asSystem: PollResult = { state: 'done', exitCode: 0, stdout: '', stderr: '', account: 'NT AUTHORITY\\SYSTEM' }
+  const { runner } = setup(makeSet({}, [ps('a'), ps('b')]), { a: [asSystem] })
+  await runner.start()
+  assert.equal(runner.state.steps[0].account, 'NT AUTHORITY\\SYSTEM')
+  assert.equal(runner.state.steps[1].account, undefined)
+})
+
 test('resumeAfterReboot=false 면 재부팅 뒤 멈춘다', async () => {
   const { runner, exec } = setup(makeSet({ resumeAfterReboot: false }, [ps('a', { successExitCodes: [0, 3010] }), ps('b')]), { a: [done(3010)] })
   await runner.start()

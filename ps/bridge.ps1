@@ -45,6 +45,7 @@ function New-TargetProcess([string]$CommandLine) {
 $WrapperTemplate = @'
 $ErrorActionPreference = 'Continue'
 $dir = '__DIR__'
+[System.IO.File]::WriteAllText((Join-Path $dir 'account.txt'), [System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = 'powershell.exe'
 $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + (Join-Path $dir 'cmd.ps1') + '"'
@@ -201,17 +202,23 @@ function Op-ExecPoll($a) {
                 return [System.Text.Encoding]::UTF8.GetString($buf)
             } finally { $fs.Close() }
         }
+        function New-Done($dir, $max, $exitCode, $stderr) {
+            $accountFile = Join-Path $dir 'account.txt'
+            $r = @{ state = 'done'; exitCode = $exitCode; stdout = (Read-Tail (Join-Path $dir 'out.txt') $max); stderr = $stderr }
+            if (Test-Path -LiteralPath $accountFile) { $r.account = [System.IO.File]::ReadAllText($accountFile).Trim() }
+            return $r
+        }
         $exitFile = Join-Path $dir 'exit.txt'
         if (Test-Path -LiteralPath $exitFile) {
             Remove-RunTask $task
-            return @{ state = 'done'; exitCode = [int]([System.IO.File]::ReadAllText($exitFile).Trim()); stdout = (Read-Tail (Join-Path $dir 'out.txt') $max); stderr = (Read-Tail (Join-Path $dir 'err.txt') $max) }
+            return New-Done $dir $max ([int]([System.IO.File]::ReadAllText($exitFile).Trim())) (Read-Tail (Join-Path $dir 'err.txt') $max)
         }
         if ($procId -and -not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) {
             Start-Sleep -Milliseconds 300
             if (Test-Path -LiteralPath $exitFile) {
-                return @{ state = 'done'; exitCode = [int]([System.IO.File]::ReadAllText($exitFile).Trim()); stdout = (Read-Tail (Join-Path $dir 'out.txt') $max); stderr = (Read-Tail (Join-Path $dir 'err.txt') $max) }
+                return New-Done $dir $max ([int]([System.IO.File]::ReadAllText($exitFile).Trim())) (Read-Tail (Join-Path $dir 'err.txt') $max)
             }
-            return @{ state = 'done'; exitCode = -1; stdout = (Read-Tail (Join-Path $dir 'out.txt') $max); stderr = 'wrapper process exited without exit code' }
+            return New-Done $dir $max -1 'wrapper process exited without exit code'
         }
         return @{ state = 'running' }
     } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task)

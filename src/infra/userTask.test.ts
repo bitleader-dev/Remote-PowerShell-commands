@@ -31,6 +31,7 @@ test('runAs user 명령은 로그온 사용자의 대화형 예약 작업으로 
   const step = runner.state.steps[0]
   assert.equal(step.status, 'passed', `${step.reason} ${step.stderr}`)
   assert.ok(step.stdout.toLowerCase().includes(userInfo().username.toLowerCase()), step.stdout)
+  assert.ok((step.account ?? '').toLowerCase().endsWith(`\\${userInfo().username.toLowerCase()}`), `실행 계정: ${step.account}`)
   assert.ok(step.stdout.includes('RemotePs-'), `예약 작업 안에서 돌아야 한다: ${step.stdout}`)
   assert.equal(remotePsTasks(), '', '예약 작업이 남지 않아야 한다')
 })

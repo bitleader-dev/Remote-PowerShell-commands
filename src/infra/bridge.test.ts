@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { parseSet } from '../domain/commandSet'
 import { Runner, type PollResult } from '../domain/runner'
@@ -69,6 +69,13 @@ test('exit 0 명령의 표준출력(한글 포함)을 돌려준다', async () =>
   if (r.state !== 'done') return
   assert.equal(r.exitCode, 0)
   assert.ok(r.stdout.includes('안녕 remote-ps'), JSON.stringify(r.stdout))
+})
+
+test('끝난 명령 결과에 그 명령을 실제로 돌린 계정을 싣는다', async () => {
+  const r = await runToEnd('exit 0')
+  assert.equal(r.state, 'done')
+  if (r.state !== 'done') return
+  assert.equal((r.account ?? '').toLowerCase(), `${process.env.USERDOMAIN}\\${userInfo().username}`.toLowerCase())
 })
 
 test('exit 3 은 종료코드 3', async () => {
