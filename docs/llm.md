@@ -38,6 +38,14 @@ orca plugin dev request local.remote-ps ping --json   # result.result.version �
 | 원격PC 대상 콘솔 명령 중 상태를 바꾸는 것(설치·삭제·서비스·레지스트리) | 원격PC 가 바뀐다 |
 | 세트 파일(.remoteps) 수정 | 사용자 파일이 바뀐다 |
 
+**범위 승인 — 같은 확인을 매번 받지 않는 방법.** 한 작업에서 위 동작을 여러 번 해야 하면(검증 반복·계획 여러 개) 처음에 한 번 범위로 묻고, 답을 받은 범위 안에서는 다시 묻지 않는다. 묻는 문면:
+
+> `<PC 이름>`(`<pcId>`)에서 `<작업 이름>` 이 끝날 때까지 다음을 묻지 않고 해도 될까요? — 세트 실행(관리자·사용자 세션·SYSTEM) · 파일 올리기·덮어쓰기 · 테스트용 설치·제거 · 원격 콘솔의 상태 변경(서비스·레지스트리). 재부팅(세트의 `reboot`, 성공 코드 3010·1641)은 따로 묻습니다. 작업 폴더 밖 파일 삭제·PC 설정 변경은 포함하지 않습니다.
+
+- 사용자가 고친 범위(예: 「설치는 되고 제거는 묻기」)를 그대로 지킨다. 범위는 그 PC·그 작업 동안만이다 — 다른 PC·다음 작업에는 다시 묻는다.
+- 범위 밖 동작이 필요해지면 그 동작만 다시 묻는다. 재부팅은 범위 승인에 들어 있어도 실행 직전에 한 번 더 확인한다.
+- 다른 세션에 일을 넘기면 받은 범위 문면을 그대로 함께 넘긴다 — 받은 세션이 다시 묻느라 멈추지 않게 한다.
+
 **하지 않는 것**
 
 - 비밀번호를 명령줄·`--data`·로그·파일에 쓰지 않는다. WinRM PC 추가·비밀번호 변경은 사용자가 패널에서 한다(SSH PC 는 비밀번호가 없어 CLI 로 추가할 수 있다 — 6절).
@@ -54,8 +62,10 @@ orca plugin dev request local.remote-ps <기능> [--data '<json>'] [--timeout-ms
 - 결과는 `{ ok, result: { pluginKey, name, result } }` — 기능의 반환값은 `.result.result` 다. 실패면 `ok:false` 와 `error.message`.
 - 한 호출은 기본 30초, 최대 `--timeout-ms 120000` 까지 기다린다. 오래 걸리는 일(세트 실행·올리기)은 시작만 하고 바로 돌아오므로 상태를 따로 읽는다.
 - PowerShell 에서 `--data` 는 해시테이블을 JSON 으로 바꿔 넘기면 따옴표·역슬래시 실수가 없다.
+- **호출 전에 `[Console]::OutputEncoding = [Text.Encoding]::UTF8` 로 출력 인코딩을 고정한다.** Orca CLI 는 JSON 을 UTF-8 로 내는데, 콘솔 코드 페이지가 949 인 PowerShell(예: Git Bash 에서 띄운 pwsh)은 이를 949 로 읽어 한글 PC 이름 등이 깨지고 `ConvertFrom-Json` 이 실패한다. 플러그인은 문자열을 바꾸지 않는다(`\uXXXX` 로 내보내지 않는다).
 
 ```powershell
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $K = 'local.remote-ps'
 function Invoke-RemotePs($name, $data) {
   $a = @('plugin', 'dev', 'request', $K, $name, '--json', '--timeout-ms', '120000')
@@ -66,6 +76,16 @@ function Invoke-RemotePs($name, $data) {
 }
 Invoke-RemotePs 'pcs.list' $null
 ```
+
+**실패를 세 가지로 가른다.**
+
+| 모양 | 뜻 | 할 일 |
+|---|---|---|
+| `ok:true` 이고 `.result.result.ok:false` | 플러그인이 판정한 실패(세트 형식·연결·이미 실행 중 등) | `errors`·`kind` 를 사용자에게 보고한다 — 다시 시도로 풀리지 않는다 |
+| `ok:false` · `error.code:"plugin_request_failed"` | 워커 핸들러가 던진 오류. 이유는 `error.data.requestCode`(`unknown_method`·`timeout`·`unavailable`·핸들러 코드)와 `error.message` | `unavailable` 이면 아래 Orca 재시작 확인으로, 그 밖은 메시지를 보고한다 |
+| 그 밖의 `ok:false`, 또는 JSON 이 아닌 출력·연결 실패 | Orca 앱이나 플러그인 워커가 떠 있지 않다(Orca 업데이트·재시작 중 등) — 플러그인이 응답한 것이 아니다 | 아래 Orca 재시작 확인 |
+
+**Orca 재시작 확인과 재시도.** `orca status --json` 의 `.result.app.running` 이 `true`, `.result.runtime.state` 가 `"ready"`, `orca plugin list` 에 `local.remote-ps … running` 이 보일 때까지 5초 간격으로 최대 2분 기다린 뒤 같은 호출을 한 번만 다시 한다. 2분이 지나도 안 되면 그 상태를 보고하고 멈춘다(dev 플러그인이 목록에 없으면 2절대로 다시 로드). Orca 가 재시작되면 진행 중이던 실행은 워커와 함께 사라진다 — 실행 상태는 워커 메모리에만 있고 `run.json` 은 실행이 끝날 때 쓰므로, 재시작 뒤 `run.status` 는 `null` 이고 `history.list` 에도 남지 않는다. 그 실행은 다시 시작해야 하며, 원격에서 이미 돈 명령의 출력은 원격 `<remoteDir>\.runs\<runId>\` 에 남아 있을 수 있다.
 
 ## 5. 기능 목록 (워커)
 
@@ -82,7 +102,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 · 그 PC 가 실행 중이면 오류로 거부한다 |
 | `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.remoteps` 상대 경로 |
 | `sets.open` | `{path,workspaceId?}` | `{ok}` | 그 세트를 Orca 편집기 탭으로 연다(사용자에게 보여줄 때) · `workspaceId` 는 `sets.list` 가 준 값 — 없으면 지금 연 작업 폴더 |
-| `run.start` | `{pcId,setText,allowSmartAppControl?}` | `{ok:true,runId}` 또는 `{ok:false,errors}` · 스마트 앱 컨트롤이 켜진 PC 면 `{ok:false,smartAppControl:'on',errors}` | `setText` 는 세트 파일 **내용**(문자열). 바로 돌아온다 · 켜진 PC 는 `allowSmartAppControl:true` 일 때만 시작한다 |
+| `run.start` | `{pcId,setText,allowSmartAppControl?,runAs?}` | `{ok:true,runId}` 또는 `{ok:false,errors}` · 스마트 앱 컨트롤이 켜진 PC 면 `{ok:false,smartAppControl:'on',errors}` | `setText` 는 세트 파일 **내용**(문자열). 바로 돌아온다 · 켜진 PC 는 `allowSmartAppControl:true` 일 때만 시작한다 · `runAs`(`remote`·`user`·`system`)를 주면 그 실행의 모든 `ps` 명령 실행 계정을 그 값으로 덮어쓴다(`copy`·`snapshot`·`collect`·`reboot` 는 그대로) — 다른 값은 `ok:false` |
 | `run.status` | `{pcId}` | 실행 상태 또는 `null` | 8절 |
 | `run.stop` | `{pcId}` | `{ok}` | 지금 명령을 끊고 멈춘다 |
 | `run.retryFrom` | `{pcId,id}` | `{ok}` | 멈춘 실행을 명령 `id` 부터 다시 |
@@ -101,6 +121,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `console.open` | `{pcId}` | `{prompt}` | `console.eval` 전에 한 번 |
 | `console.eval` | `{pcId,code}` | `{output,error,prompt,stopped}` | 원격 세션(관리자). 변수·현재 폴더가 다음 호출까지 남는다 |
 | `console.evalUser` | `{pcId,code}` | `{output,error,exitCode,stopped}` | 로그온 사용자 세션에서 한 번 실행(최대 120초) |
+| `console.evalSystem` | `{pcId,code}` | `{output,error,exitCode,stopped}` | SYSTEM 계정에서 한 번 실행(최대 120초) — Intune 처럼 SYSTEM 으로 도는 환경 확인용 |
 | `console.interrupt` · `console.close` | `{pcId}` | — | Ctrl+C · 세션 닫기 |
 | `help.open` | 없음 | — | 사람용 도움말을 Orca 탭으로 연다 |
 
@@ -144,7 +165,21 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 
 ### 원격에서 명령 한 줄을 돌려 본다
 
-`console.open {pcId}` → `console.eval {pcId, code}` → 끝나면 `console.close`. 한 호출이 120초를 넘기면 CLI 가 끊기므로 오래 걸리는 일은 세트로 돌린다. 토스트처럼 로그온 사용자 화면이 필요한 것은 `console.evalUser`.
+`console.open {pcId}` → `console.eval {pcId, code}` → 끝나면 `console.close`. 한 호출이 120초를 넘기면 CLI 가 끊기므로 오래 걸리는 일은 세트로 돌린다. 토스트처럼 로그온 사용자 화면이 필요한 것은 `console.evalUser`, SYSTEM 계정 맥락(`HKCU` 가 SYSTEM 의 것, `HKU\.DEFAULT` 등)이 필요한 것은 `console.evalSystem`.
+
+### SYSTEM 계정으로 세트를 돌린다
+
+Intune 처럼 SYSTEM 으로 도는 배포를 재려면 세트 명령에 `"runAs": "system"` 을 두거나, 세트를 고치지 않고 `run.start {pcId, setText, runAs:'system'}` 으로 모든 `ps` 명령을 SYSTEM 으로 돌린다. 실제로 돈 계정은 명령마다 `run.status` 의 `steps[i].account`(예 `NT AUTHORITY\SYSTEM`)로 확인해 보고한다. SYSTEM 실행은 원격PC 에 예약 작업을 잠깐 만들었다 지우므로 원격 계정이 관리자여야 한다.
+
+### 재부팅이 필요한 설치를 재고 이어 읽는다
+
+플러그인이 재부팅을 걸고, 다시 붙고, 다음 명령으로 이어 간다 — 재부팅 뒤 따로 다시 연결하거나 다른 기능을 부를 필요가 없다.
+
+1. 세트에 설치 명령을 두고 `successExitCodes` 에 `3010`(필요하면 `1641`)을 넣는다. 그 코드로 끝나면 통과로 보고 재부팅한다. 설치 명령 다음에 재부팅 뒤 확인할 명령(설치 상태·버전·레지스트리)을 둔다. 세트 `resumeAfterReboot` 는 `true`(기본)로 둔다. 재부팅을 원하는 지점이 따로 있으면 `kind:'reboot'` 명령을 둔다.
+2. 재부팅은 3절의 범위 승인과 별도로 실행 직전에 확인받는다.
+3. `run.start` 뒤 `run.status` 를 계속 읽는다. 재부팅 중에는 그 명령의 `status` 가 `rebooting` 이고 실행 `state` 는 `running` 이다. 다시 붙으면 그 명령이 `passed`·`rebooted:true` 가 되고 다음 명령이 돈다. 다시 붙기를 기다리는 한도는 15분이다 — 넘으면 그 명령이 `failed`·`reason:'lost'` 다.
+4. 끝나면 확인 명령의 출력으로 설치 결과를 보고한다(`history.get` 으로도 읽는다).
+5. 재부팅을 기다리는 동안 Orca 가 재시작되면 실행이 사라진다(4절 「Orca 재시작 확인과 재시도」). 그때는 `pcs.test` 로 다시 붙은 뒤 확인 명령만 따로 돌린다.
 
 ### SSH PC 를 추가한다
 
@@ -179,7 +214,7 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 | `script` | `ps` 의 명령(필수) | — |
 | `source` · `dest` | `copy`(개발PC → 원격, 해시 검증) · `collect`(원격 폴더 → 결과 폴더 zip) | `dest` 없으면 `remoteDir` |
 | `exePath` | `snapshot` 에서 파일 버전을 볼 exe(선택) | — |
-| `runAs` | `remote`(원격 세션·관리자) · `user`(로그온 사용자 세션) | `remote` |
+| `runAs` | `remote`(원격 세션·관리자) · `user`(로그온 사용자 세션) · `system`(SYSTEM 계정 예약 작업) — `ps` 명령에만 | `remote` |
 | `successExitCodes` | 통과로 볼 종료코드. 3010·1641 이 있으면 그 코드에서 재부팅 | `[0]` |
 | `timeoutSec` | 넘으면 끊고 실패. `0` 이면 무제한. 0 이상의 정수 | `0` |
 | `onError`(명령) | `inherit` · `stop` · `continue` | `inherit` |
@@ -198,7 +233,7 @@ $st.steps | Select-Object id, name, status, exitCode, reason
 | `state` | `idle`(시작 전) · `running` · `completed`(모두 통과·건너뜀) · `stopped`(실패로 멈춤) · `cancelled`(중지) |
 | `current` | 실행 중인 명령 순번(0부터). 끝나면 없다 |
 | `startedAt` · `endedAt` | ms 시각 |
-| `steps[i]` | `id` · `name` · `status`(`pending`·`running`·`passed`·`failed`·`skipped`·`cancelled`·`rebooting`·`disabled`) · `exitCode` · `reason`(실패 사유: `exit` 종료코드 · `output` 출력 검증 · `timeout` · `lost` 연결 끊김 · `error`) · `stdout` · `stderr` · `rebooted` |
+| `steps[i]` | `id` · `name` · `status`(`pending`·`running`·`passed`·`failed`·`skipped`·`cancelled`·`rebooting`·`disabled`) · `exitCode` · `reason`(실패 사유: `exit` 종료코드 · `output` 출력 검증 · `timeout` · `lost` 연결 끊김 · `error`) · `stdout` · `stderr` · `rebooted` · `account`(`ps` 명령을 실제로 돌린 계정 — 예 `NT AUTHORITY\SYSTEM`, 없으면 빠진다) |
 
 결과 폴더: 개발PC `%LOCALAPPDATA%\RemotePs\results\<pcId>\<runId>\`(플러그인 설정 `resultsDir` 로 바뀔 수 있다 — `history.list` 의 `dir` 가 정확하다). 안에 `run.json`(전체 상태)과 `<n>-<id>.out.txt`·`.err.txt`, 회수한 zip 이 있다.
 
