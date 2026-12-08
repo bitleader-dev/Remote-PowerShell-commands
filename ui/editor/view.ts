@@ -1,4 +1,4 @@
-import type { Command, CommandSet } from '../../src/domain/commandSet'
+import { isRunAs, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
 import type { FailReason, RunState, StepState } from '../../src/domain/runner'
 
 export type RunSnapshot = RunState & { runId: string }
@@ -64,7 +64,29 @@ export function sacWarningCard(pcName: string): string {
     <div class="row"><span class="sp"></span><button data-act="sac-cancel">취소</button><button class="p" data-act="start-sac">그래도 실행</button></div></div>`
 }
 
-export const NO_PC_NOTICE = '원격PC가 없다 — 사이드바 패널 「＋ PC」 에서 원격PC를 추가한다'
+export const RUN_AS_VIEW: Record<RunAs, { option: string; tag: string; consoleOption: string; call: 'console.eval' | 'console.evalUser' | 'console.evalSystem'; hint: string }> = {
+  remote: { option: '원격 세션(관리자)', tag: '', consoleOption: '원격 세션(관리자)', call: 'console.eval', hint: '원격 세션(관리자): 변수·현재 폴더가 명령 사이에 유지된다.' },
+  user: {
+    option: '사용자 세션(토스트 확인용)',
+    tag: '사용자 세션',
+    consoleOption: '사용자 세션',
+    call: 'console.evalUser',
+    hint: '사용자 세션: 로그온 사용자의 예약 작업으로 한 줄씩 실행한다. 변수·현재 폴더는 유지되지 않는다(작업 폴더에서 시작).'
+  },
+  system: {
+    option: 'SYSTEM(Intune 등 서비스 계정 확인용)',
+    tag: 'SYSTEM',
+    consoleOption: 'SYSTEM',
+    call: 'console.evalSystem',
+    hint: 'SYSTEM: SYSTEM 계정 예약 작업으로 한 줄씩 실행한다. 변수·현재 폴더는 유지되지 않는다(작업 폴더에서 시작).'
+  }
+}
+
+export function runAsOf(value: string): RunAs {
+  return isRunAs(value) ? value : 'remote'
+}
+
+export const NO_PC_NOTICE ='원격PC가 없다 — 사이드바 패널 「＋ PC」 에서 원격PC를 추가한다'
 
 export function targetGate(pcCount: number): { notice: string; disabled: boolean } {
   return pcCount > 0 ? { notice: '', disabled: false } : { notice: NO_PC_NOTICE, disabled: true }

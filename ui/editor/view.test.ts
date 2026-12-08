@@ -1,6 +1,19 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+
+test('실행 위치 콤보 값 system 은 SYSTEM 으로 저장·표시되고 콘솔은 console.evalSystem 을 부른다', () => {
+  const v = runAsOf('system')
+  assert.equal(v, 'system')
+  assert.deepEqual([RUN_AS_VIEW[v].tag, RUN_AS_VIEW[v].call], ['SYSTEM', 'console.evalSystem'])
+  assert.deepEqual([runAsOf('user'), RUN_AS_VIEW.user.call], ['user', 'console.evalUser'])
+})
+
+test('모르는 실행 위치 값은 원격 세션으로 — 표지 없이 console.eval', () => {
+  const v = runAsOf('admin')
+  assert.equal(v, 'remote')
+  assert.deepEqual([RUN_AS_VIEW[v].tag, RUN_AS_VIEW[v].call], ['', 'console.eval'])
+})
 
 test('대상 PC — 저장된 선택이 목록에 있으면 그것, 없으면 첫 PC, 목록이 비면 빈 값', () => {
   assert.equal(pickPcId('pc-b', ['pc-a', 'pc-b']), 'pc-b')

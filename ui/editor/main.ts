@@ -1,7 +1,7 @@
-import { addCommand, moveCommand, removeCommand, updateCommand, type Command, type CommandKind, type CommandSet } from '../../src/domain/commandSet'
+import { addCommand, moveCommand, removeCommand, RUN_AS, updateCommand, type Command, type CommandKind, type CommandSet, type RunAs } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -60,7 +60,7 @@ const state = {
   historyDetail: null as HistoryRow | null,
   consoleOpenFor: '',
   consoleBusy: false,
-  consoleMode: 'remote' as 'remote' | 'user',
+  consoleMode: 'remote' as RunAs,
   consoleHistory: [] as string[],
   consoleIndex: -1,
   logSource: 'run' as LogSource,
@@ -138,7 +138,7 @@ function mount(): void {
         <div class="pane">
           <div class="ph">
             <button class="s fold" data-act="fold" data-pane="console" id="foldConsole" title="PowerShell 창 접기/펼치기">▾</button><b>PowerShell</b><span class="mono mute" id="conTarget"></span><span class="sp"></span>
-            <select id="conMode" title="사용자 세션은 로그온 사용자의 예약 작업으로 한 줄씩 실행한다(변수·현재 폴더 유지 안 됨)"><option value="remote">원격 세션(관리자)</option><option value="user">사용자 세션</option></select>
+            <select id="conMode" title="사용자 세션·SYSTEM 은 예약 작업으로 한 줄씩 실행한다(변수·현재 폴더 유지 안 됨)">${RUN_AS.map((r) => `<option value="${r}">${RUN_AS_VIEW[r].consoleOption}</option>`).join('')}</select>
             <button class="s" data-act="con-interrupt">Ctrl+C</button>
             <button class="s" data-act="con-clear">지우기</button>
             <button class="s" data-act="con-new">새 세션</button>
@@ -246,7 +246,7 @@ function renderCommands(): void {
           <span class="pill ${it.status}">${statusLabel[it.status] ?? it.status}</span>
           <button class="s" data-act="edit" data-id="${it.id}" ${ro ? 'disabled' : ''} title="수정">✎</button>${del}</div>
         ${it.description ? `<div class="sub mute">${esc(it.description)}</div>` : ''}
-        <div class="sub mono" style="color:#b9c2cc">${esc(it.command)}${cmd.runAs === 'user' ? ' <span class="pill">사용자 세션</span>' : ''}</div>
+        <div class="sub mono" style="color:#b9c2cc">${esc(it.command)}${RUN_AS_VIEW[cmd.runAs].tag ? ` <span class="pill">${RUN_AS_VIEW[cmd.runAs].tag}</span>` : ''}</div>
         ${times}${fail}</li>`
     })
     .join('')
@@ -308,7 +308,7 @@ function renderForm(): void {
     <div class="grid2">
       <div>${field('성공 종료코드', 'successExitCodes', (c.successExitCodes ?? [0]).join(', '), true)}</div>
       <div>${field('타임아웃(초, 0 = 무제한)', 'timeoutSec', c.timeoutSec ?? 0, true, '0 = 무제한')}</div>
-      <div><label>실행 위치</label><select name="runAs"><option value="remote" ${c.runAs !== 'user' ? 'selected' : ''}>원격 세션(관리자)</option><option value="user" ${c.runAs === 'user' ? 'selected' : ''}>사용자 세션(토스트 확인용)</option></select></div>
+      <div><label>실행 위치</label><select name="runAs">${RUN_AS.map((r) => `<option value="${r}" ${(c.runAs ?? 'remote') === r ? 'selected' : ''}>${RUN_AS_VIEW[r].option}</option>`).join('')}</select></div>
       <div><label>오류 시</label><select name="onError"><option value="inherit" ${c.onError === 'inherit' ? 'selected' : ''}>세트 설정 따름</option><option value="stop" ${c.onError === 'stop' ? 'selected' : ''}>멈춤</option><option value="continue" ${c.onError === 'continue' ? 'selected' : ''}>계속</option></select></div>
     </div>
     ${field('출력 검증(선택 — 이 문자열이 출력에 있어야 통과)', 'expectOutput', c.expectOutput, true)}
@@ -356,7 +356,7 @@ function readForm(): Partial<Command> & { name: string; kind: CommandKind } {
     kind,
     successExitCodes: codes,
     timeoutSec: timeout.value,
-    runAs: v('runAs') === 'user' ? 'user' : 'remote',
+    runAs: runAsOf(v('runAs')),
     onError: v('onError') as Command['onError'],
     expectOutput: v('expectOutput') || undefined,
     script: undefined,
@@ -617,9 +617,10 @@ async function runConsole(): Promise<void> {
   state.consoleHistory.push(code)
   state.consoleIndex = state.consoleHistory.length
   try {
-    if (state.consoleMode === 'user') {
-      term(`[사용자 세션] ${code}`, 'in')
-      const u = await request<{ output: string; error: string; exitCode: number; stopped: boolean }>('console.evalUser', { pcId: state.pcId, code }, 150_000)
+    const mode = RUN_AS_VIEW[state.consoleMode]
+    if (state.consoleMode !== 'remote') {
+      term(`[${mode.tag}] ${code}`, 'in')
+      const u = await request<{ output: string; error: string; exitCode: number; stopped: boolean }>(mode.call, { pcId: state.pcId, code }, 150_000)
       if (u.output.trim()) term(u.output.replace(/\s+$/, ''))
       if (u.error.trim()) term(u.error.replace(/\s+$/, ''), 'er')
       term(u.stopped ? '^C 중단함' : `exit ${u.exitCode}`, u.exitCode === 0 || u.stopped ? 'sy' : 'er')
@@ -651,13 +652,8 @@ function wireRight(): void {
     } else if (e.key === 'c' && e.ctrlKey && state.consoleBusy) void guarded(() => request('console.interrupt', { pcId: state.pcId }))
   })
   $<HTMLSelectElement>('#conMode').addEventListener('change', (e) => {
-    state.consoleMode = (e.target as HTMLSelectElement).value === 'user' ? 'user' : 'remote'
-    term(
-      state.consoleMode === 'user'
-        ? '사용자 세션: 로그온 사용자의 예약 작업으로 한 줄씩 실행한다. 변수·현재 폴더는 유지되지 않는다(작업 폴더에서 시작).'
-        : '원격 세션(관리자): 변수·현재 폴더가 명령 사이에 유지된다.',
-      'sy'
-    )
+    state.consoleMode = runAsOf((e.target as HTMLSelectElement).value)
+    term(RUN_AS_VIEW[state.consoleMode].hint, 'sy')
   })
   $<HTMLSelectElement>('#logSource').addEventListener('change', (e) => {
     state.logSource = (e.target as HTMLSelectElement).value as LogSource
