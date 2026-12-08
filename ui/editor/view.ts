@@ -86,7 +86,7 @@ export function runAsOf(value: string): RunAs {
   return isRunAs(value) ? value : 'remote'
 }
 
-export const NO_PC_NOTICE ='원격PC가 없다 — 사이드바 패널 「＋ PC」 에서 원격PC를 추가한다'
+export const NO_PC_NOTICE = '원격PC가 없다 — 사이드바 패널 「＋ PC」 에서 원격PC를 추가한다'
 
 export function targetGate(pcCount: number): { notice: string; disabled: boolean } {
   return pcCount > 0 ? { notice: '', disabled: false } : { notice: NO_PC_NOTICE, disabled: true }
