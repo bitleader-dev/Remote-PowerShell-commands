@@ -18,6 +18,8 @@ orca plugin list                                   # local.remote-ps ... running
 orca plugin dev request local.remote-ps ping --json   # result.result.version 이 나오면 준비됨
 ```
 
+- `ping` 결과의 `result.result.llmDoc` 이 이 문서(`docs\llm.md`)의 절대 경로, `result.result.root` 가 플러그인 폴더다. 문서 위치를 모르면 `ping` 을 부른 뒤 그 경로를 읽는다(플러그인 폴더 아래 `setup\`·`src\domain\fixtures\` 도 `root` 기준이다).
+
 - `local.remote-ps` 가 없거나 `running` 이 아니면 아래 「dev load 설치」 를 한다. `disabled` 로만 보이면 `orca plugin enable local.remote-ps` 로 켠다(승인 필요면 같은 지문 절차).
 - `orca plugin dev request` 는 개발 플러그인(dev load 한 것)에만 된다. 설치판 플러그인(`orca plugin install` — GitHub 주소든 로컬 폴더든)은 `Installed plugins are refused` 로 거부된다. 설치판(`bitleader-dev.remote-ps`)이 보이면 LLM 조작은 dev load 로 바꿔야 한다.
 - Orca 앱이 떠 있어야 한다. 이 문서의 명령은 Orca 를 띄우거나 끄지 않는다.
@@ -119,7 +121,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 
 | 기능 | `--data` | 반환 | 비고 |
 |---|---|---|---|
-| `ping` | 없음 | `{version}` | 준비 확인 |
+| `ping` | 없음 | `{version, root, llmDoc}` | 준비 확인 · 플러그인 폴더·이 문서의 절대 경로 |
 | `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup,smartAppControl?}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 · `smartAppControl` 은 연결을 열 때 읽은 원격PC 스마트 앱 컨트롤 상태(`on` 켬 · `eval` 평가 · `off` 끔 · `unsupported` 미지원 · `unknown` 읽기 실패) — 연결이 없으면 빠진다 |
 | `dev.winrmState` | 없음 | `{winrm}` | 개발PC WinRM 서비스 상태(`running`·`stopped`·`starting`·`stopping`·`unknown`) — WinRM 원격PC 접속에 필요 |
 | `pcs.test` | `{id}` | `{ok:true}` 또는 `{ok:false,kind,message}` | 연결을 새로 연다. `kind` 는 9절 · 그 PC 가 실행 중(`running`)이면 연결을 건드리지 않고 `{ok:false,kind:'error',message}` 로 거부한다 |

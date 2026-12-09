@@ -86,10 +86,13 @@ test('PC 연결이 새로 열리거나 버려지면 pcs.changed 를 보낸다', 
   await worker.deactivate()
 })
 
-test('ping 은 매니페스트의 플러그인 판을 돌려준다', async () => {
+test('ping 은 매니페스트의 플러그인 판과 플러그인 폴더·llm.md 경로를 돌려준다', async () => {
   const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
+  const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
   const worker = await mountWorker(main, { host: mockHost() })
-  assert.deepEqual(await worker.request('ping'), { version: manifest.version })
+  const r = (await worker.request('ping')) as { version: string; root: string; llmDoc: string }
+  assert.deepEqual(r, { version: manifest.version, root, llmDoc: join(root, 'docs', 'llm.md') })
+  assert.ok(existsSync(r.llmDoc), r.llmDoc)
   await worker.deactivate()
 })
 

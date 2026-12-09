@@ -2,7 +2,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { readFileSync } from 'node:fs'
 import { mkdir, readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isRunAs, parseSet, RUN_AS, withRunAs, type Command, type CommandSet, type RunAs } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
@@ -253,7 +253,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     return e
   }
 
-  orca.panels.handle('ping', async () => ({ version: manifest.version }))
+  orca.panels.handle('ping', async () => ({
+    version: manifest.version,
+    root: resolve(PLUGIN_ROOT),
+    llmDoc: join(PLUGIN_ROOT, 'docs', 'llm.md')
+  }))
 
   orca.panels.handle('pcs.list', async () => {
     const env = deps.devEnv()
