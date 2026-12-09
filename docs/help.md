@@ -187,7 +187,24 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 
 #### 개발 플러그인으로 올리기
 
-PowerShell 에서 한 번만 한다(Orca 가 떠 있어야 한다).
+**LLM 에게 맡기기** — 아래 프롬프트를 그대로 복사해 LLM(Orca 터미널의 Claude Code 등)에 붙여 넣는다. LLM 이 상태를 확인하고 필요한 것만 하며, 설치판 제거·권한 승인 전에는 묻는다.
+
+```text
+Orca 플러그인 「Remote PowerShell Commands」 를 개발 플러그인(dev load)으로 올려줘. 순서대로 확인하고 필요한 것만 해.
+
+1. `orca plugin list --json` 으로 상태를 본다.
+   - `local.remote-ps` 가 isDev true · running 이면 5번으로 간다.
+   - `local.remote-ps` 가 disabled 면 `orca plugin enable local.remote-ps --json` 으로 켠다(exit 3 이면 4번처럼 지문 승인).
+2. `bitleader-dev.remote-ps`(설치판)가 있으면 「설치판을 지우고 개발판으로 바꾼다 — 설치판에만 등록한 PC 는 다시 추가해야 할 수 있다」 고 말하고 내 답을 받은 뒤 `orca plugin uninstall bitleader-dev.remote-ps --json` 을 한다.
+3. 플러그인 소스 폴더를 정한다. 어느 폴더에 둘지 나에게 묻는다(제안: `%USERPROFILE%\OrcaPlugins\Remote-PowerShell-commands`). 그 폴더에 `orca-plugin.json` 이 없으면 `git clone https://github.com/bitleader-dev/Remote-PowerShell-commands.git "<폴더>"` 로 받고, 있으면 `git -C "<폴더>" pull` 한다.
+4. `orca plugin dev load "<폴더>" --json` 을 한다. exit 3(approval_required)이면 `error.message` 의 권한 목록과 `error.data.approvalFingerprint` 를 나에게 그대로 보이고, 내가 승인하면 `orca plugin dev load "<폴더>" --approve <지문> --json` 으로 다시 한다. 혼자 승인하지 않는다.
+5. 확인: `orca plugin list --json` 에서 `local.remote-ps` 가 isDev true · running 이고, `orca plugin dev request local.remote-ps ping --json` 이 `result.result.version` 을 답해야 한다.
+6. `ping` 결과의 `result.result.llmDoc` 경로의 문서(llm.md)를 읽고, `orca plugin dev request local.remote-ps pcs.list --json` 으로 등록된 PC 를 보인 뒤 끝낸다.
+
+Orca 를 띄우거나 끄지 않는다. 실패하면 실행한 명령과 오류 출력을 그대로 보이고 멈춘다.
+```
+
+**직접 하기** — PowerShell 에서 한 번만 한다(Orca 가 떠 있어야 한다).
 
 1. 플러그인 소스 폴더를 준비한다. 없으면 받는다.
    ```powershell
