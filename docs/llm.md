@@ -18,8 +18,34 @@ orca plugin list                                   # local.remote-ps ... running
 orca plugin dev request local.remote-ps ping --json   # result.result.version 이 나오면 준비됨
 ```
 
-- `local.remote-ps` 가 없거나 `running` 이 아니면 플러그인 폴더에서 `orca plugin dev load <플러그인 폴더>` 를 한다. `--json` 결과가 exit 3(승인 필요)이면 지문(`error.data.approvalFingerprint`)을 사용자에게 보이고 승인을 받은 뒤 `--approve <지문>` 으로 다시 한다 — 혼자 승인하지 않는다.
-- `orca plugin dev request` 는 개발 플러그인(dev load 한 것)에만 된다. 설치판 플러그인은 거부된다.
+- `local.remote-ps` 가 없거나 `running` 이 아니면 아래 「dev load 설치」 를 한다. `disabled` 로만 보이면 `orca plugin enable local.remote-ps` 로 켠다(승인 필요면 같은 지문 절차).
+- `orca plugin dev request` 는 개발 플러그인(dev load 한 것)에만 된다. 설치판 플러그인(`orca plugin install` — GitHub 주소든 로컬 폴더든)은 `Installed plugins are refused` 로 거부된다. 설치판(`bitleader-dev.remote-ps`)이 보이면 LLM 조작은 dev load 로 바꿔야 한다.
+- Orca 앱이 떠 있어야 한다. 이 문서의 명령은 Orca 를 띄우거나 끄지 않는다.
+
+### dev load 설치
+
+```powershell
+# 1. 소스 폴더 — 없으면 clone 한다(있으면 그 폴더를 쓴다)
+git clone https://github.com/bitleader-dev/Remote-PowerShell-commands.git "<플러그인 폴더>"
+
+# 2. 설치판이 있으면 지운다 — 키가 달라(bitleader-dev.remote-ps ↔ local.remote-ps) 둘 다 두면 패널이 둘이 된다
+orca plugin uninstall bitleader-dev.remote-ps --json
+
+# 3. 로드 — 코드를 실행하는 플러그인이라 처음엔 exit 3(approval_required) 로 끝난다
+orca plugin dev load "<플러그인 폴더>" --json      # error.data.approvalFingerprint 가 지문
+
+# 4. 지문을 사용자에게 보이고 승인을 받은 뒤 다시 로드한다
+orca plugin dev load "<플러그인 폴더>" --approve <지문> --json
+
+# 5. 확인
+orca plugin list --json                               # local.remote-ps · isDev true · running
+orca plugin dev request local.remote-ps ping --json   # result.result.version
+```
+
+- 설치판 제거(2)와 승인(4)은 사용자 확인을 받은 뒤 한다 — 혼자 승인하지 않는다.
+- 저장소(PC 목록·비밀번호)는 플러그인 키마다 따로일 수 있다. 설치판에만 등록한 PC 는 dev 쪽에 없으므로 `pcs.list` 로 확인하고, 없으면 사용자에게 다시 등록하게 한다.
+- 업데이트는 그 폴더에서 `git pull` — Orca 가 바뀐 파일을 다시 읽는다. 요구 권한이 늘었을 때만 3~4 를 다시 한다.
+- 내리기: `orca plugin dev unload "<플러그인 폴더>"`.
 - Orca 앱이 떠 있어야 한다. 이 문서의 명령은 Orca 를 띄우거나 끄지 않는다.
 
 ## 3. 안전 규칙
