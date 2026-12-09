@@ -40,6 +40,7 @@ function hostWith(calls: { name: string; input: unknown }[]) {
       'pcs.defaultKeyPath': () => ({ path: 'C:\\Users\\tester\\.ssh\\remote-ps_ed25519' }),
       'help.open': record('help.open'),
       'setup.openFolder': record('setup.openFolder'),
+      'results.openFolder': record('results.openFolder'),
       'pcs.winrm': (input: { on: boolean }) => {
         calls.push({ name: 'pcs.winrm', input })
         winrm = input.on ? 'running' : 'stopped'
@@ -264,6 +265,14 @@ test('「setup 폴더」 버튼은 setup.openFolder 를 부르고, PC 추가 폼
   assert.equal(calls.filter((c) => c.name === 'setup.openFolder').length, 1)
   await view.press({ text: '＋ PC' })
   assert.equal(view.find({ text: 'setup 폴더 열기' }), null)
+  await view.unmount()
+})
+
+test('「결과 폴더」 버튼은 results.openFolder 를 부른다', async () => {
+  const calls: { name: string; input: unknown }[] = []
+  const view = await mount(panel, { host: hostWith(calls) })
+  await view.press({ text: '결과 폴더' })
+  assert.equal(calls.filter((c) => c.name === 'results.openFolder').length, 1)
   await view.unmount()
 })
 

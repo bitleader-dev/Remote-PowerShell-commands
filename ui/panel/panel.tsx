@@ -167,6 +167,10 @@ async function openSetupFolder(): Promise<void> {
   await request('setup.openFolder')
 }
 
+async function openResultsFolder(): Promise<void> {
+  await request('results.openFolder')
+}
+
 async function runDevSetup(pc: PcRow): Promise<void> {
   set(message, { tone: 'neutral', text: `${pc.name}: 개발PC 설정 중… 관리자 확인 창이 뜨면 「예」를 누른다.` })
   const r = await request<{ ok: boolean; devSetup: string[] }>('pcs.devSetup', { id: pc.id })
@@ -339,6 +343,9 @@ export default function Panel() {
         </Button>
         <Button size="sm" variant="ghost" icon="folder" tooltip="원격PC로 복사할 준비 스크립트 폴더를 탐색기로 연다" onPress={() => guarded(openSetupFolder)}>
           setup 폴더
+        </Button>
+        <Button size="sm" variant="ghost" icon="folder" tooltip="실행 기록이 남는 결과 폴더를 탐색기로 연다" onPress={() => guarded(openResultsFolder)}>
+          결과 폴더
         </Button>
       </Row>
       {winrm ? (

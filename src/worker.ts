@@ -1,6 +1,6 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { readFileSync } from 'node:fs'
-import { readdir, unlink } from 'node:fs/promises'
+import { mkdir, readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -283,6 +283,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('setup.openFolder', async () => {
     deps.openFolder(SETUP_DIR)
     return { ok: true, path: SETUP_DIR }
+  })
+  orca.panels.handle('results.openFolder', async () => {
+    const path = await deps.resultsRoot()
+    await mkdir(path, { recursive: true })
+    deps.openFolder(path)
+    return { ok: true, path }
   })
   orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password?: string }) => pcs.add(pc, password ?? ''))
   orca.panels.handle('pcs.update', async ({ id, patch, password }: { id: string; patch: Partial<PcInput>; password?: string }) => {

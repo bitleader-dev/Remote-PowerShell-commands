@@ -534,6 +534,18 @@ test('setup.openFolder 는 플러그인 setup 폴더를 연다', async () => {
   await worker.deactivate()
 })
 
+test('results.openFolder 는 결과 폴더를 만들고 연다', async () => {
+  const opened: string[] = []
+  const fresh = join(root, 'results-open', 'nested')
+  main.configure({ resultsRoot: async () => fresh, openFolder: (path) => void opened.push(path) })
+  const worker = await mountWorker(main, { host: mockHost() })
+  const r = (await worker.request('results.openFolder')) as { ok: boolean; path: string }
+  assert.deepEqual(r, { ok: true, path: fresh })
+  assert.ok(existsSync(fresh))
+  assert.deepEqual(opened, [fresh])
+  await worker.deactivate()
+})
+
 test('pcs.defaultKeyPath 는 개발PC 사용자 폴더의 .ssh\\remote-ps_ed25519 를 돌려준다', async () => {
   main.configure({ homeDir: () => 'C:\\Users\\tester' })
   const worker = await mountWorker(main, { host: mockHost() })
