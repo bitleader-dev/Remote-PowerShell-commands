@@ -180,10 +180,42 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 1. Orca 터미널 등에서 LLM 을 연다(어느 폴더에서든 된다).
 2. 「`orca plugin dev request local.remote-ps ping --json` 의 `llmDoc` 경로에 있는 문서를 읽고 <원격PC 이름> 에서 `<세트 파일>.remoteps` 실행해서 결과 알려줘」 처럼 요청한다 — `ping` 이 `llm.md` 의 절대 경로(`llmDoc`)와 플러그인 폴더(`root`)를 돌려준다.
 
-- 플러그인이 개발 플러그인으로 로드돼 있어야 한다(`orca plugin dev load <플러그인 폴더>`). 설치판은 이 명령을 받지 않는다.
+- 플러그인이 개발 플러그인으로 로드돼 있어야 한다 — 아래 「개발 플러그인으로 올리기」. 설치판(`orca plugin install` 로 설치한 것 — GitHub 주소든 로컬 폴더든)은 `orca plugin dev request` 를 받지 않는다. 화면(패널·편집기)으로만 쓸 거면 설치판도 된다.
 - 원격PC 에서 실행·재부팅·원격 파일 삭제·PC 수정·삭제·세트 수정처럼 되돌리기 어려운 동작은 LLM 이 실행 직전에 무엇을 어디에 하는지 묻고 답을 받은 뒤에 한다.
 - 비밀번호는 LLM 에게 넘기지 않는다 — WinRM PC 추가·비밀번호 변경은 패널에서 직접 한다. SSH PC 는 비밀번호가 없어 LLM 이 추가할 수 있다.
 - 파일 선택 창·관리자 확인(UAC) 창은 LLM 이 누르지 않고 사람에게 넘긴다.
+
+#### 개발 플러그인으로 올리기
+
+PowerShell 에서 한 번만 한다(Orca 가 떠 있어야 한다).
+
+1. 플러그인 소스 폴더를 준비한다. 없으면 받는다.
+   ```powershell
+   git clone https://github.com/bitleader-dev/Remote-PowerShell-commands.git "<플러그인 폴더>"
+   ```
+2. 설치판이 있으면 지운다. 설치판(`bitleader-dev.remote-ps`)과 개발판(`local.remote-ps`)은 이름이 달라 둘 다 두면 패널이 두 개가 된다.
+   ```powershell
+   orca plugin uninstall bitleader-dev.remote-ps
+   ```
+3. 올린다. 처음에는 승인이 필요하다며 끝나고 지문(`Fingerprint: ap1-…`)을 알려 준다.
+   ```powershell
+   orca plugin dev load "<플러그인 폴더>"
+   ```
+4. 안내된 권한(워커 실행·자체 저장소·비밀 저장소·작업 폴더·터미널·알림)을 확인하고, 그 지문으로 다시 올린다.
+   ```powershell
+   orca plugin dev load "<플러그인 폴더>" --approve <지문>
+   ```
+5. 확인한다 — `local.remote-ps` 가 `dev`·`running` 이고, `ping` 이 판(`version`)을 답하면 된다.
+   ```powershell
+   orca plugin list
+   orca plugin dev request local.remote-ps ping --json
+   ```
+
+- PC 목록·비밀번호는 플러그인 이름마다 따로 저장될 수 있다. 설치판에서 등록한 PC 가 패널에 없으면 다시 추가한다.
+- 업데이트는 그 폴더에서 `git pull` 만 하면 Orca 가 바뀐 파일을 바로 다시 읽는다. 플러그인이 요구하는 권한이 늘었을 때만 3~4 단계를 다시 한다.
+- `orca plugin list` 에 `local.remote-ps` 가 `disabled` 로 보이면 `orca plugin enable local.remote-ps` 로 켠다.
+- 내리려면 `orca plugin dev unload "<플러그인 폴더>"`.
+- 이 폴더가 곧 실행본이다 — 지우거나 옮기면 플러그인이 멈춘다.
 
 ## 연결 확인 오류별 조치
 
