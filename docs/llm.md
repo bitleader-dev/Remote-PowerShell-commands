@@ -9,7 +9,7 @@ Orca 플러그인 `local.remote-ps`(이름 「Remote PowerShell Commands」)는 
 조작 수단은 둘이다.
 
 - **CLI(기본)** — `orca plugin dev request` 로 플러그인 워커 기능을 직접 부른다. 결과가 JSON 이라 판정이 정확하다. 2~9절.
-- **화면 조작(보조)** — CLI 로 안 되는 것(파일 선택 창·관리자 확인 창·화면 확인)만 karina-cli 로 실제 Orca 창을 조작한다. 10절.
+- **화면 조작(보조)** — CLI 로 안 되는 것(파일 선택 창·관리자 확인 창·화면 확인)만 `orca computer` 로 실제 Orca 창을 조작한다. 10절.
 
 ## 2. 시작 전 확인 (매번)
 
@@ -48,7 +48,6 @@ orca plugin dev request local.remote-ps ping --json   # result.result.version
 - 저장소(PC 목록·비밀번호)는 플러그인 키마다 따로일 수 있다. 설치판에만 등록한 PC 는 dev 쪽에 없으므로 `pcs.list` 로 확인하고, 없으면 사용자에게 다시 등록하게 한다.
 - 업데이트는 그 폴더에서 `git pull` — Orca 가 바뀐 파일을 다시 읽는다. 요구 권한이 늘었을 때만 3~4 를 다시 한다.
 - 내리기: `orca plugin dev unload "<플러그인 폴더>"`.
-- Orca 앱이 떠 있어야 한다. 이 문서의 명령은 Orca 를 띄우거나 끄지 않는다.
 
 ## 3. 안전 규칙
 
@@ -64,7 +63,8 @@ orca plugin dev request local.remote-ps ping --json   # result.result.version
 | 올리기(`files.upload`)로 원격의 같은 이름 덮어쓰기 | 원격 파일이 바뀐다 |
 | PC 삭제·수정(`pcs.remove`·`pcs.update`) | 사용자의 PC 설정이 바뀐다 |
 | 원격PC 대상 콘솔 명령 중 상태를 바꾸는 것(설치·삭제·서비스·레지스트리) | 원격PC 가 바뀐다 |
-| 세트 파일(.remoteps) 수정 | 사용자 파일이 바뀐다 |
+| 세트 파일(.remoteps) 수정·삭제(`sets.remove`) | 사용자 파일이 바뀐다 |
+| 개발PC WinRM 서비스 켜기·끄기(`pcs.winrm`) · 개발PC 설정(`pcs.devSetup`) | 개발PC 가 바뀌고 관리자 확인(UAC) 창이 뜬다 — 창은 사용자가 누른다 |
 
 **범위 승인 — 같은 확인을 매번 받지 않는 방법.** 한 작업에서 위 동작을 여러 번 해야 하면(검증 반복·계획 여러 개) 처음에 한 번 범위로 묻고, 답을 받은 범위 안에서는 다시 묻지 않는다. 묻는 문면:
 
@@ -126,10 +126,14 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `dev.winrmState` | 없음 | `{winrm}` | 개발PC WinRM 서비스 상태(`running`·`stopped`·`starting`·`stopping`·`unknown`) — WinRM 원격PC 접속에 필요 |
 | `pcs.test` | `{id}` | `{ok:true}` 또는 `{ok:false,kind,message}` | 연결을 새로 연다. `kind` 는 9절 · 그 PC 가 실행 중(`running`)이면 연결을 건드리지 않고 `{ok:false,kind:'error',message}` 로 거부한다 |
 | `pcs.connectAll` | 없음 | `[{id,ok:true}` 또는 `{id,ok:false,kind,message}]` | 저장된 PC 모두의 연결을 동시에 연다. 이미 열린 연결은 그대로 쓴다(끊지 않는다). `kind` 는 9절 |
-| `pcs.add` | `{pc:{name,host,user,workDir,transport:'ssh',keyPath}}` | 저장된 PC | SSH 만 CLI 로 — 3절 |
+| `pcs.add` | `{pc:{name,host,user,workDir,transport:'ssh',keyPath}}` | 저장된 PC | SSH 만 CLI 로 — 6절 |
+| `pcs.defaultKeyPath` | 없음 | `{path}` | 개발PC 기본 SSH 개인키 경로(`<사용자 폴더>\.ssh\remote-ps_ed25519`) |
+| `pcs.devSetup` | `{id}` | `{ok,devSetup}` | 그 PC 에 빠진 개발PC 설정(TrustedHosts·PowerShell 7·SSH 키)을 실행하고 다시 점검한 값을 준다 · 확인 필요(UAC 창) |
+| `pcs.winrm` | `{on}` | `{ok,winrm}` | 개발PC WinRM 서비스 켜기(`true`)·끄기 · 확인 필요(UAC 창) |
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 · 그 PC 가 실행 중이면 오류로 거부한다 |
 | `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.remoteps` 상대 경로 |
 | `sets.open` | `{path,workspaceId?}` | `{ok}` | 그 세트를 Orca 편집기 탭으로 연다(사용자에게 보여줄 때) · `workspaceId` 는 `sets.list` 가 준 값 — 없으면 지금 연 작업 폴더 |
+| `sets.remove` | `{path,workspaceId?}` | `{ok}` | 작업 폴더의 그 세트 파일을 지운다 · 플러그인 폴더 안 파일은 거부 · 확인 필요 |
 | `run.start` | `{pcId,setText,allowSmartAppControl?,runAs?}` | `{ok:true,runId}` 또는 `{ok:false,errors}` · 스마트 앱 컨트롤이 켜진 PC 면 `{ok:false,smartAppControl:'on',errors}` | `setText` 는 세트 파일 **내용**(문자열). 바로 돌아온다 · 켜진 PC 는 `allowSmartAppControl:true` 일 때만 시작한다 · `runAs`(`remote`·`user`·`system`)를 주면 그 실행의 모든 `ps` 명령 실행 계정을 그 값으로 덮어쓴다(`copy`·`snapshot`·`collect`·`reboot` 는 그대로) — 다른 값은 `ok:false` |
 | `run.status` | `{pcId}` | 실행 상태 또는 `null` | 8절 |
 | `run.stop` | `{pcId}` | `{ok}` | 지금 명령을 끊고 멈춘다 |
@@ -151,7 +155,10 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `console.evalUser` | `{pcId,code}` | `{output,error,exitCode,stopped}` | 로그온 사용자 세션에서 한 번 실행(최대 120초) |
 | `console.evalSystem` | `{pcId,code}` | `{output,error,exitCode,stopped}` | SYSTEM 계정에서 한 번 실행(최대 120초) — Intune 처럼 SYSTEM 으로 도는 환경 확인용 |
 | `console.interrupt` · `console.close` | `{pcId}` | — | Ctrl+C · 세션 닫기 |
-| `help.open` | 없음 | — | 사람용 도움말을 Orca 탭으로 연다 |
+| `terminal.open` | `{pcId}` | `{terminalId}` | 그 PC 원격 세션을 Orca 터미널로 연다(사용자가 직접 칠 때) |
+| `help.open` | 없음 | `{ok,path}` | 사람용 도움말을 지금 연 작업 폴더의 `.remote-ps-help\help.md` 로 복사해 Orca 탭으로 연다 |
+| `setup.openFolder` · `results.openFolder` | 없음 | `{ok,path}` | 플러그인 `setup\` · 결과 폴더(없으면 만든다)를 탐색기로 연다 — 사용자에게 보여 줄 때 |
+| `local.pick` | `{mode:'file'\|'folder',initial?}` | `{path}` | 개발PC 파일·폴더 선택 창 — 사람이 고르는 창이라 LLM 은 부르지 않고 경로를 사용자에게 묻는다 |
 
 ## 6. 작업 순서 (레시피)
 
@@ -263,7 +270,7 @@ Intune 처럼 SYSTEM 으로 도는 배포를 재려면 세트 명령에 `"runAs"
 | `startedAt` · `endedAt` | ms 시각 |
 | `steps[i]` | `id` · `name` · `status`(`pending`·`running`·`passed`·`failed`·`skipped`·`cancelled`·`rebooting`·`disabled`) · `exitCode` · `reason`(실패 사유: `exit` 종료코드 · `output` 출력 검증 · `timeout` · `lost` 연결 끊김 · `error`) · `stdout` · `stderr` · `rebooted` · `account`(`ps` 명령을 실제로 돌린 계정 — 예 `NT AUTHORITY\SYSTEM`, 없으면 빠진다) |
 
-결과 폴더: 개발PC `%LOCALAPPDATA%\RemotePs\results\<pcId>\<runId>\`(플러그인 설정 `resultsDir` 로 바뀔 수 있다 — `history.list` 의 `dir` 가 정확하다). 안에 `run.json`(전체 상태)과 `<n>-<id>.out.txt`·`.err.txt`, 회수한 zip 이 있다.
+결과 폴더: 개발PC `%LOCALAPPDATA%\RemotePs\results\<pcId>\<runId>\`(플러그인 설정 `resultsDir` 로 바뀔 수 있다 — `history.list` 의 `dir` 가 정확하다. 사용자에게 폴더를 보여 줄 때는 `results.openFolder`). 안에 `run.json`(전체 상태)과 `<n>-<id>.out.txt`·`.err.txt`, 회수한 zip 이 있다.
 
 ## 9. 연결 확인 오류 (`pcs.test` 의 `kind`)
 
@@ -285,9 +292,9 @@ Intune 처럼 SYSTEM 으로 도는 배포를 재려면 세트 명령에 `"runAs"
 
 CLI 로 안 되는 것: 개발PC 파일·폴더 선택 창(편집기 「파일」·「폴더」), 관리자 확인(UAC) 창(「설정」·「WinRM 서비스」), 사용자에게 화면으로 보여 주기. UAC 창과 Windows 선택 창은 조작하지 않고 사용자에게 넘긴다.
 
-- 도구: `karina-cli computer` (먼저 `karina-cli skills get karina-computer-use` 를 읽는다). 창은 `karina-cli computer list-windows --app orca --json` 의 제목 `Orca` 창 id 로 고정한다. 조작은 `--restore-window` 로 하며 사용자 화면의 포커스를 가져간다.
+- 도구: `orca computer` (먼저 `orca skills get orca-computer-use` 를 읽는다). `--app orca` 는 제목에 「orca」 가 든 다른 앱 창(브라우저 탭 등)을 잡을 수 있으니 Orca 프로세스를 `pid:<N>` 으로 넘긴다. 조작은 `--restore-window` 로 하며 사용자 화면의 포커스를 가져간다(Windows 는 배경 입력을 지원하지 않는다).
 - 요소는 접근성 트리의 이름·역할로 집는다(번호는 매번 `get-app-state` 로 새로 얻는다). 역할 이름은 한글이다(`단추`·`편집`·`콤보 상자`).
-- 패널(오른쪽 사이드바 「원격 명령」): `＋ PC`, `새로고침`, `도움말`(Orca 자체에도 같은 이름이 있다 — 「원격PC」 글자 뒤의 것), `setup 폴더`, `결과 폴더`, PC 마다 `<이름> 연결 확인`·`<이름> 수정`·`<이름> 삭제`, 상태 글자 `대기`·`연결됨`·`실행 중`, 연결된 PC 의 `스마트 앱 컨트롤: 켬|평가|끔|미지원|확인 실패`.
+- 패널(오른쪽 사이드바 「원격 명령」): `＋ PC`, `새로고침`, `도움말`(Orca 자체에도 같은 이름이 있다 — 「원격PC」 글자 뒤의 것), `setup 폴더`, `결과 폴더`, `개발PC WinRM 서비스` 전환, `전체 연결`, PC 마다 `<이름> 연결 확인`·`<이름> 수정`·`<이름> 삭제`·(빠진 개발PC 설정이 있으면) `설정`, 명령 세트 줄마다 `<경로>`·`<경로> 삭제`(→ `삭제 확인`), 상태 글자 `대기`·`연결됨`·`실행 중`, 연결된 PC 의 `스마트 앱 컨트롤: 켬|평가|끔|미지원|확인 실패`.
 - 편집기(`.remoteps` 탭): 맨 위 대상 PC 콤보, `연결 확인`; 왼쪽 탭 `명령`·`파일`·`이력`; 명령 탭 `＋ 명령`·`▶ 실행 (N)`·`■ 중지`, 실패 카드 `이 명령부터 다시`·`건너뛰고 계속`·`로그 위치로`; 파일 탭 `원격 경로` 칸(이름 없음 — 라벨 뒤)·`목록`·`상위`·`올릴 파일·폴더, 또는 내려받을 폴더` 칸·`올리기`·`취소`·`새 폴더`; 오른쪽 PowerShell 콘솔 `명령 입력 후 Enter (↑↓ 이전 명령)` 칸·`실행`; 로그 `logSource`·`실행 출력에서 볼 명령`·`logLevel` 콤보.
 - `<select>` 콤보는 값 쓰기가 먹지 않는다 — 클릭 → 0.4초 기다림 → 방향키 → Return.
 - 편집기에서 바꾼 세트는 저장(Ctrl+S) 전까지 파일에 없다.

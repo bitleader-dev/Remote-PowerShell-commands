@@ -121,7 +121,7 @@ powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsSsh.ps1 -PublicKeyFile
 공개키 문자열을 그대로 넘기려면 `-PublicKey 'ssh-ed25519 AAAA… remote-ps'` 로 쓴다.
 
 - OpenSSH 서버를 설치하고 sshd 를 자동 시작으로 켠다. 방화벽 TCP 22 를 연다.
-- PowerShell 7 이 없으면 `winget` 으로 설치한다(winget 이 없으면 직접 설치한 뒤 다시 실행).
+- PowerShell 7 이 없으면 `Install-RemotePsPwsh.ps1` 로 설치한다(winget, 안 되면 GitHub MSI — 위 설명).
 - `sshd_config` 에 PowerShell 서브시스템 줄을 넣는다.
 - 공개키를 `C:\ProgramData\ssh\administrators_authorized_keys` 에 등록하고 권한을 Administrators·SYSTEM 으로 제한한다.
 
@@ -140,7 +140,8 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 ### 1. 명령 세트 파일 만들기
 
 - **새로 만들기** — Orca 탭 바의 **＋** 메뉴에서 「새 원격 명령 세트」 를 고른다. 지금 작업 폴더에 `.remoteps` 파일이 생기고 편집기 탭으로 열린다.
-- 작업 폴더의 `.remoteps` 는 사이드바 패널 「명령 세트」 목록에 나오고, 누르면 탭으로 열린다. 「작업 폴더에 .remoteps 가 없다」 가 보이면 아직 파일이 없는 것이다.
+- 작업 폴더의 `.remoteps` 는 사이드바 패널 「명령 세트」 목록에 나오고, 누르면 탭으로 열린다. 「작업 폴더에 .remoteps 가 없다」 가 보이면 아직 파일이 없는 것이다. 목록 줄의 휴지통 단추(「<경로> 삭제」)를 누르고 「삭제 확인」 을 누르면 그 파일을 지운다 — 플러그인 폴더 안의 파일은 지울 수 없다.
+- 패널 「전체 연결」 은 저장된 PC 모두에 한 번에 연결하고 「전체 연결: 연결됨 n/N」 을 보인다.
 
 ### 2. 편집기 탭 화면
 
@@ -155,6 +156,7 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 2. 명령마다 판정한다 — 성공 종료코드(기본 0), 출력에 들어 있어야 할 문자열, 시간 제한(명령 폼의 「타임아웃(초)」 — 기본 0 은 무제한, 음수·문자·소수는 저장되지 않는다). 종료코드 3010·1641 이 성공 목록에 있으면 원격PC를 재부팅하고 다시 접속되면 다음 명령으로 간다.
 3. 실패하면 실패 카드에서 「이 명령부터 다시」 또는 「건너뛰고 계속」 을 고른다.
 4. 진행 상황은 Orca 아래 상태바에도 보이고, 세트가 끝나거나 멈추면 알림이 뜬다.
+5. 실행 기록(`run.json`·명령별 출력·회수한 zip)은 개발PC 결과 폴더(기본 `%LOCALAPPDATA%\RemotePs\results\<PC>\<실행 ID>\`, 플러그인 설정 `resultsDir` 로 바꿀 수 있다)에 남는다. 패널 「결과 폴더」 버튼이 그 폴더를 탐색기로 연다.
 
 - **타임아웃(초)** — 명령이 이 시간 안에 끝나지 않으면 강제로 끝내고 실패로 판정한다. **0 이면 무제한**이라 끝날 때까지 기다린다(기본값 0 · 칸을 비워도 0). 오래 걸리는 설치·업데이트 명령은 0 으로 두고, 멈추면 「■ 중지」 로 끝낸다. 0 이상의 정수만 받는다 — 음수·문자·소수를 넣고 「추가」/「저장」 을 누르면 칸 아래에 오류가 뜨고 저장되지 않는다. 세트 파일에 `timeoutSec` 이 없는 명령도 무제한이다.
 - **로그 명령별 보기** — 오른쪽 아래 로그 창의 원본이 「실행 출력」 이면 그 옆에 명령 선택 칸이 보인다. 「전체 명령」 은 모든 명령의 출력을 실행 순서대로 보이고, 「3. 일부러 실패」 처럼 명령 하나를 고르면 그 명령의 줄(줄 앞 `[3]`)만 보인다. 세트 시작·끝 같은 세트 전체 줄은 「전체 명령」 에서만 보인다. 칸의 목록은 마지막 실행의 명령 순서를 따른다(실행 뒤에 명령 순서를 바꿔도 로그 번호와 어긋나지 않는다). 레벨 필터(WARN 이상·ERROR)와 검색칸도 함께 걸린다. 실패 카드의 「로그 위치로」 를 누르면 그 명령이 골라진 채로 열린다.
@@ -193,10 +195,10 @@ PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 �
 Orca 플러그인 「Remote PowerShell Commands」 를 개발 플러그인(dev load)으로 올려줘. 순서대로 확인하고 필요한 것만 해.
 
 1. `orca plugin list --json` 으로 상태를 본다.
-   - `local.remote-ps` 가 isDev true · running 이면 5번으로 간다.
+   - `local.remote-ps` 가 isDev true · running 이면 2번(설치판 확인)만 하고 5번으로 간다.
    - `local.remote-ps` 가 disabled 면 `orca plugin enable local.remote-ps --json` 으로 켠다(exit 3 이면 4번처럼 지문 승인).
 2. `bitleader-dev.remote-ps`(설치판)가 있으면 「설치판을 지우고 개발판으로 바꾼다 — 설치판에만 등록한 PC 는 다시 추가해야 할 수 있다」 고 말하고 내 답을 받은 뒤 `orca plugin uninstall bitleader-dev.remote-ps --json` 을 한다.
-3. 플러그인 소스 폴더를 정한다. 어느 폴더에 둘지 나에게 묻는다(제안: `%USERPROFILE%\OrcaPlugins\Remote-PowerShell-commands`). 그 폴더에 `orca-plugin.json` 이 없으면 `git clone https://github.com/bitleader-dev/Remote-PowerShell-commands.git "<폴더>"` 로 받고, 있으면 `git -C "<폴더>" pull` 한다.
+3. 플러그인 소스 폴더를 정한다. 어느 폴더에 둘지 나에게 묻는다(제안: `$env:USERPROFILE\OrcaPlugins\Remote-PowerShell-commands` — 명령에는 풀어 쓴 절대 경로를 넣는다). 그 폴더에 `orca-plugin.json` 이 없으면 `git clone https://github.com/bitleader-dev/Remote-PowerShell-commands.git "<폴더>"` 로 받고, 있으면 `git -C "<폴더>" pull` 한다.
 4. `orca plugin dev load "<폴더>" --json` 을 한다. exit 3(approval_required)이면 `error.message` 의 권한 목록과 `error.data.approvalFingerprint` 를 나에게 그대로 보이고, 내가 승인하면 `orca plugin dev load "<폴더>" --approve <지문> --json` 으로 다시 한다. 혼자 승인하지 않는다.
 5. 확인: `orca plugin list --json` 에서 `local.remote-ps` 가 isDev true · running 이고, `orca plugin dev request local.remote-ps ping --json` 이 `result.result.version` 을 답해야 한다.
 6. `ping` 결과의 `result.result.llmDoc` 경로의 문서(llm.md)를 읽고, `orca plugin dev request local.remote-ps pcs.list --json` 으로 등록된 PC 를 보인 뒤 끝낸다.
