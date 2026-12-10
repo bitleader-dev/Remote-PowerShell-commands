@@ -2,7 +2,7 @@ import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, 
 import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, esc, filterRunLines, folderAddStep, folderLabel, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, esc, filterRunLines, folderAddStep, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -475,13 +475,13 @@ function renderFolders(): void {
         state.confirmDelete === `rf:${i}`
           ? `<button class="s d" data-act="folder-del-confirm" data-index="${i}">삭제 확인</button>`
           : `<button class="s" data-act="folder-del" data-index="${i}" ${ro ? 'disabled' : ''}>삭제</button>`
-      return `<tr class="pick ${i === state.folderSel ? 'sel' : ''}" data-act="folder-pick" data-index="${i}"><td>${esc(folderLabel(f, state.pcs))}</td><td class="mono">${esc(f.path)}</td><td style="text-align:right">${del}</td></tr>`
+      return `<tr class="pick ${i === state.folderSel ? 'sel' : ''}" data-act="folder-pick" data-index="${i}"><td class="mono">${esc(f)}</td><td style="text-align:right">${del}</td></tr>`
     })
     .join('')
   const cur = folders[state.folderSel]
   let content = `<div class="mute">${folders.length ? '위 목록에서 폴더를 고른다' : '등록한 원격 폴더가 없다'}</div>`
   if (cur) {
-    const up = parentWithin(cur.path, state.folderPath)
+    const up = parentWithin(cur, state.folderPath)
     const rows = sortEntries(state.folderEntries)
       .map(
         (f) => `<tr class="entry" data-dbl="${f.dir ? 'dir' : 'file'}" data-name="${esc(f.name)}" title="${f.dir ? '더블클릭으로 들어간다' : '문서 파일은 더블클릭으로 새 탭에 연다'}"><td>${f.dir ? '📁 ' : ''}${esc(f.name)}</td>
@@ -509,7 +509,7 @@ async function loadFolder(): Promise<void> {
   state.folderEntries = []
   renderFolders()
   try {
-    state.folderEntries = await request<FileRow[]>('files.list', { pcId: f.pcId, path: state.folderPath })
+    state.folderEntries = await request<FileRow[]>('files.list', { pcId: state.folderAddPc || state.pcId, path: state.folderPath })
   } catch (e) {
     state.folderError = (e as Error).message
   } finally {
@@ -522,7 +522,7 @@ async function pickFolder(index: number): Promise<void> {
   const f = set()?.folders?.[index]
   if (!f) return
   state.folderSel = index
-  state.folderPath = f.path
+  state.folderPath = f
   await loadFolder()
 }
 
@@ -540,7 +540,7 @@ async function onDblClick(e: MouseEvent): Promise<void> {
   if (!f || !entry) return
   const gate = docOpenGate(entry)
   if (!gate.ok) throw new Error(gate.reason)
-  await request('folders.openDoc', { pcId: f.pcId, path: joinRemote(state.folderPath, name) }, 120_000)
+  await request('folders.openDoc', { pcId: state.folderAddPc || state.pcId, path: joinRemote(state.folderPath, name) }, 120_000)
 }
 
 async function listFiles(): Promise<void> {
@@ -1015,17 +1015,17 @@ async function onClick(e: MouseEvent): Promise<void> {
         if (step.kind === 'error') throw new Error(step.message)
         let entries: FileRow[]
         try {
-          entries = await request<FileRow[]>('files.list', { pcId: step.folder.pcId, path: step.folder.path })
+          entries = await request<FileRow[]>('files.list', { pcId: state.folderAddPc || state.pcId, path: step.path })
         } catch (e) {
           throw new Error(`등록하지 않음 — ${(e as Error).message}`)
         }
         editSet(state.doc, (x) => {
-          const r = addFolder(x, step.folder)
+          const r = addFolder(x, step.path)
           return r.ok ? r.set : x
         })
         state.folderAddPath = ''
         state.folderSel = (set()?.folders?.length ?? 1) - 1
-        state.folderPath = step.folder.path
+        state.folderPath = step.path
         state.folderEntries = entries
         state.folderError = ''
         renderFolders()

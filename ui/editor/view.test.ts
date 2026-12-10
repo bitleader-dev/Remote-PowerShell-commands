@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { parseSet, serializeSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, folderAddStep, folderLabel, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, folderAddStep, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
 
 test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
@@ -61,23 +61,19 @@ test('원격 목록은 폴더 먼저, 같은 종류끼리는 이름순이다', (
   assert.deepEqual(rows.map((r) => r.name), ['b.txt', 'z', 'a.log', 'm'])
 })
 
-test('폴더 등록 판정 — 빈 입력·PC 없음·경로 규칙 위반·중복은 안내, 정상은 조회가 필요하다', () => {
-  const r = parseSet(JSON.stringify({ version: 1, name: 's', folders: [{ pcId: 'pc-1', path: 'C:\\Logs' }], commands: [] }))
+test('폴더 등록 판정 — 빈 입력·PC 없음·경로 규칙 위반·중복은 안내, 정상은 그 경로의 조회가 필요하다', () => {
+  const r = parseSet(JSON.stringify({ version: 1, name: 's', folders: ['C:\\Logs'], commands: [] }))
   if (!r.ok) throw new Error(r.errors.join('; '))
   const s = r.set
   assert.equal(folderAddStep(s, 'pc-1', '   ').kind, 'error')
-  assert.equal(folderAddStep(s, '', 'D:\\Data').kind, 'error')
+  const noPc = folderAddStep(s, '', 'D:\\Data')
+  assert.ok(noPc.kind === 'error' && noPc.message.includes('원격PC 를 먼저'))
   assert.equal(folderAddStep(s, 'pc-1', 'Logs').kind, 'error')
-  const dup = folderAddStep(s, 'pc-1', 'c:\\logs\\')
-  assert.ok(dup.kind === 'error' && dup.message.includes('이미'))
-  assert.deepEqual(folderAddStep(s, 'pc-1', '  D:\\Data  '), { kind: 'check', folder: { pcId: 'pc-1', path: 'D:\\Data' } })
-  assert.deepEqual(folderAddStep(s, 'pc-2', 'C:\\Logs'), { kind: 'check', folder: { pcId: 'pc-2', path: 'C:\\Logs' } })
-})
-
-test('등록 행 이름 — 있는 PC 는 그 이름, 없는 PC 는 「없는 PC: id」', () => {
-  const pcs = [{ id: 'pc-1', name: '테스트 PC' }]
-  assert.equal(folderLabel({ pcId: 'pc-1', path: 'C:\\Logs' }, pcs), '테스트 PC')
-  assert.equal(folderLabel({ pcId: 'gone', path: 'C:\\Logs' }, pcs), '없는 PC: gone')
+  for (const pc of ['pc-1', 'pc-2']) {
+    const dup = folderAddStep(s, pc, 'c:\\logs\\')
+    assert.ok(dup.kind === 'error' && dup.message.includes('이미'), pc)
+  }
+  assert.deepEqual(folderAddStep(s, 'pc-1', '  D:\\Data  '), { kind: 'check', path: 'D:\\Data' })
 })
 
 test('실행 소유 판정 — 이 편집기가 시작한 실행만, 모르면 세트 내용이 같은 실행만 받는다', () => {
@@ -94,7 +90,7 @@ test('실행 소유 판정 — 이 편집기가 시작한 실행만, 모르면 �
   assert.equal(ownsRun(run('r2', mine), null, mine), true)
   assert.equal(ownsRun(run('r2', other), null, mine), false)
   assert.equal(ownsRun(run('r2', mine), null, null), false)
-  const registered = mine && { ...mine, folders: [{ pcId: 'pc-1', path: 'C:\\Logs' }] }
+  const registered = mine && { ...mine, folders: ['C:\\Logs'] }
   assert.equal(ownsRun(run('r2', mine), null, registered), true)
 })
 

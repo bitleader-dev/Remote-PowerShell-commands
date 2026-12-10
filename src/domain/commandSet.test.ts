@@ -111,41 +111,47 @@ test('remoteDir 이 없는 세트를 직렬화하면 remoteDir 키가 없다', (
 
 const withFolders = (folders: unknown) => JSON.stringify({ version: 1, name: 'f', folders, commands: [] })
 
-test('folders 가 있는 세트는 파싱·직렬화 왕복이 같고, 없거나 빈 목록이면 직렬화에 folders 키가 없다', () => {
-  const set = parsed(withFolders([{ pcId: 'pc-1', path: 'C:\\Logs' }, { pcId: 'pc-2', path: 'D:\\Data' }]))
-  assert.deepEqual(set.folders, [{ pcId: 'pc-1', path: 'C:\\Logs' }, { pcId: 'pc-2', path: 'D:\\Data' }])
+test('folders 경로 목록은 파싱·직렬화 왕복이 같고, 없거나 빈 목록이면 직렬화에 folders 키가 없다', () => {
+  const set = parsed(withFolders(['C:\\Logs', 'D:\\Data']))
+  assert.deepEqual(set.folders, ['C:\\Logs', 'D:\\Data'])
+  assert.deepEqual(JSON.parse(serializeSet(set)).folders, ['C:\\Logs', 'D:\\Data'])
   assert.deepEqual(parsed(serializeSet(set)), set)
   assert.equal('folders' in JSON.parse(serializeSet(parsed(withFolders([])))), false)
   assert.equal('folders' in JSON.parse(serializeSet(parsed(minimal))), false)
 })
 
+test('옛 {pcId,path} 항목은 경로로 읽히고, 같은 경로(대소문자·끝 \\ 무시)는 처음 것 하나만 남는다', () => {
+  assert.deepEqual(parsed(withFolders([{ pcId: 'pc-1', path: 'C:\\Logs' }, { pcId: 'pc-2', path: 'C:\\Logs' }, { pcId: 'pc-2', path: 'D:\\Data' }])).folders, ['C:\\Logs', 'D:\\Data'])
+  assert.deepEqual(parsed(withFolders(['C:\\Logs', 'c:\\logs\\', { pcId: 'x', path: 'C:\\LOGS' }])).folders, ['C:\\Logs'])
+})
+
 test('folders 형식이 틀리면 오류다', () => {
-  for (const folders of ['C:\\Logs', [{ path: 'C:\\Logs' }], [{ pcId: 'pc-1', path: 3 }], [{ pcId: 'pc-1', path: 'C:\\..\\x' }], [{ pcId: 'pc-1', path: '\\\\srv\\s' }], [{ pcId: 'pc-1', path: 'Logs' }]]) {
+  for (const folders of ['C:\\Logs', [3], [{ pcId: 'pc-1' }], [{ pcId: 'pc-1', path: 3 }], ['C:\\..\\x'], ['\\\\srv\\s'], ['Logs'], [{ pcId: 'pc-1', path: 'Logs' }]]) {
     const r = parseSet(withFolders(folders))
     assert.equal(r.ok, false, JSON.stringify(folders))
   }
 })
 
-test('addFolder 는 끝에 붙이고, 같은 PC·같은 경로나 경로 규칙 위반은 거절한다', () => {
-  const base = parsed(withFolders([{ pcId: 'pc-1', path: 'C:\\Logs' }]))
-  const added = addFolder(base, { pcId: 'pc-2', path: 'C:\\Logs' })
-  assert.deepEqual(added.ok && added.set.folders, [{ pcId: 'pc-1', path: 'C:\\Logs' }, { pcId: 'pc-2', path: 'C:\\Logs' }])
-  assert.deepEqual(addFolder(base, { pcId: 'pc-1', path: 'c:\\logs\\' }), { ok: false, reason: 'duplicate' })
-  assert.deepEqual(addFolder(base, { pcId: 'pc-1', path: 'C:\\Logs\\..\\Windows' }), { ok: false, reason: 'invalid' })
-  const first = addFolder(parsed(minimal), { pcId: 'pc-1', path: 'C:\\Logs' })
-  assert.deepEqual(first.ok && first.set.folders, [{ pcId: 'pc-1', path: 'C:\\Logs' }])
+test('addFolder 는 끝에 붙이고, 같은 경로나 경로 규칙 위반은 거절한다', () => {
+  const base = parsed(withFolders(['C:\\Logs']))
+  const added = addFolder(base, 'D:\\Data')
+  assert.deepEqual(added.ok && added.set.folders, ['C:\\Logs', 'D:\\Data'])
+  assert.deepEqual(addFolder(base, 'c:\\logs\\'), { ok: false, reason: 'duplicate' })
+  assert.deepEqual(addFolder(base, 'C:\\Logs\\..\\Windows'), { ok: false, reason: 'invalid' })
+  const first = addFolder(parsed(minimal), 'C:\\Logs')
+  assert.deepEqual(first.ok && first.set.folders, ['C:\\Logs'])
 })
 
 test('removeFolder 는 그 줄을 빼고, 마지막을 빼면 folders 키가 사라진다', () => {
-  const two = parsed(withFolders([{ pcId: 'a', path: 'C:\\A' }, { pcId: 'b', path: 'C:\\B' }]))
+  const two = parsed(withFolders(['C:\\A', 'C:\\B']))
   const one = removeFolder(two, 0)
-  assert.deepEqual(one.folders, [{ pcId: 'b', path: 'C:\\B' }])
+  assert.deepEqual(one.folders, ['C:\\B'])
   assert.equal('folders' in removeFolder(one, 0), false)
 })
 
 test('runKey 는 folders 만 다른 두 세트에서 같고, 명령이 다르면 다르다', () => {
   const a = parsed(minimal)
-  const b = parsed(serializeSet({ ...a, folders: [{ pcId: 'pc-1', path: 'C:\\Logs' }] }))
+  const b = parsed(serializeSet({ ...a, folders: ['C:\\Logs'] }))
   assert.equal(runKey(a), runKey(b))
   assert.notEqual(runKey(a), runKey({ ...a, name: '다른 이름' }))
 })

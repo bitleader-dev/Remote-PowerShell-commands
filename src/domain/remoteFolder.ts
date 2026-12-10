@@ -1,8 +1,3 @@
-export interface RemoteFolder {
-  pcId: string
-  path: string
-}
-
 export function joinRemote(dir: string, name: string): string {
   return dir.replace(/[\\/]+$/, '') + '\\' + name
 }

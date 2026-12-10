@@ -1,4 +1,4 @@
-import { isRemoteAbsPath, sameRemotePath, type RemoteFolder } from './remoteFolder'
+import { isRemoteAbsPath, sameRemotePath } from './remoteFolder'
 
 export type CommandKind = 'ps' | 'copy' | 'snapshot' | 'collect' | 'reboot'
 export type ErrorPolicy = 'stop' | 'continue'
@@ -37,7 +37,7 @@ export interface CommandSet {
   onError: ErrorPolicy
   resumeAfterReboot: boolean
   remoteDir?: string
-  folders?: RemoteFolder[]
+  folders?: string[]
   commands: Command[]
 }
 
@@ -71,24 +71,27 @@ function oneOf<T extends string>(raw: Raw, key: string, allowed: readonly T[], f
   return fallback
 }
 
-function parseFolders(raw: unknown, errors: string[]): RemoteFolder[] {
+function parseFolders(raw: unknown, errors: string[]): string[] {
   if (raw === undefined) return []
   if (!Array.isArray(raw)) {
     errors.push('세트: folders 는 배열이어야 한다')
     return []
   }
-  return raw.flatMap((f, i) => {
+  const paths: string[] = []
+  raw.forEach((f, i) => {
     const where = `folders[${i}]`
-    if (!isObject(f) || !isText(f.pcId) || !isText(f.path)) {
-      errors.push(`${where}: pcId·path 는 비지 않은 문자열이어야 한다`)
-      return []
+    const path = isObject(f) ? f.path : f
+    if (!isText(path)) {
+      errors.push(`${where}: 비지 않은 경로 문자열이어야 한다`)
+      return
     }
-    if (!isRemoteAbsPath(f.path)) {
-      errors.push(`${where}: path 는 X:\\ 로 시작하는 원격 절대 경로여야 하고 . · .. 구간을 쓸 수 없다 (받은 값 ${JSON.stringify(f.path)})`)
-      return []
+    if (!isRemoteAbsPath(path)) {
+      errors.push(`${where}: X:\\ 로 시작하는 원격 절대 경로여야 하고 . · .. 구간을 쓸 수 없다 (받은 값 ${JSON.stringify(path)})`)
+      return
     }
-    return [{ pcId: f.pcId, path: f.path }]
+    if (!paths.some((p) => sameRemotePath(p, path))) paths.push(path)
   })
+  return paths
 }
 
 function parseCommand(raw: unknown, index: number, seen: Set<string>, errors: string[]): Command | null {
@@ -200,7 +203,7 @@ export function serializeSet(set: CommandSet): string {
   return JSON.stringify(set, null, 2) + '\n'
 }
 
-function withFolders(set: CommandSet, folders: RemoteFolder[]): CommandSet {
+function withFolders(set: CommandSet, folders: string[]): CommandSet {
   const { folders: _, ...rest } = set
   return folders.length ? { ...rest, folders } : rest
 }
@@ -211,11 +214,11 @@ export function runKey(set: CommandSet): string {
 
 export type FolderAddResult = { ok: true; set: CommandSet } | { ok: false; reason: 'invalid' | 'duplicate' }
 
-export function addFolder(set: CommandSet, folder: RemoteFolder): FolderAddResult {
-  if (!isText(folder.pcId) || !isRemoteAbsPath(folder.path)) return { ok: false, reason: 'invalid' }
+export function addFolder(set: CommandSet, path: string): FolderAddResult {
+  if (!isRemoteAbsPath(path)) return { ok: false, reason: 'invalid' }
   const current = set.folders ?? []
-  if (current.some((f) => f.pcId === folder.pcId && sameRemotePath(f.path, folder.path))) return { ok: false, reason: 'duplicate' }
-  return { ok: true, set: withFolders(set, [...current, { pcId: folder.pcId, path: folder.path }]) }
+  if (current.some((f) => sameRemotePath(f, path))) return { ok: false, reason: 'duplicate' }
+  return { ok: true, set: withFolders(set, [...current, path]) }
 }
 
 export function removeFolder(set: CommandSet, index: number): CommandSet {
