@@ -1,6 +1,6 @@
 import { isRemoteAbsPath, sameRemotePath, type RemoteFolder } from './remoteFolder'
 
-export type CommandKind ='ps' | 'copy' | 'snapshot' | 'collect' | 'reboot'
+export type CommandKind = 'ps' | 'copy' | 'snapshot' | 'collect' | 'reboot'
 export type ErrorPolicy = 'stop' | 'continue'
 export type RunAs = 'remote' | 'user' | 'system'
 export const RUN_AS: readonly RunAs[] = ['remote', 'user', 'system']
