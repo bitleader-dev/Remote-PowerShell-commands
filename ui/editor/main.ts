@@ -1,5 +1,5 @@
 import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, removeFolder, RUN_AS, updateCommand, type Command, type CommandKind, type CommandSet, type RunAs } from '../../src/domain/commandSet'
-import { joinRemote, parentWithin } from '../../src/domain/remoteFolder'
+import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
 import { buildModel, consolePrompt, esc, filterRunLines, folderAddStep, folderLabel, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
@@ -529,10 +529,18 @@ async function pickFolder(index: number): Promise<void> {
 async function onDblClick(e: MouseEvent): Promise<void> {
   const row = (e.target as HTMLElement).closest('[data-dbl]') as HTMLElement | null
   if (!row || state.tab !== 'folders') return
+  const name = row.dataset.name ?? ''
   if (row.dataset.dbl === 'dir') {
-    state.folderPath = joinRemote(state.folderPath, row.dataset.name ?? '')
+    state.folderPath = joinRemote(state.folderPath, name)
     await loadFolder()
+    return
   }
+  const f = set()?.folders?.[state.folderSel]
+  const entry = state.folderEntries.find((x) => x.name === name)
+  if (!f || !entry) return
+  const gate = docOpenGate(entry)
+  if (!gate.ok) throw new Error(gate.reason)
+  await request('folders.openDoc', { pcId: f.pcId, path: joinRemote(state.folderPath, name) }, 120_000)
 }
 
 async function listFiles(): Promise<void> {

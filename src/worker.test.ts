@@ -321,6 +321,76 @@ test('help.open 은 원격 작업 폴더에는 사본을 만들지 않는다', a
   await worker.deactivate()
 })
 
+function docHost(hostId: string, workspaceId: string | null = 'ws1') {
+  return mockHost({
+    storage: sshStorage(),
+    results: {
+      'workspace.readContext': workspaceId ? { workspaceId, branch: 'main', displayName: 'ws', terminals: [] } : null,
+      'workspace.list': { workspaces: [{ id: 'ws1', kind: 'folder', name: 'ws', path: workspace, branch: null, hostId }], truncated: false },
+      'editor.open': { opened: true }
+    }
+  })
+}
+
+function docSession(entries: { name: string; dir: boolean; size: number; modified: number }[], bytes: Buffer, downloads: string[]) {
+  main.configure({
+    now: () => (t += 1000),
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => ({
+      ...fakeSession({}),
+      files: {
+        list: async () => entries,
+        download: async (remote: string, local: string) => {
+          downloads.push(remote)
+          writeFileSync(local, bytes)
+        }
+      } as never
+    })
+  })
+}
+
+test('folders.openDoc 은 문서 파일을 .remote-ps-view 에 UTF-8 사본으로 받아 탭으로 연다', async () => {
+  const downloads: string[] = []
+  docSession([{ name: 'app.log', dir: false, size: 20, modified: 0 }], Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('한글 로그', 'utf16le')]), downloads)
+  const host = docHost('local')
+  const worker = await mountWorker(main, { host })
+  const r = (await worker.request('folders.openDoc', { pcId: PC, path: 'C:\\Logs\\app.log' })) as { ok: boolean; path: string }
+  assert.deepEqual(r, { ok: true, path: `.remote-ps-view/${PC}/C/Logs/app.log` })
+  assert.deepEqual(downloads, ['C:\\Logs\\app.log'])
+  assert.equal(readFileSync(join(workspace, r.path), 'utf8'), '한글 로그')
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: r.path }])
+  await worker.deactivate()
+})
+
+test('folders.openDoc 은 문서 아님·10MB 초과·폴더·없는 파일·작업 폴더 없음·원격 작업 폴더를 거절하고 탭을 열지 않는다', async () => {
+  const entries = [
+    { name: 'b.bin', dir: false, size: 4, modified: 0 },
+    { name: 'big.log', dir: false, size: 10485761, modified: 0 },
+    { name: 'sub.txt', dir: true, size: 0, modified: 0 },
+    { name: 'ok.txt', dir: false, size: 3, modified: 0 }
+  ]
+  const downloads: string[] = []
+  docSession(entries, Buffer.from('abc'), downloads)
+  const cases: [ReturnType<typeof docHost>, string, RegExp][] = [
+    [docHost('local'), 'C:\\Logs\\b.bin', /문서 파일이 아니라/],
+    [docHost('local'), 'C:\\Logs\\big.log', /10MB/],
+    [docHost('local'), 'C:\\Logs\\sub.txt', /폴더/],
+    [docHost('local'), 'C:\\Logs\\none.txt', /없다/],
+    [docHost('local'), 'C:\\Logs\\..\\x.txt', /경로/],
+    [docHost('local', null), 'C:\\Logs\\ok.txt', /열린 작업 폴더가 없다/],
+    [docHost('ssh:remote-1'), 'C:\\Logs\\ok.txt', /원격 작업 폴더/]
+  ]
+  for (const [host, path, err] of cases) {
+    const worker = await mountWorker(main, { host })
+    await assert.rejects(worker.request('folders.openDoc', { pcId: PC, path }), err, path)
+    assert.equal(host.callsOf('editor.open').length, 0, path)
+    await worker.deactivate()
+  }
+  assert.deepEqual(downloads, [])
+})
+
 test('history.list 는 저장된 실행을 최신순으로 돌려준다', async () => {
   const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
   const list = (await worker.request('history.list')) as { runId: string }[]

@@ -18,6 +18,8 @@ import {
   type DevSetupItem,
   type ServiceState
 } from './infra/devSetup'
+import { docOpenGate, splitRemote } from './domain/remoteFolder'
+import { viewCopyPath, writeViewCopy } from './infra/docView'
 import { writeHelpCopy } from './infra/helpDoc'
 import { pickLocalPath, type PickMode } from './infra/localPicker'
 import { UploadJob, type UploadProgress } from './infra/upload'
@@ -564,6 +566,22 @@ export default function activate(orca: OrcaWorkerApi): void {
     const path = await writeHelpCopy(ws.path)
     await orca.host.call('editor.open', { workspaceId: ws.id, path })
     return { ok: true, path }
+  })
+
+  orca.panels.handle('folders.openDoc', async ({ pcId, path }: { pcId: string; path: string }) => {
+    const { ws } = await workspaceOf()
+    if (!ws) throw new Error('열린 작업 폴더가 없다. Orca 에서 작업 폴더를 연 뒤 다시 누른다.')
+    if (ws.hostId !== 'local') throw new Error('원격 작업 폴더에는 문서 사본을 만들 수 없다. 개발PC의 작업 폴더를 연 뒤 다시 누른다.')
+    viewCopyPath(pcId, path)
+    const s = await session(pcId)
+    const { parent, name } = splitRemote(path)
+    const entry = (await s.files.list(parent)).find((e) => e.name.toLowerCase() === name.toLowerCase())
+    if (!entry) throw new Error(`원격에 ${path} 가 없다`)
+    const gate = docOpenGate(entry)
+    if (!gate.ok) throw new Error(gate.reason)
+    const rel = await writeViewCopy(ws.path, pcId, path, (local) => s.files.download(path, local))
+    await orca.host.call('editor.open', { workspaceId: ws.id, path: rel })
+    return { ok: true, path: rel }
   })
 
   orca.panels.handle('history.list', async () => new ResultStore(await deps.resultsRoot()).list())
