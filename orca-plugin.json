@@ -24,6 +24,7 @@
       {
         "id": "remoteps",
         "title": "원격 명령",
+        "icon": "assets/remote-pc.png",
         "extensions": [
           ".remoteps"
         ],
@@ -36,6 +37,7 @@
         "id": "remoteps",
         "title": "새 원격 명령 세트",
         "extension": ".remoteps",
+        "icon": "assets/remote-pc.png",
         "template": "samples/new.remoteps"
       }
     ],
