@@ -62,6 +62,7 @@ const state = {
   folderAddPath: '',
   folderSel: -1,
   folderPath: '',
+  folderStale: false,
   folderEntries: [] as FileRow[],
   folderError: '',
   folderLoading: false,
@@ -501,6 +502,7 @@ function renderFolders(): void {
 async function loadFolder(): Promise<void> {
   const f = set()?.folders?.[state.folderSel]
   if (!f) return
+  state.folderStale = false
   state.folderLoading = true
   state.folderError = ''
   state.folderEntries = []
@@ -912,8 +914,9 @@ async function selectPc(id: string): Promise<void> {
   state.folderError = ''
   const run = await request<RunSnapshot | null>('run.status', { pcId: id })
   onRunUpdate(run && acceptRun(run, true) ? run : null)
+  state.folderStale = state.folderPath !== ''
   renderLeft()
-  if (state.folderPath && state.tab === 'folders') await loadFolder()
+  if (state.folderStale && state.tab === 'folders') await loadFolder()
 }
 
 async function onClick(e: MouseEvent): Promise<void> {
@@ -925,6 +928,7 @@ async function onClick(e: MouseEvent): Promise<void> {
     state.confirmDelete = ''
     renderLeft()
     if (state.tab === 'history') await guarded(loadHistory)
+    if (state.tab === 'folders' && state.folderStale) await loadFolder()
     return
   }
   const id = target.dataset.id ?? ''
