@@ -72,7 +72,7 @@ $err.Close()
 Move-Item -LiteralPath (Join-Path $dir 'exit.tmp') -Destination (Join-Path $dir 'exit.txt') -Force
 '@
 
-$CmdPrelude = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`r`n`$OutputEncoding = [System.Text.Encoding]::UTF8`r`n`$ProgressPreference = 'SilentlyContinue'`r`n"
+$CmdPrelude = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`r`n`$OutputEncoding = [System.Text.Encoding]::UTF8`r`n`$ProgressPreference = 'SilentlyContinue'`r`ntry { `$Host.UI.RawUI.BufferSize = New-Object Management.Automation.Host.Size(4096, `$Host.UI.RawUI.BufferSize.Height) } catch { }`r`n"
 
 function Op-Ping($a) {
     return @{ pong = $true; psVersion = $PSVersionTable.PSVersion.ToString(); target = $script:Target.Host }
