@@ -1,11 +1,11 @@
-import { isRunAs, serializeSet, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
+import { isRunAs, runKey, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
 import type { FailReason, RunState, StepState } from '../../src/domain/runner'
 
 export type RunSnapshot = RunState & { runId: string; setKey?: string }
 
 export function ownsRun(run: RunSnapshot, ownRunId: string | null, set: CommandSet | null): boolean {
   if (ownRunId !== null) return run.runId === ownRunId
-  return set !== null && run.setKey === serializeSet(set)
+  return set !== null && run.setKey === runKey(set)
 }
 
 export interface ItemModel {

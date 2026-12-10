@@ -64,6 +64,8 @@ test('실행 소유 판정 — 이 편집기가 시작한 실행만, 모르면 �
   assert.equal(ownsRun(run('r2', mine), null, mine), true)
   assert.equal(ownsRun(run('r2', other), null, mine), false)
   assert.equal(ownsRun(run('r2', mine), null, null), false)
+  const registered = mine && { ...mine, folders: [{ pcId: 'pc-1', path: 'C:\\Logs' }] }
+  assert.equal(ownsRun(run('r2', mine), null, registered), true)
 })
 
 test('타임아웃 입력 —빈칸·0 은 무제한(0), 0 이상 정수만 받고 나머지는 오류', () => {
