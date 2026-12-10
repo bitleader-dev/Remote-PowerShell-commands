@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { parseSet, serializeSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, folderAddStep, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
 
 test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
@@ -61,7 +61,17 @@ test('원격 목록은 폴더 먼저, 같은 종류끼리는 이름순이다', (
   assert.deepEqual(rows.map((r) => r.name), ['b.txt', 'z', 'a.log', 'm'])
 })
 
-test('폴더 등록 판정 — 빈 입력·PC 없음·경로 규칙 위반·중복은 안내, 정상은 그 경로의 조회가 필요하다', () => {
+test('상단 PC 를 바꾸면 고른 등록 폴더의 등록 경로로 돌아가고, 고른 폴더가 없으면 빈 경로다', () => {
+  const r = parseSet(JSON.stringify({ version: 1, name: 's', folders: ['C:\\Logs', 'D:\\Data'], commands: [] }))
+  if (!r.ok) throw new Error(r.errors.join('; '))
+  assert.equal(folderPathAfterPcChange(r.set, 1), 'D:\\Data')
+  assert.equal(folderPathAfterPcChange(r.set, 0), 'C:\\Logs')
+  assert.equal(folderPathAfterPcChange(r.set, -1), '')
+  assert.equal(folderPathAfterPcChange(r.set, 5), '')
+  assert.equal(folderPathAfterPcChange(null, 0), '')
+})
+
+test('폴더 등록 판정 —빈 입력·PC 없음·경로 규칙 위반·중복은 안내, 정상은 그 경로의 조회가 필요하다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', folders: ['C:\\Logs'], commands: [] }))
   if (!r.ok) throw new Error(r.errors.join('; '))
   const s = r.set

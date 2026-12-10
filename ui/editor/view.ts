@@ -70,6 +70,10 @@ export function folderAddStep(set: CommandSet, pcId: string, text: string): Fold
   return r.ok ? { kind: 'check', path } : { kind: 'error', message: FOLDER_ADD_ERRORS[r.reason] }
 }
 
+export function folderPathAfterPcChange(set: CommandSet | null, folderSel: number): string {
+  return set?.folders?.[folderSel] ?? ''
+}
+
 export function pickPcId(saved: string | null, ids: string[]): string {
   return saved && ids.includes(saved) ? saved : (ids[0] ?? '')
 }

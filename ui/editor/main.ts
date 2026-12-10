@@ -2,7 +2,7 @@ import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, 
 import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, esc, filterRunLines, folderAddStep, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -59,7 +59,6 @@ const state = {
   filesError: '',
   localPath: '',
   uploads: new Map<string, UploadSnapshot>(),
-  folderAddPc: '',
   folderAddPath: '',
   folderSel: -1,
   folderPath: '',
@@ -467,8 +466,6 @@ function renderFolders(): void {
   }
   const ro = state.doc.readOnly
   const folders = s.folders ?? []
-  const addPc = state.folderAddPc || state.pcId
-  const pcOptions = state.pcs.map((p) => `<option value="${esc(p.id)}" ${p.id === addPc ? 'selected' : ''}>${esc(p.name)} (${esc(p.host)})</option>`).join('')
   const list = folders
     .map((f, i) => {
       const del =
@@ -495,7 +492,7 @@ function renderFolders(): void {
   }
   body.innerHTML = `
     <div class="card">
-      <div class="row"><span class="mute">원격PC</span><select data-change="folderAddPc">${pcOptions}</select><input class="mono" data-change="folderAddPath" value="${esc(state.folderAddPath)}" placeholder="등록할 원격 폴더 경로 (예 C:\\Logs)" style="flex:1"><button class="p" data-act="folder-add" ${ro ? 'disabled' : ''} title="그 경로를 조회해 폴더가 있으면 세트에 등록한다">등록</button></div>
+      <div class="row"><input class="mono" data-change="folderAddPath" value="${esc(state.folderAddPath)}" placeholder="등록할 원격 폴더 경로 (예 C:\\Logs)" style="flex:1"><button class="p" data-act="folder-add" ${ro ? 'disabled' : ''} title="상단에서 고른 원격PC 에서 그 경로를 조회해 폴더가 있으면 세트에 등록한다">등록</button></div>
       <table class="files">${list || '<tr><td class="mute">등록한 원격 폴더가 없다</td></tr>'}</table>
     </div>
     ${content}`
@@ -509,7 +506,7 @@ async function loadFolder(): Promise<void> {
   state.folderEntries = []
   renderFolders()
   try {
-    state.folderEntries = await request<FileRow[]>('files.list', { pcId: state.folderAddPc || state.pcId, path: state.folderPath })
+    state.folderEntries = await request<FileRow[]>('files.list', { pcId: state.pcId, path: state.folderPath })
   } catch (e) {
     state.folderError = (e as Error).message
   } finally {
@@ -540,7 +537,7 @@ async function onDblClick(e: MouseEvent): Promise<void> {
   if (!f || !entry) return
   const gate = docOpenGate(entry)
   if (!gate.ok) throw new Error(gate.reason)
-  await request('folders.openDoc', { pcId: state.folderAddPc || state.pcId, path: joinRemote(state.folderPath, name) }, 120_000)
+  await request('folders.openDoc', { pcId: state.pcId, path: joinRemote(state.folderPath, name) }, 120_000)
 }
 
 async function listFiles(): Promise<void> {
@@ -910,9 +907,13 @@ async function selectPc(id: string): Promise<void> {
   state.consoleOpenFor = ''
   state.ownRunId = null
   state.runLines = []
+  state.folderPath = folderPathAfterPcChange(set(), state.folderSel)
+  state.folderEntries = []
+  state.folderError = ''
   const run = await request<RunSnapshot | null>('run.status', { pcId: id })
   onRunUpdate(run && acceptRun(run, true) ? run : null)
   renderLeft()
+  if (state.folderPath && state.tab === 'folders') await loadFolder()
 }
 
 async function onClick(e: MouseEvent): Promise<void> {
@@ -1011,11 +1012,11 @@ async function onClick(e: MouseEvent): Promise<void> {
         return
       case 'folder-add': {
         if (!s) return
-        const step = folderAddStep(s, state.folderAddPc || state.pcId, state.folderAddPath)
+        const step = folderAddStep(s, state.pcId, state.folderAddPath)
         if (step.kind === 'error') throw new Error(step.message)
         let entries: FileRow[]
         try {
-          entries = await request<FileRow[]>('files.list', { pcId: state.folderAddPc || state.pcId, path: step.path })
+          entries = await request<FileRow[]>('files.list', { pcId: state.pcId, path: step.path })
         } catch (e) {
           throw new Error(`등록하지 않음 — ${(e as Error).message}`)
         }
@@ -1208,9 +1209,6 @@ async function onChange(e: Event): Promise<void> {
         return
       case 'localPath':
         state.localPath = el.value.trim()
-        return
-      case 'folderAddPc':
-        state.folderAddPc = el.value
         return
       case 'folderAddPath':
         state.folderAddPath = el.value
