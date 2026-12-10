@@ -4,7 +4,7 @@ import { mkdir, readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { effectiveRemoteDir, isRunAs, parseSet, RUN_AS, withRunAs, type Command, type CommandSet, type RunAs } from './domain/commandSet'
+import { effectiveRemoteDir, isRunAs, parseSet, RUN_AS, serializeSet, withRunAs, type Command, type CommandSet, type RunAs } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
 import {
   missingDevSetup,
@@ -78,6 +78,7 @@ function isPluginFile(workspaceRoot: string, path: string): boolean {
 interface RunEntry {
   pc: PcInfo
   set: CommandSet
+  setKey: string
   runId: string
   runner: Runner
   collectDir: string
@@ -87,6 +88,7 @@ export interface RunView extends RunState {
   runId: string
   pcId: string
   setName: string
+  setKey: string
   steps: (RunState['steps'][number] & { name: string })[]
 }
 
@@ -193,6 +195,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       runId: e.runId,
       pcId: e.pc.id,
       setName: e.set.name,
+      setKey: e.setKey,
       steps: e.runner.state.steps.map((s, i) => ({ ...s, name: e.set.commands[i].name }))
     }
   }
@@ -242,7 +245,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       .then(() => finish(e))
       .catch((err: Error) => {
         orca.log(`run ${e.runId} 실패: ${err.stack ?? err.message}`)
-        orca.panels.post('run.error', { pcId: e.pc.id, message: err.message })
+        orca.panels.post('run.error', { pcId: e.pc.id, runId: e.runId, message: err.message })
       })
   }
 
@@ -350,7 +353,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       const runId = makeRunId(deps.now())
       const collectDir = new ResultStore(await deps.resultsRoot()).runDir(pcId, runId)
-      const entry: RunEntry = { pc, set, runId, collectDir, runner: undefined as never }
+      const entry: RunEntry = { pc, set, setKey: serializeSet(parsed.set), runId, collectDir, runner: undefined as never }
       entry.runner = new Runner(set, s.executor(runId, effectiveRemoteDir(set, pc.workDir), collectDir), {
         now: deps.now,
         sleep: deps.sleep,

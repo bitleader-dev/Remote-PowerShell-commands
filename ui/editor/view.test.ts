@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+import { parseSet, serializeSet } from '../../src/domain/commandSet'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
 
 test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
@@ -50,7 +50,23 @@ test('실행 출력 줄을 명령 번호로 거른다 — 전체는 모두, 번�
   assert.deepEqual(filterRunLines(lines, 2), [])
 })
 
-test('타임아웃 입력 — 빈칸·0 은 무제한(0), 0 이상 정수만 받고 나머지는 오류', () => {
+test('실행 소유 판정 — 이 편집기가 시작한 실행만, 모르면 세트 내용이 같은 실행만 받는다', () => {
+  const parse = (script: string) => {
+    const r = parseSet(JSON.stringify({ version: 1, name: 'A', commands: [{ id: 'c1', name: 'x', kind: 'ps', script }] }))
+    assert.ok(r.ok)
+    return r.ok ? r.set : null
+  }
+  const mine = parse('x')
+  const other = parse('y')
+  const run = (runId: string, set: typeof mine) => ({ runId, setKey: set && serializeSet(set), state: 'running', current: 0, steps: [] }) as unknown as RunSnapshot
+  assert.equal(ownsRun(run('r1', other), 'r1', mine), true)
+  assert.equal(ownsRun(run('r2', mine), 'r1', mine), false)
+  assert.equal(ownsRun(run('r2', mine), null, mine), true)
+  assert.equal(ownsRun(run('r2', other), null, mine), false)
+  assert.equal(ownsRun(run('r2', mine), null, null), false)
+})
+
+test('타임아웃 입력 —빈칸·0 은 무제한(0), 0 이상 정수만 받고 나머지는 오류', () => {
   for (const [text, value] of [['', 0], ['   ', 0], ['0', 0], ['30', 30], [' 45 ', 45]] as const) assert.deepEqual(parseTimeoutInput(text), { ok: true, value }, text)
   for (const text of ['-1', 'abc', '1.5', '10초']) assert.deepEqual(parseTimeoutInput(text), { ok: false, error: TIMEOUT_INPUT_ERROR }, text)
 })

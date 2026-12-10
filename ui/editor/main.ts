@@ -1,7 +1,7 @@
 import { addCommand, effectiveRemoteDir, moveCommand, removeCommand, RUN_AS, updateCommand, type Command, type CommandKind, type CommandSet, type RunAs } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -46,6 +46,7 @@ const state = {
   pcs: [] as PcRow[],
   pcId: localStorage.getItem('remoteps.pc') ?? '',
   run: null as RunSnapshot | null,
+  ownRunId: null as string | null,
   starting: false,
   sacWarning: null as string | null,
   tab: 'commands' as Tab,
@@ -100,10 +101,12 @@ function stepSac(ev: SacEvent): void {
 
 async function startRun(extra: { allowSmartAppControl?: true }): Promise<void> {
   state.runLines = []
+  state.ownRunId = null
   state.starting = true
   renderLeft()
   try {
-    const r = await request<{ ok: boolean; smartAppControl?: string; errors?: string[] }>('run.start', { pcId: state.pcId, setText: state.doc.value.text, ...extra }, 90_000)
+    const r = await request<{ ok: boolean; runId?: string; smartAppControl?: string; errors?: string[] }>('run.start', { pcId: state.pcId, setText: state.doc.value.text, ...extra }, 90_000)
+    if (r.ok && r.runId) state.ownRunId = r.runId
     state.sacWarning = sacStep(state.sacWarning, { kind: 'response', pcName: pc()?.name ?? state.pcId, ok: r.ok, smartAppControl: r.smartAppControl }).warning
     if (!r.ok && state.sacWarning === null) notify((r.errors ?? []).join(' / '))
   } finally {
@@ -494,6 +497,13 @@ function onRunUpdate(run: RunSnapshot | null): void {
   if (state.tab === 'commands' && !state.editing) renderCommands()
 }
 
+function acceptRun(run: RunSnapshot, adopt = state.starting): boolean {
+  if (state.ownRunId === null && !adopt) return false
+  if (!ownsRun(run, state.ownRunId, set())) return false
+  state.ownRunId = run.runId
+  return true
+}
+
 function pushRun(text: string, cls: string, no?: number): void {
   const last = state.runLines[state.runLines.length - 1]
   if (last?.text === text) return
@@ -808,8 +818,10 @@ async function selectPc(id: string): Promise<void> {
   state.logLines = []
   $('#term').textContent = ''
   state.consoleOpenFor = ''
+  state.ownRunId = null
+  state.runLines = []
   const run = await request<RunSnapshot | null>('run.status', { pcId: id })
-  onRunUpdate(run)
+  onRunUpdate(run && acceptRun(run, true) ? run : null)
   renderLeft()
 }
 
@@ -1074,15 +1086,15 @@ async function main(): Promise<void> {
   renderTop()
   renderLeft()
   plugin.on('run.changed' as never, ((p: { pcId: string; run: RunSnapshot }) => {
-    if (p.pcId === state.pcId) onRunUpdate(p.run)
+    if (p.pcId === state.pcId && acceptRun(p.run)) onRunUpdate(p.run)
   }) as never)
   plugin.on('run.finished' as never, ((p: { pcId: string; run: RunSnapshot; dir: string }) => {
-    if (p.pcId !== state.pcId) return
+    if (p.pcId !== state.pcId || !acceptRun(p.run)) return
     onRunUpdate(p.run)
     pushRun(`결과 폴더: ${p.dir}`, 'mute')
   }) as never)
-  plugin.on('run.error' as never, ((p: { pcId: string; message: string }) => {
-    if (p.pcId === state.pcId) notify(p.message)
+  plugin.on('run.error' as never, ((p: { pcId: string; runId: string; message: string }) => {
+    if (p.pcId === state.pcId && p.runId === state.ownRunId) notify(p.message)
   }) as never)
   plugin.on('pcs.changed' as never, (() => void refreshPcs().catch(() => undefined)) as never)
   plugin.on('files.progress' as never, ((p: UploadSnapshot & { pcId: string }) => {
