@@ -246,7 +246,7 @@ Intune 처럼 SYSTEM 으로 도는 배포를 재려면 세트 명령에 `"runAs"
 | `onError`(세트) | `stop`(실패하면 멈춤) · `continue`(건너뛰고 계속) | `stop` |
 | `resumeAfterReboot` | 재부팅 뒤 다음 명령으로 이어 갈지 | `true` |
 | `remoteDir` | 원격 작업 폴더. 명령 출력은 `.runs\<runId>\<n>\` | 없으면 실행 대상 원격PC 의 원격 작업 폴더(`pcs.list` 의 `workDir`) |
-| `folders` | 편집기 「원격 폴더」 탭에 등록한 폴더 `[{pcId,path}]` — `path` 는 드라이브부터 적은 절대 경로(`.`·`..` 구간 불가). 실행에 쓰이지 않고, 실행 소유 판정(`setKey`)에서도 뺀다 | 없음 |
+| `folders` | 편집기 「원격 폴더」 탭에 등록한 폴더 경로 `["C:\\Logs"]` — 드라이브부터 적은 절대 경로(`.`·`..` 구간 불가) · 원격PC 를 가리지 않고 편집기 상단 PC 에서 본다 · 이전 형식(`{pcId,path}` 객체 배열)은 `path` 만 읽고 같은 경로는 합친다. 실행에 쓰이지 않고, 실행 소유 판정(`setKey`)에서도 뺀다 | 없음 |
 | `id` · `name` · `kind` | 필수. `id` 는 세트 안에서 유일. `kind` 는 `ps`·`copy`·`snapshot`·`collect`·`reboot` | — |
 | `script` | `ps` 의 명령(필수) | — |
 | `source` · `dest` | `copy`(개발PC → 원격, 해시 검증) · `collect`(원격 폴더 → 결과 폴더 zip) | `dest` 없으면 실행 폴더(`remoteDir`, 없으면 원격PC 의 원격 작업 폴더) |
