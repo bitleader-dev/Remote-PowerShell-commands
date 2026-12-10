@@ -4,6 +4,5 @@
   "description": "",
   "onError": "stop",
   "resumeAfterReboot": true,
-  "remoteDir": "C:\\RemotePs",
   "commands": []
 }

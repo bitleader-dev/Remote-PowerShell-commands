@@ -35,9 +35,13 @@ class ExitExecutor implements Executor {
 }
 
 const opened: string[] = []
+const executorDirs: string[] = []
 function fakeSession(codes: Record<string, number>): PcSession {
   return {
-    executor: () => new ExitExecutor(codes),
+    executor: (_runId, workDir) => {
+      executorDirs.push(workDir)
+      return new ExitExecutor(codes)
+    },
     files: null as never,
     tail: () => ({ read: async () => [] }),
     events: async () => [],
@@ -119,6 +123,21 @@ test('run.start 는 세트를 순서대로 돌려 진행을 post 하고, 끝나�
   assert.ok(bars.length > 0 && bars.every((b) => b.id === 'remote-ps-status'))
   assert.ok(bars[bars.length - 1].text?.includes('2/4'), JSON.stringify(bars[bars.length - 1]))
   assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+test('run.start 는 remoteDir 없는 세트를 그 PC 의 작업 폴더에서, 적힌 세트는 그 폴더에서 돌린다', async () => {
+  const storage = { pcs: [{ ...sshStorage().pcs[0], workDir: 'D:\\Changed' }] }
+  const worker = await mountWorker(main, { host: mockHost({ storage }) })
+  const base = { version: 1, name: '폴더', commands: [{ id: 'a', name: 'a', kind: 'ps', script: 'exit 0' }] }
+  for (const [set, want] of [[base, 'D:\\Changed'], [{ ...base, remoteDir: 'E:\\Own' }, 'E:\\Own']] as const) {
+    executorDirs.length = 0
+    const r = (await worker.request('run.start', { pcId: PC, setText: JSON.stringify(set) })) as { ok: boolean }
+    assert.equal(r.ok, true)
+    await waitFor(() => (worker.posts.some((p) => p.event === 'run.finished') ? true : undefined), 'run.finished')
+    worker.posts.length = 0
+    assert.deepEqual(executorDirs, [want])
+  }
   await worker.deactivate()
 })
 

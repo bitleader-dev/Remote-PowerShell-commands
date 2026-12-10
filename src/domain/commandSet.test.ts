@@ -2,6 +2,7 @@ import { assert, test } from 'orca/testing'
 import { readFileSync } from 'node:fs'
 import {
   addCommand,
+  effectiveRemoteDir,
   moveCommand,
   parseSet,
   removeCommand,
@@ -30,7 +31,7 @@ test('빠진 선택 필드에 기본값을 채운다', () => {
   const set = parsed(minimal)
   assert.equal(set.onError, 'stop')
   assert.equal(set.resumeAfterReboot, true)
-  assert.equal(set.remoteDir, 'C:\\RemotePs')
+  assert.equal(set.remoteDir, undefined)
   const a = set.commands[0]
   assert.deepEqual(
     { runAs: a.runAs, codes: a.successExitCodes, timeout: a.timeoutSec, onError: a.onError, enabled: a.enabled, desc: a.description },
@@ -89,6 +90,20 @@ test('필수 필드 누락·중복 id·알 수 없는 kind·kind 별 필수값�
     assert.ok(joined.includes(needle), `오류 목록에 ${needle} 이(가) 없음:\n${joined}`)
   }
   assert.ok(r.errors.length >= 7, `오류 ${r.errors.length}개:\n${joined}`)
+})
+
+test('remoteDir 이 없거나 빈 세트는 PC 작업 폴더를 쓰고, 적힌 세트는 그 값을 쓴다', () => {
+  const blank = parsed(JSON.stringify({ ...JSON.parse(minimal), remoteDir: '  ' }))
+  const own = parsed(JSON.stringify({ ...JSON.parse(minimal), remoteDir: 'E:\\Own' }))
+  assert.equal(blank.remoteDir, undefined)
+  assert.equal(effectiveRemoteDir(parsed(minimal), 'D:\\Changed'), 'D:\\Changed')
+  assert.equal(effectiveRemoteDir(blank, 'D:\\Changed'), 'D:\\Changed')
+  assert.equal(effectiveRemoteDir(own, 'D:\\Changed'), 'E:\\Own')
+})
+
+test('remoteDir 이 없는 세트를 직렬화하면 remoteDir 키가 없다', () => {
+  const text = serializeSet(parsed(minimal))
+  assert.equal('remoteDir' in JSON.parse(text), false)
 })
 
 test('직렬화 후 다시 파싱하면 같은 세트가 된다', () => {

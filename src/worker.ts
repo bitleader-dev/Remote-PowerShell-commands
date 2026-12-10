@@ -4,7 +4,7 @@ import { mkdir, readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isRunAs, parseSet, RUN_AS, withRunAs, type Command, type CommandSet, type RunAs } from './domain/commandSet'
+import { effectiveRemoteDir, isRunAs, parseSet, RUN_AS, withRunAs, type Command, type CommandSet, type RunAs } from './domain/commandSet'
 import { Runner, type RunState } from './domain/runner'
 import {
   missingDevSetup,
@@ -351,7 +351,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const runId = makeRunId(deps.now())
       const collectDir = new ResultStore(await deps.resultsRoot()).runDir(pcId, runId)
       const entry: RunEntry = { pc, set, runId, collectDir, runner: undefined as never }
-      entry.runner = new Runner(set, s.executor(runId, set.remoteDir, collectDir), {
+      entry.runner = new Runner(set, s.executor(runId, effectiveRemoteDir(set, pc.workDir), collectDir), {
         now: deps.now,
         sleep: deps.sleep,
         pollMs: deps.pollMs,
