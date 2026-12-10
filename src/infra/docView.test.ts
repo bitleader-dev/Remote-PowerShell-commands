@@ -16,9 +16,9 @@ test('decodeText 는 UTF-8(BOM 유무)·UTF-16 LE/BE·CP949 를 같은 문자열
   assert.equal(decodeText(cp949), TEXT)
 })
 
-test('viewCopyPath 는 .remote-ps-view/<pcId>/<드라이브>/<경로> 로 바꾸고, 규칙을 어기면 거절한다', () => {
-  assert.equal(viewCopyPath('pc-1', 'C:\\Logs\\a.txt'), '.remote-ps-view/pc-1/C/Logs/a.txt')
-  assert.equal(viewCopyPath('pc-1', 'd:/data/x.log'), '.remote-ps-view/pc-1/D/data/x.log')
+test('viewCopyPath 는 .orca/remote-ps-view/<pcId>/<드라이브>/<경로> 로 바꾸고, 규칙을 어기면 거절한다', () => {
+  assert.equal(viewCopyPath('pc-1', 'C:\\Logs\\a.txt'), '.orca/remote-ps-view/pc-1/C/Logs/a.txt')
+  assert.equal(viewCopyPath('pc-1', 'd:/data/x.log'), '.orca/remote-ps-view/pc-1/D/data/x.log')
   for (const [pc, p] of [['pc-1', 'C:\\..\\..\\x.txt'], ['pc-1', '\\\\srv\\share\\a.txt'], ['pc-1', 'Logs\\a.txt'], ['..', 'C:\\a.txt'], ['pc/1', 'C:\\a.txt'], ['pc-1', 'C:\\']]) {
     assert.throws(() => viewCopyPath(pc, p), undefined, `${pc} ${p}`)
   }
@@ -27,9 +27,9 @@ test('viewCopyPath 는 .remote-ps-view/<pcId>/<드라이브>/<경로> 로 바꾸
 test('writeViewCopy 는 내려받은 바이트를 UTF-8 사본으로 바꾸고 .gitignore 를 둔다', async () => {
   const ws = mkdtempSync(join(tmpdir(), 'remote-ps-view-'))
   const rel = await writeViewCopy(ws, 'pc-1', 'C:\\Logs\\app.log', async (local) => writeFileSync(local, cp949))
-  assert.equal(rel, '.remote-ps-view/pc-1/C/Logs/app.log')
+  assert.equal(rel, '.orca/remote-ps-view/pc-1/C/Logs/app.log')
   assert.equal(readFileSync(join(ws, rel), 'utf8'), TEXT)
-  assert.equal(readFileSync(join(ws, '.remote-ps-view', '.gitignore'), 'utf8').trim(), '*')
+  assert.equal(readFileSync(join(ws, '.orca', 'remote-ps-view', '.gitignore'), 'utf8').trim(), '*')
   await writeViewCopy(ws, 'pc-1', 'C:\\Logs\\app.log', async (local) => writeFileSync(local, '새 내용'))
   assert.equal(readFileSync(join(ws, rel), 'utf8'), '새 내용')
 })

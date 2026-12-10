@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { isRemoteAbsPath } from '../domain/remoteFolder'
 
-const VIEW_DIR = '.remote-ps-view'
+const VIEW_DIR = '.orca/remote-ps-view'
 
 export function decodeText(bytes: Uint8Array): string {
   const [a, b, c] = bytes

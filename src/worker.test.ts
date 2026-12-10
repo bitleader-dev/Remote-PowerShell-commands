@@ -351,13 +351,13 @@ function docSession(entries: { name: string; dir: boolean; size: number; modifie
   })
 }
 
-test('folders.openDoc 은 문서 파일을 .remote-ps-view 에 UTF-8 사본으로 받아 탭으로 연다', async () => {
+test('folders.openDoc 은 문서 파일을 .orca/remote-ps-view 에 UTF-8 사본으로 받아 탭으로 연다', async () => {
   const downloads: string[] = []
   docSession([{ name: 'app.log', dir: false, size: 20, modified: 0 }], Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('한글 로그', 'utf16le')]), downloads)
   const host = docHost('local')
   const worker = await mountWorker(main, { host })
   const r = (await worker.request('folders.openDoc', { pcId: PC, path: 'C:\\Logs\\app.log' })) as { ok: boolean; path: string }
-  assert.deepEqual(r, { ok: true, path: `.remote-ps-view/${PC}/C/Logs/app.log` })
+  assert.deepEqual(r, { ok: true, path: `.orca/remote-ps-view/${PC}/C/Logs/app.log` })
   assert.deepEqual(downloads, ['C:\\Logs\\app.log'])
   assert.equal(readFileSync(join(workspace, r.path), 'utf8'), '한글 로그')
   assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: r.path }])
