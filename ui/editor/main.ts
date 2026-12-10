@@ -1,7 +1,8 @@
-import { addCommand, effectiveRemoteDir, moveCommand, removeCommand, RUN_AS, updateCommand, type Command, type CommandKind, type CommandSet, type RunAs } from '../../src/domain/commandSet'
+import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, removeFolder, RUN_AS, updateCommand, type Command, type CommandKind, type CommandSet, type RunAs } from '../../src/domain/commandSet'
+import { joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, esc, filterRunLines, folderAddStep, folderLabel, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -32,7 +33,7 @@ interface HistoryRow {
   steps: { id: string; name: string; status: string; startedAt?: number; endedAt?: number; exitCode?: number; reason?: string; stdout: string; stderr: string }[]
 }
 
-type Tab = 'commands' | 'files' | 'history'
+type Tab = 'commands' | 'files' | 'folders' | 'history'
 type LogSource = 'run' | 'file' | 'Application' | 'System'
 
 const plugin = orca.plugin
@@ -58,6 +59,13 @@ const state = {
   filesError: '',
   localPath: '',
   uploads: new Map<string, UploadSnapshot>(),
+  folderAddPc: '',
+  folderAddPath: '',
+  folderSel: -1,
+  folderPath: '',
+  folderEntries: [] as FileRow[],
+  folderError: '',
+  folderLoading: false,
   history: [] as HistoryRow[],
   historyDetail: null as HistoryRow | null,
   consoleOpenFor: '',
@@ -183,6 +191,7 @@ function mount(): void {
   applyFold()
   document.body.addEventListener('click', onClick)
   document.body.addEventListener('change', onChange)
+  document.body.addEventListener('dblclick', (e) => void guarded(() => onDblClick(e)))
   wireDrag()
 }
 
@@ -213,6 +222,7 @@ function renderTabs(): void {
   const tabs: [Tab, string][] = [
     ['commands', '명령'],
     ['files', '파일'],
+    ['folders', '원격 폴더'],
     ['history', '이력']
   ]
   $('#tabs').innerHTML = tabs.map(([id, label]) => `<button data-tab="${id}" class="${state.tab === id ? 'on' : ''}">${label}</button>`).join('')
@@ -222,6 +232,7 @@ function renderLeft(): void {
   renderTabs()
   if (state.tab === 'commands') renderCommands()
   else if (state.tab === 'files') renderFiles()
+  else if (state.tab === 'folders') renderFolders()
   else renderHistory()
 }
 
@@ -392,9 +403,7 @@ function stripUndefined<T extends object>(o: T): T {
 function renderFiles(): void {
   const s = set()
   if (!state.filesPath) state.filesPath = s ? effectiveRemoteDir(s, pcWorkDir()) : pcWorkDir()
-  const rows = state.files
-    .slice()
-    .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
+  const rows = sortEntries(state.files)
     .map((f) => {
       const del = state.confirmDelete === `f:${f.name}` ? `<button class="s d" data-act="file-del-confirm" data-name="${esc(f.name)}">삭제 확인</button>` : `<button class="s" data-act="file-del" data-name="${esc(f.name)}">삭제</button>`
       return `<tr><td>${f.dir ? `📁 <a href="#" data-act="file-open" data-name="${esc(f.name)}">${esc(f.name)}</a>` : esc(f.name)}</td>
@@ -449,8 +458,81 @@ function renderHistory(): void {
     <table class="hist"><tr class="mute"><td>시작</td><td>PC</td><td>세트</td><td>결과</td><td>통과</td><td>실패</td><td>소요</td></tr>${rows || '<tr><td class="mute" colspan="7">기록이 없다</td></tr>'}</table>`
 }
 
-function joinRemote(dir: string, name: string): string {
-  return dir.replace(/[\\/]+$/, '') + '\\' + name
+function renderFolders(): void {
+  const s = set()
+  const body = $('#leftBody')
+  if (!s) {
+    body.innerHTML = `<div class="card errors"><b class="err">세트 파일을 읽을 수 없다</b><div class="mute">「명령」 탭에서 오류를 확인한다.</div></div>`
+    return
+  }
+  const ro = state.doc.readOnly
+  const folders = s.folders ?? []
+  const addPc = state.folderAddPc || state.pcId
+  const pcOptions = state.pcs.map((p) => `<option value="${esc(p.id)}" ${p.id === addPc ? 'selected' : ''}>${esc(p.name)} (${esc(p.host)})</option>`).join('')
+  const list = folders
+    .map((f, i) => {
+      const del =
+        state.confirmDelete === `rf:${i}`
+          ? `<button class="s d" data-act="folder-del-confirm" data-index="${i}">삭제 확인</button>`
+          : `<button class="s" data-act="folder-del" data-index="${i}" ${ro ? 'disabled' : ''}>삭제</button>`
+      return `<tr class="pick ${i === state.folderSel ? 'sel' : ''}" data-act="folder-pick" data-index="${i}"><td>${esc(folderLabel(f, state.pcs))}</td><td class="mono">${esc(f.path)}</td><td style="text-align:right">${del}</td></tr>`
+    })
+    .join('')
+  const cur = folders[state.folderSel]
+  let content = `<div class="mute">${folders.length ? '위 목록에서 폴더를 고른다' : '등록한 원격 폴더가 없다'}</div>`
+  if (cur) {
+    const up = parentWithin(cur.path, state.folderPath)
+    const rows = sortEntries(state.folderEntries)
+      .map(
+        (f) => `<tr class="entry" data-dbl="${f.dir ? 'dir' : 'file'}" data-name="${esc(f.name)}" title="${f.dir ? '더블클릭으로 들어간다' : '문서 파일은 더블클릭으로 새 탭에 연다'}"><td>${f.dir ? '📁 ' : ''}${esc(f.name)}</td>
+        <td class="mono mute">${f.dir ? '' : f.size.toLocaleString()}</td><td class="mono mute">${f.modified ? new Date(f.modified).toLocaleString() : ''}</td></tr>`
+      )
+      .join('')
+    const status = state.folderLoading ? '불러오는 중…' : state.folderError ? '' : '빈 폴더'
+    content = `<div class="row"><span class="mono" style="flex:1">${esc(state.folderPath)}</span><button data-act="folder-up" ${up === null ? 'disabled' : ''} title="한 단계 위 폴더로(등록 폴더까지)">상위</button><button data-act="folder-refresh" title="이 폴더를 다시 읽는다">새로고침</button></div>
+      ${state.folderError ? `<div class="err mono">${esc(state.folderError)}</div>` : ''}
+      <table class="files">${(!state.folderLoading && rows) || (status ? `<tr><td class="mute">${status}</td></tr>` : '')}</table>`
+  }
+  body.innerHTML = `
+    <div class="card">
+      <div class="row"><span class="mute">원격PC</span><select data-change="folderAddPc">${pcOptions}</select><input class="mono" data-change="folderAddPath" value="${esc(state.folderAddPath)}" placeholder="등록할 원격 폴더 경로 (예 C:\\Logs)" style="flex:1"><button class="p" data-act="folder-add" ${ro ? 'disabled' : ''} title="그 경로를 조회해 폴더가 있으면 세트에 등록한다">등록</button></div>
+      <table class="files">${list || '<tr><td class="mute">등록한 원격 폴더가 없다</td></tr>'}</table>
+    </div>
+    ${content}`
+}
+
+async function loadFolder(): Promise<void> {
+  const f = set()?.folders?.[state.folderSel]
+  if (!f) return
+  state.folderLoading = true
+  state.folderError = ''
+  state.folderEntries = []
+  renderFolders()
+  try {
+    state.folderEntries = await request<FileRow[]>('files.list', { pcId: f.pcId, path: state.folderPath })
+  } catch (e) {
+    state.folderError = (e as Error).message
+  } finally {
+    state.folderLoading = false
+  }
+  if (state.tab === 'folders') renderFolders()
+}
+
+async function pickFolder(index: number): Promise<void> {
+  const f = set()?.folders?.[index]
+  if (!f) return
+  state.folderSel = index
+  state.folderPath = f.path
+  await loadFolder()
+}
+
+async function onDblClick(e: MouseEvent): Promise<void> {
+  const row = (e.target as HTMLElement).closest('[data-dbl]') as HTMLElement | null
+  if (!row || state.tab !== 'folders') return
+  if (row.dataset.dbl === 'dir') {
+    state.folderPath = joinRemote(state.folderPath, row.dataset.name ?? '')
+    await loadFolder()
+  }
 }
 
 async function listFiles(): Promise<void> {
@@ -919,6 +1001,59 @@ async function onClick(e: MouseEvent): Promise<void> {
       case 'file-list':
         await listFiles()
         return
+      case 'folder-add': {
+        if (!s) return
+        const step = folderAddStep(s, state.folderAddPc || state.pcId, state.folderAddPath)
+        if (step.kind === 'error') throw new Error(step.message)
+        let entries: FileRow[]
+        try {
+          entries = await request<FileRow[]>('files.list', { pcId: step.folder.pcId, path: step.folder.path })
+        } catch (e) {
+          throw new Error(`등록하지 않음 — ${(e as Error).message}`)
+        }
+        editSet(state.doc, (x) => {
+          const r = addFolder(x, step.folder)
+          return r.ok ? r.set : x
+        })
+        state.folderAddPath = ''
+        state.folderSel = (set()?.folders?.length ?? 1) - 1
+        state.folderPath = step.folder.path
+        state.folderEntries = entries
+        state.folderError = ''
+        renderFolders()
+        return
+      }
+      case 'folder-pick':
+        state.confirmDelete = ''
+        await pickFolder(Number(target.dataset.index))
+        return
+      case 'folder-del':
+        state.confirmDelete = `rf:${target.dataset.index}`
+        renderFolders()
+        return
+      case 'folder-del-confirm': {
+        const i = Number(target.dataset.index)
+        editSet(state.doc, (x) => removeFolder(x, i))
+        state.confirmDelete = ''
+        if (state.folderSel === i) {
+          state.folderSel = -1
+          state.folderEntries = []
+          state.folderError = ''
+        } else if (state.folderSel > i) state.folderSel--
+        renderFolders()
+        return
+      }
+      case 'folder-up': {
+        const f = s?.folders?.[state.folderSel]
+        const up = f ? parentWithin(f.path, state.folderPath) : null
+        if (up === null) return
+        state.folderPath = up
+        await loadFolder()
+        return
+      }
+      case 'folder-refresh':
+        await loadFolder()
+        return
       case 'file-up-dir':
         state.filesPath = state.filesPath.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || state.filesPath
         await listFiles()
@@ -1065,6 +1200,12 @@ async function onChange(e: Event): Promise<void> {
         return
       case 'localPath':
         state.localPath = el.value.trim()
+        return
+      case 'folderAddPc':
+        state.folderAddPc = el.value
+        return
+      case 'folderAddPath':
+        state.folderAddPath = el.value
         return
     }
   })

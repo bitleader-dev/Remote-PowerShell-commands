@@ -1,4 +1,5 @@
-import { isRunAs, runKey, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
+import { addFolder, isRunAs, runKey, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
+import type { RemoteFolder } from '../../src/domain/remoteFolder'
 import type { FailReason, RunState, StepState } from '../../src/domain/runner'
 
 export type RunSnapshot = RunState & { runId: string; setKey?: string }
@@ -49,6 +50,30 @@ export function withRemoteDirInput(set: CommandSet, text: string): CommandSet {
   const { remoteDir: _old, ...rest } = set
   const dir = text.trim()
   return dir ? { ...rest, remoteDir: dir } : rest
+}
+
+export function sortEntries<T extends { name: string; dir: boolean }>(rows: T[]): T[] {
+  return rows.slice().sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
+}
+
+export type FolderAddStep = { kind: 'error'; message: string } | { kind: 'check'; folder: RemoteFolder }
+
+const FOLDER_ADD_ERRORS = {
+  invalid: '원격 경로는 C:\\Logs 처럼 드라이브부터 적고, . · .. 구간은 쓸 수 없다',
+  duplicate: '이미 등록한 폴더다'
+} as const
+
+export function folderAddStep(set: CommandSet, pcId: string, text: string): FolderAddStep {
+  const path = text.trim()
+  if (!pcId) return { kind: 'error', message: '원격PC 를 고른다' }
+  if (!path) return { kind: 'error', message: '등록할 원격 경로를 적는다' }
+  const folder = { pcId, path }
+  const r = addFolder(set, folder)
+  return r.ok ? { kind: 'check', folder } : { kind: 'error', message: FOLDER_ADD_ERRORS[r.reason] }
+}
+
+export function folderLabel(folder: RemoteFolder, pcs: { id: string; name: string }[]): string {
+  return pcs.find((p) => p.id === folder.pcId)?.name ?? `없는 PC: ${folder.pcId}`
 }
 
 export function pickPcId(saved: string | null, ids: string[]): string {

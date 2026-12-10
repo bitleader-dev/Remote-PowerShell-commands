@@ -90,6 +90,9 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .log { flex: 1; overflow: auto; background: color-mix(in srgb, var(--bg) 70%, black); font: 11px/1.55 var(--mono); padding: 6px 10px; white-space: pre-wrap; word-break: break-all; }
 .files { width: 100%; border-collapse: collapse; }
 .files td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.files tr.pick { cursor: pointer; }
+.files tr.sel td { background: color-mix(in srgb, var(--pri) 18%, transparent); }
+.files tr.entry { user-select: none; }
 .hist td { padding: 3px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .notice { padding: 6px 10px; border-bottom: 1px solid var(--line); }
 [hidden] { display: none !important; }
