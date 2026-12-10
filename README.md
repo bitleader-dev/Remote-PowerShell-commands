@@ -17,7 +17,7 @@
 - **setup 폴더** — 사이드바 패널의 「setup 폴더」 버튼이 원격PC로 복사할 준비 스크립트 폴더(`setup\`)를 탐색기로 연다.
 - **결과 폴더** — 사이드바 패널의 「결과 폴더」 버튼이 실행 기록이 남는 결과 폴더(설정 `resultsDir`, 기본 `%LOCALAPPDATA%\RemotePs\results`)를 탐색기로 연다. 폴더가 없으면 만든 뒤 연다.
 - **개발PC 설정** — PC 카드마다 그 PC에 연결하려면 개발PC에 필요한 설정(WinRM: TrustedHosts 등록 · SSH: PowerShell 7·개인키 파일)을 점검해 빠졌으면 「개발PC 설정 필요: …」 와 「설정」 버튼을 보인다. 「설정」 은 빠진 것만 실행한다 — TrustedHosts 는 관리자 확인(UAC) 창을 거쳐 `Add-DevTrustedHost.ps1`, PowerShell 7 은 관리자 확인을 거쳐 `Install-RemotePsPwsh.ps1`(winget MSI 판, 실패하면 GitHub 릴리스의 MSI), 키는 `New-RemotePsSshKey.ps1`. 패널 「원격PC」 제목 아래에는 개발PC WinRM 서비스 상태와 「개발PC WinRM 서비스」 토글이 있다(켜기/끄기는 관리자 확인 · 시작 유형은 그대로).
-- **도움말** — 사이드바 패널 머리와 명령 세트 편집기 상단의 「도움말」 버튼이 연결 설정 문서(`docs/help.md`)를 Orca 탭으로 연다. Orca 는 열린 작업 폴더 안의 파일만 탭으로 열 수 있어, 누를 때마다 그 작업 폴더의 `.remote-ps-help\help.md` 로 복사해 연다. 그 폴더에는 `*` 한 줄짜리 `.gitignore` 를 함께 두어 작업 폴더 레포의 git 에 잡히지 않는다. 작업 폴더가 없거나 원격 작업 폴더면 안내만 보인다.
+- **도움말** — 사이드바 패널 머리와 명령 세트 편집기 상단의 「도움말」 버튼이 연결 설정 문서(`docs/help.md`)를 Orca 탭으로 연다. Orca 는 열린 작업 폴더 안의 파일만 탭으로 열 수 있어, 누를 때마다 그 작업 폴더의 `.orca\remote-ps-help\help.md` 로 복사해 연다. 그 폴더에는 `*` 한 줄짜리 `.gitignore` 를 함께 두어 작업 폴더 레포의 git 에 잡히지 않는다. 작업 폴더가 없거나 원격 작업 폴더면 안내만 보인다.
 
 ## 설치 (개발 폴더로 로드)
 

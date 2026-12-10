@@ -1,6 +1,6 @@
 # Remote PowerShell Commands — 연결 도움말
 
-> 이 문서는 플러그인 폴더 `docs/help.md` 의 사본이다. 「도움말」 버튼을 누를 때마다 작업 폴더의 `.remote-ps-help\help.md` 로 다시 복사되므로, 여기서 고친 내용은 다음에 열 때 사라진다.
+> 이 문서는 플러그인 폴더 `docs/help.md` 의 사본이다. 「도움말」 버튼을 누를 때마다 작업 폴더의 `.orca\remote-ps-help\help.md` 로 다시 복사되므로, 여기서 고친 내용은 다음에 열 때 사라진다.
 
 테스트는 원격PC에서만 돌린다. 원격PC에는 WinRM 또는 SSH 로 연결한다. 원격PC는 같은 공유기에 연결된 워크그룹 실기기를 기준으로 한다.
 
@@ -263,4 +263,4 @@ Orca 를 띄우거나 끄지 않는다. 실패하면 실행한 명령과 오류 
 | 개발PC SSH 키 | 개발PC | `%USERPROFILE%\.ssh\remote-ps_ed25519`·`.pub` 파일을 지운다 |
 
 - `Enable-RemotePsSsh.ps1 -Undo` 는 스크립트가 넣은 서브시스템 줄·공개키·방화벽 규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌린다. 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다.
-- 이 도움말 사본(작업 폴더의 `.remote-ps-help\`)은 git 에 잡히지 않는다. 필요 없으면 폴더째 지워도 된다.
+- 이 도움말 사본(작업 폴더의 `.orca\remote-ps-help\`)은 git 에 잡히지 않는다. 필요 없으면 폴더째 지워도 된다.

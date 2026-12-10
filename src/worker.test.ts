@@ -287,23 +287,23 @@ function helpHost(hostId: string, workspaceId: string | null = 'ws1') {
 
 const helpSource = readFileSync(new URL('../docs/help.md', import.meta.url), 'utf8')
 
-test('help.open 은 도움말을 작업 폴더 .remote-ps-help 에 복사하고 탭으로 연다', async () => {
+test('help.open 은 도움말을 작업 폴더 .orca/remote-ps-help 에 복사하고 탭으로 연다', async () => {
   const host = helpHost('local')
   const worker = await mountWorker(main, { host })
   const r = (await worker.request('help.open')) as { ok: boolean; path: string }
-  assert.deepEqual(r, { ok: true, path: '.remote-ps-help/help.md' })
-  assert.equal(readFileSync(join(workspace, '.remote-ps-help', 'help.md'), 'utf8'), helpSource)
-  assert.equal(readFileSync(join(workspace, '.remote-ps-help', '.gitignore'), 'utf8').trim(), '*')
-  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: '.remote-ps-help/help.md' }])
+  assert.deepEqual(r, { ok: true, path: '.orca/remote-ps-help/help.md' })
+  assert.equal(readFileSync(join(workspace, '.orca', 'remote-ps-help', 'help.md'), 'utf8'), helpSource)
+  assert.equal(readFileSync(join(workspace, '.orca', 'remote-ps-help', '.gitignore'), 'utf8').trim(), '*')
+  assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws1', path: '.orca/remote-ps-help/help.md' }])
   await worker.deactivate()
 })
 
 test('help.open 은 사본을 다시 열 때 원본으로 덮어쓴다', async () => {
-  mkdirSync(join(workspace, '.remote-ps-help'), { recursive: true })
-  writeFileSync(join(workspace, '.remote-ps-help', 'help.md'), '사용자가 고친 사본')
+  mkdirSync(join(workspace, '.orca', 'remote-ps-help'), { recursive: true })
+  writeFileSync(join(workspace, '.orca', 'remote-ps-help', 'help.md'), '사용자가 고친 사본')
   const worker = await mountWorker(main, { host: helpHost('local') })
   await worker.request('help.open')
-  assert.equal(readFileSync(join(workspace, '.remote-ps-help', 'help.md'), 'utf8'), helpSource)
+  assert.equal(readFileSync(join(workspace, '.orca', 'remote-ps-help', 'help.md'), 'utf8'), helpSource)
   await worker.deactivate()
 })
 
