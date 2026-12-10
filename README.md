@@ -121,3 +121,26 @@ orca plugin validate . ; orca plugin test . ; orca plugin check .
 ```
 
 구조는 3계층이다 — `src/domain`(세트 모델·실행기·판정) ← `src/infra`(PowerShell 브리지 `ps/bridge.ps1`, WinRM·SSH, 파일·로그·저장소) ← `src/worker.ts`·`ui/`(Orca 배선·화면).
+
+### 릴리즈 (버전 태그)
+
+`orca plugin install bitleader-dev/Remote-PowerShell-commands` 는 가장 높은 `vX.Y.Z` 태그를 설치한다(태그가 없으면 기본 브랜치). 그래서 새 판은 `orca-plugin.json` 의 `version` 을 올리고 **같은 번호의 태그**를 달아 올린다.
+
+```powershell
+# 1. orca-plugin.json 의 "version" 을 올린다(예 0.1.1 → 0.1.2) — 버전 번호는 이 파일 한 곳에만 있다
+# 2. 검사
+orca plugin validate . ; orca plugin test . ; orca plugin check .
+# 3. 커밋·태그·push
+git add orca-plugin.json
+git commit -m "설정: 플러그인 버전 0.1.2"
+git tag -a v0.1.2 -m "v0.1.2"
+git push origin main
+git push origin v0.1.2
+# 4. 확인 — version·commit 이 방금 태그와 같아야 한다
+git ls-remote --tags origin
+orca plugin release-entry . --json
+```
+
+- 태그 이름은 `v` + `orca-plugin.json` 의 `version` 이다. 둘이 다르면 설치판 판 표시와 태그가 어긋난다.
+- 이미 올린 태그는 옮기거나 지우지 않는다 — 고칠 게 있으면 다음 번호로 새로 단다.
+- 설치판은 `orca plugin update bitleader-dev.remote-ps` 로 새 태그를 받는다. dev load 한 폴더는 태그와 관계없이 `git pull` 로 바로 바뀐다.
