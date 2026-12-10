@@ -1,6 +1,14 @@
 import { assert, test } from 'orca/testing'
 import { parseSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, type RunSnapshot } from './view'
+import { buildModel, consolePrompt, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+
+test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
+  const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
+  if (!r.ok) throw new Error(r.errors.join('; '))
+  for (const text of ['', '   ']) assert.equal('remoteDir' in withRemoteDirInput(r.set, text), false)
+  assert.equal(withRemoteDirInput(r.set, '  E:\\Own  ').remoteDir, 'E:\\Own')
+  assert.equal(withRemoteDirInput(r.set, '').name, 's')
+})
 
 test('실행 위치 콤보 값 system 은 SYSTEM 으로 저장·표시되고 콘솔은 console.evalSystem 을 부른다', () => {
   const v = runAsOf('system')

@@ -1,13 +1,14 @@
-import { addCommand, moveCommand, removeCommand, RUN_AS, updateCommand, type Command, type CommandKind, type CommandSet, type RunAs } from '../../src/domain/commandSet'
+import { addCommand, effectiveRemoteDir, moveCommand, removeCommand, RUN_AS, updateCommand, type Command, type CommandKind, type CommandSet, type RunAs } from '../../src/domain/commandSet'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, consolePrompt, esc, filterRunLines, formatClock, formatDuration, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
   name: string
   host: string
   user: string
+  workDir: string
   connected: boolean
   running: boolean
 }
@@ -82,6 +83,10 @@ function set(): CommandSet | null {
 
 function pc(): PcRow | undefined {
   return state.pcs.find((p) => p.id === state.pcId)
+}
+
+function pcWorkDir(): string {
+  return pc()?.workDir ?? 'C:\\RemotePs'
 }
 
 function running(): boolean {
@@ -252,7 +257,7 @@ function renderCommands(): void {
     .join('')
   body.innerHTML = `${state.sacWarning !== null ? sacWarningCard(state.sacWarning) : ''}
     <div class="card">
-      <div class="row"><b>명령 세트</b><span class="mute">원격 작업 폴더</span><input class="mono" data-change="remoteDir" value="${esc(s.remoteDir)}" ${ro ? 'disabled' : ''} style="flex:1"><button data-act="new" ${ro ? 'disabled' : ''}>＋ 명령</button></div>
+      <div class="row"><b>명령 세트</b><span class="mute">원격 작업 폴더</span><input class="mono" data-change="remoteDir" value="${esc(s.remoteDir ?? '')}" placeholder="${esc(pcWorkDir())}" ${ro ? 'disabled' : ''} style="flex:1"><button data-act="new" ${ro ? 'disabled' : ''}>＋ 명령</button></div>
       <div class="row"><span class="mute">오류 시</span>
         <select data-change="onError" ${ro ? 'disabled' : ''}><option value="stop" ${s.onError === 'stop' ? 'selected' : ''}>멈춤</option><option value="continue" ${s.onError === 'continue' ? 'selected' : ''}>건너뛰고 계속</option></select>
         <label><input type="checkbox" data-change="resume" ${s.resumeAfterReboot ? 'checked' : ''} ${ro ? 'disabled' : ''}> 재부팅 후 이어서</label>
@@ -383,7 +388,7 @@ function stripUndefined<T extends object>(o: T): T {
 
 function renderFiles(): void {
   const s = set()
-  if (!state.filesPath) state.filesPath = s?.remoteDir ?? 'C:\\RemotePs'
+  if (!state.filesPath) state.filesPath = s ? effectiveRemoteDir(s, pcWorkDir()) : pcWorkDir()
   const rows = state.files
     .slice()
     .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name))
@@ -468,7 +473,7 @@ function onRunUpdate(run: RunSnapshot | null): void {
       const at = formatClock(step.endedAt ?? step.startedAt ?? Date.now())
       if (step.status === 'running') {
         pushRun(`${at} [${i + 1}] 시작 ${name}`, 'mute', i + 1)
-        state.liveTail = s.commands[i]?.kind === 'ps' ? joinRemote(joinRemote(joinRemote(s.remoteDir, '.runs'), run.runId), String(i)) : ''
+        state.liveTail = s.commands[i]?.kind === 'ps' ? joinRemote(joinRemote(joinRemote(effectiveRemoteDir(s, pcWorkDir()), '.runs'), run.runId), String(i)) : ''
       } else if (['passed', 'failed', 'skipped', 'cancelled'].includes(step.status)) {
         const dur = step.startedAt && step.endedAt ? formatDuration(step.endedAt - step.startedAt) : ''
         const summary = `${at} [${i + 1}] ${step.status} ${step.exitCode !== undefined ? `exit ${step.exitCode} ` : ''}(${dur})${step.reason ? ` ${step.reason}` : ''}`
@@ -1035,7 +1040,7 @@ async function onChange(e: Event): Promise<void> {
         editSet(state.doc, (x) => ({ ...x, resumeAfterReboot: el.checked }))
         return
       case 'remoteDir':
-        editSet(state.doc, (x) => ({ ...x, remoteDir: el.value.trim() || x.remoteDir }))
+        editSet(state.doc, (x) => withRemoteDirInput(x, el.value))
         return
       case 'form-kind': {
         const current = state.editing === 'new' || !state.editing ? {} : state.editing

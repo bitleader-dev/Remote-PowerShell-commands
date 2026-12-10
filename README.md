@@ -92,7 +92,7 @@ orca plugin dev load . --approve <지문>
 |---|---|---|
 | `onError` | 세트의 실패 처리 — `stop`(멈춤) · `continue`(건너뛰고 계속) | `stop` |
 | `resumeAfterReboot` | 재부팅 뒤 다음 명령으로 이어 갈지 | `true` |
-| `remoteDir` | 원격 작업 폴더 — 명령이 여기서 돌고, 출력은 `.runs\<runId>\<n>\` 에 남는다 | `C:\RemotePs` |
+| `remoteDir` | 원격 작업 폴더 — 명령이 여기서 돌고, 출력은 `.runs\<runId>\<n>\` 에 남는다. 새 세트에는 적히지 않고, 편집기 칸을 비우면 키가 지워진다 | 없으면 실행 대상 원격PC 의 원격 작업 폴더(편집기 칸에 흐리게 보인다) |
 | `kind` | `ps` · `copy` · `snapshot` · `collect` · `reboot` | — |
 | `runAs` | `remote`(원격 세션·관리자) · `user`(로그온 사용자 세션) · `system`(SYSTEM 계정) | `remote` |
 | `successExitCodes` | 통과로 볼 종료코드 | `[0]` |

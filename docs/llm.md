@@ -244,10 +244,10 @@ Intune 처럼 SYSTEM 으로 도는 배포를 재려면 세트 명령에 `"runAs"
 |---|---|---|
 | `onError`(세트) | `stop`(실패하면 멈춤) · `continue`(건너뛰고 계속) | `stop` |
 | `resumeAfterReboot` | 재부팅 뒤 다음 명령으로 이어 갈지 | `true` |
-| `remoteDir` | 원격 작업 폴더. 명령 출력은 `.runs\<runId>\<n>\` | `C:\RemotePs` |
+| `remoteDir` | 원격 작업 폴더. 명령 출력은 `.runs\<runId>\<n>\` | 없으면 실행 대상 원격PC 의 원격 작업 폴더(`pcs.list` 의 `workDir`) |
 | `id` · `name` · `kind` | 필수. `id` 는 세트 안에서 유일. `kind` 는 `ps`·`copy`·`snapshot`·`collect`·`reboot` | — |
 | `script` | `ps` 의 명령(필수) | — |
-| `source` · `dest` | `copy`(개발PC → 원격, 해시 검증) · `collect`(원격 폴더 → 결과 폴더 zip) | `dest` 없으면 `remoteDir` |
+| `source` · `dest` | `copy`(개발PC → 원격, 해시 검증) · `collect`(원격 폴더 → 결과 폴더 zip) | `dest` 없으면 실행 폴더(`remoteDir`, 없으면 원격PC 의 원격 작업 폴더) |
 | `exePath` | `snapshot` 에서 파일 버전을 볼 exe(선택) | — |
 | `runAs` | `remote`(원격 세션·관리자) · `user`(로그온 사용자 세션) · `system`(SYSTEM 계정 예약 작업) — `ps` 명령에만 | `remote` |
 | `successExitCodes` | 통과로 볼 종료코드. 3010·1641 이 있으면 그 코드에서 재부팅 | `[0]` |

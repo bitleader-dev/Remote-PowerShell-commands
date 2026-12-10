@@ -40,6 +40,12 @@ export function filterRunLines(lines: RunLine[], no: number | null): RunLine[] {
   return no === null ? lines : lines.filter((l) => l.no === no)
 }
 
+export function withRemoteDirInput(set: CommandSet, text: string): CommandSet {
+  const { remoteDir: _old, ...rest } = set
+  const dir = text.trim()
+  return dir ? { ...rest, remoteDir: dir } : rest
+}
+
 export function pickPcId(saved: string | null, ids: string[]): string {
   return saved && ids.includes(saved) ? saved : (ids[0] ?? '')
 }
