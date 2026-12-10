@@ -156,6 +156,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `console.evalSystem` | `{pcId,code}` | `{output,error,exitCode,stopped}` | SYSTEM 계정에서 한 번 실행(최대 120초) — Intune 처럼 SYSTEM 으로 도는 환경 확인용 |
 | `console.interrupt` · `console.close` | `{pcId}` | — | Ctrl+C · 세션 닫기 |
 | `terminal.open` | `{pcId}` | `{terminalId}` | 그 PC 원격 세션을 Orca 터미널로 연다(사용자가 직접 칠 때) |
+| `folders.openDoc` | `{pcId,path}` | `{ok,path}` | 원격 문서 파일(txt·log·xml·json·ini·config·csv·md·yaml·ps1·bat·cmd·reg·html 등, 10MB 이하)을 지금 연 작업 폴더의 `.remote-ps-view/<pcId>/<드라이브>/<경로>` 에 UTF-8 사본으로 받아 Orca 탭으로 연다(사용자에게 보여줄 때) · `path` 는 드라이브부터 적은 절대 경로 · 폴더·문서 아님·초과·로컬 작업 폴더 없음은 오류 |
 | `help.open` | 없음 | `{ok,path}` | 사람용 도움말을 지금 연 작업 폴더의 `.remote-ps-help\help.md` 로 복사해 Orca 탭으로 연다 |
 | `setup.openFolder` · `results.openFolder` | 없음 | `{ok,path}` | 플러그인 `setup\` · 결과 폴더(없으면 만든다)를 탐색기로 연다 — 사용자에게 보여 줄 때 |
 | `local.pick` | `{mode:'file'\|'folder',initial?}` | `{path}` | 개발PC 파일·폴더 선택 창 — 사람이 고르는 창이라 LLM 은 부르지 않고 경로를 사용자에게 묻는다 |
@@ -245,6 +246,7 @@ Intune 처럼 SYSTEM 으로 도는 배포를 재려면 세트 명령에 `"runAs"
 | `onError`(세트) | `stop`(실패하면 멈춤) · `continue`(건너뛰고 계속) | `stop` |
 | `resumeAfterReboot` | 재부팅 뒤 다음 명령으로 이어 갈지 | `true` |
 | `remoteDir` | 원격 작업 폴더. 명령 출력은 `.runs\<runId>\<n>\` | 없으면 실행 대상 원격PC 의 원격 작업 폴더(`pcs.list` 의 `workDir`) |
+| `folders` | 편집기 「원격 폴더」 탭에 등록한 폴더 `[{pcId,path}]` — `path` 는 드라이브부터 적은 절대 경로(`.`·`..` 구간 불가). 실행에 쓰이지 않고, 실행 소유 판정(`setKey`)에서도 뺀다 | 없음 |
 | `id` · `name` · `kind` | 필수. `id` 는 세트 안에서 유일. `kind` 는 `ps`·`copy`·`snapshot`·`collect`·`reboot` | — |
 | `script` | `ps` 의 명령(필수) | — |
 | `source` · `dest` | `copy`(개발PC → 원격, 해시 검증) · `collect`(원격 폴더 → 결과 폴더 zip) | `dest` 없으면 실행 폴더(`remoteDir`, 없으면 원격PC 의 원격 작업 폴더) |
