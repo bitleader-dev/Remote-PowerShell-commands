@@ -494,8 +494,9 @@ export default function activate(orca: OrcaWorkerApi): void {
       prompt: change.prompt ?? log.prompt
     })
   }
-  async function recorded<T>(pcId: string, runAs: RunAs, code: string, run: () => Promise<T>, result: (r: T) => ConsoleLine[], promptAfter?: (r: T) => string): Promise<T & { lines: ConsoleLine[] }> {
-    record(pcId, [inputLine(runAs, consoleLog(pcId).prompt, code)], { code })
+  type EvalArgs = { pcId: string; code: string; typed?: boolean }
+  async function recorded<T>({ pcId, code, typed }: EvalArgs, runAs: RunAs, run: () => Promise<T>, result: (r: T) => ConsoleLine[], promptAfter?: (r: T) => string): Promise<T & { lines: ConsoleLine[] }> {
+    record(pcId, [inputLine(runAs, consoleLog(pcId).prompt, code)], { code: typed ? code : undefined })
     try {
       const r = await run()
       const lines = result(r)
@@ -521,8 +522,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     record(pcId, [], { prompt: r.prompt })
     return r
   })
-  orca.panels.handle('console.eval', ({ pcId, code }: { pcId: string; code: string }) =>
-    recorded(pcId, 'remote', code, async () => (await session(pcId)).console.eval(code), remoteResultLines, (r) => r.prompt)
+  orca.panels.handle('console.eval', (a: EvalArgs) =>
+    recorded(a, 'remote', async () => (await session(a.pcId)).console.eval(a.code), remoteResultLines, (r) => r.prompt)
   )
   async function evalOnce(pcId: string, code: string, runAs: Exclude<RunAs, 'remote'>) {
     const label = runAs === 'system' ? 'SYSTEM' : '사용자 세션'
@@ -560,10 +561,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (userConsoles.get(pcId) === job) userConsoles.delete(pcId)
     }
   }
-  orca.panels.handle('console.evalUser', ({ pcId, code }: { pcId: string; code: string }) => recorded(pcId, 'user', code, () => evalOnce(pcId, code, 'user'), onceResultLines))
-  orca.panels.handle('console.evalSystem', ({ pcId, code }: { pcId: string; code: string }) =>
-    recorded(pcId, 'system', code, () => evalOnce(pcId, code, 'system'), onceResultLines)
-  )
+  orca.panels.handle('console.evalUser', (a: EvalArgs) => recorded(a, 'user', () => evalOnce(a.pcId, a.code, 'user'), onceResultLines))
+  orca.panels.handle('console.evalSystem', (a: EvalArgs) => recorded(a, 'system', () => evalOnce(a.pcId, a.code, 'system'), onceResultLines))
   orca.panels.handle('console.interrupt', async ({ pcId }: { pcId: string }) => {
     const job = userConsoles.get(pcId)
     if (job) {

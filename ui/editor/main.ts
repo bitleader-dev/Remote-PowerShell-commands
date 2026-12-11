@@ -764,13 +764,13 @@ async function runConsole(): Promise<void> {
     const mode = RUN_AS_VIEW[state.consoleMode]
     if (state.consoleMode !== 'remote') {
       termLines([inputLine(state.consoleMode, '', code)])
-      const u = await request<{ lines: ConsoleLine[] }>(mode.call, { pcId: state.pcId, code }, 150_000)
+      const u = await request<{ lines: ConsoleLine[] }>(mode.call, { pcId: state.pcId, code, typed: true }, 150_000)
       termLines(u.lines)
       return
     }
     await ensureConsole()
     termLines([inputLine('remote', $('#conPrompt').textContent ?? '', code)])
-    const r = await request<{ prompt: string; lines: ConsoleLine[] }>('console.eval', { pcId: state.pcId, code }, 120_000)
+    const r = await request<{ prompt: string; lines: ConsoleLine[] }>('console.eval', { pcId: state.pcId, code, typed: true }, 120_000)
     termLines(r.lines)
     $('#conPrompt').textContent = consolePrompt(r.prompt)
   } catch (e) {

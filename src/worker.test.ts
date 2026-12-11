@@ -606,7 +606,7 @@ test('console.eval 은 입력·결과 줄을 PC 별 기록에 남기고 결과 �
   main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
   const worker = await mountWorker(main, { host: consoleHost() })
   await worker.request('console.open', { pcId: PC })
-  const r = (await worker.request('console.eval', { pcId: PC, code: '$x = 1' })) as { lines: { text: string; cls: string }[]; prompt: string }
+  const r = (await worker.request('console.eval', { pcId: PC, code: '$x = 1', typed: true })) as { lines: { text: string; cls: string }[]; prompt: string }
   assert.deepEqual(r.lines, [{ text: 'out $x = 1', cls: '' }])
   const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
   assert.equal(s.open, true)
@@ -626,6 +626,20 @@ test('console.eval 은 입력·결과 줄을 PC 별 기록에 남기고 결과 �
   await worker.request('console.close', { pcId: PC })
   const closed = (await worker.request('console.state', { pcId: PC })) as ConsoleState
   assert.deepEqual({ open: closed.open, lines: closed.lines }, { open: false, lines: [] })
+  await worker.deactivate()
+})
+
+test('입력칸 표지(typed) 없이 온 console.eval* 는 화면 줄에만 남고 이전 명령에는 쌓이지 않는다', async () => {
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.open', { pcId: PC })
+  await worker.request('console.eval', { pcId: PC, code: 'typed-cmd', typed: true })
+  await worker.request('console.eval', { pcId: PC, code: 'cli-cmd' })
+  await worker.request('console.evalUser', { pcId: PC, code: 'cli-user' })
+  await worker.request('console.evalSystem', { pcId: PC, code: 'cli-system' })
+  const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(s.history, ['typed-cmd'])
+  assert.ok(s.lines.some((l) => l.text.endsWith('cli-cmd')), 'CLI 호출도 화면 줄에는 남는다')
   await worker.deactivate()
 })
 
@@ -657,7 +671,7 @@ test('console.eval 이 도는 중에도 state 에 입력 줄이 있고, 예외�
 test('console.evalUser 는 [사용자 세션] 입력 줄과 결과 줄을 기록하고, 연결이 끊기면 오류 줄을 남긴다', async () => {
   main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
   const worker = await mountWorker(main, { host: consoleHost() })
-  const r = (await worker.request('console.evalUser', { pcId: PC, code: 'whoami' })) as { lines: { text: string; cls: string }[] }
+  const r = (await worker.request('console.evalUser', { pcId: PC, code: 'whoami', typed: true })) as { lines: { text: string; cls: string }[] }
   assert.deepEqual(r.lines, [
     { text: 'u-out', cls: '' },
     { text: 'exit 3', cls: 'er' }

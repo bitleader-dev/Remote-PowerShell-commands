@@ -154,7 +154,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `console.eval` | `{pcId,code}` | `{output,error,prompt,stopped,lines}` | 원격 세션(관리자). 변수·현재 폴더가 다음 호출까지 남는다. `lines` 는 편집기 콘솔에 그릴 결과 줄 `[{text,cls}]` |
 | `console.evalUser` | `{pcId,code}` | `{output,error,exitCode,stopped,lines}` | 로그온 사용자 세션에서 한 번 실행(최대 120초) |
 | `console.evalSystem` | `{pcId,code}` | `{output,error,exitCode,stopped,lines}` | SYSTEM 계정에서 한 번 실행(최대 120초) — Intune 처럼 SYSTEM 으로 도는 환경 확인용 |
-| `console.state` | `{pcId}` | `{open,prompt,lines,history}` | 그 PC 의 콘솔 기록(입력·결과·오류 줄 최대 2000줄, 이전 명령 최대 200개)과 세션이 열렸는지. 세션을 새로 열지 않는다. 편집기·CLI 의 `console.eval*` 이 같은 기록에 쌓인다 |
+| `console.state` | `{pcId}` | `{open,prompt,lines,history}` | 그 PC 의 콘솔 기록(입력·결과·오류 줄 최대 2000줄, 이전 명령 최대 200개)과 세션이 열렸는지. 세션을 새로 열지 않는다. 편집기·CLI 의 `console.eval*` 이 같은 줄 기록에 쌓이고, 이전 명령(`history`)에는 편집기 입력칸이 `typed:true` 로 보낸 것만 쌓인다 |
 | `console.clear` | `{pcId}` | `{ok}` | 기록의 줄만 비운다(이전 명령은 남는다) |
 | `console.interrupt` · `console.close` | `{pcId}` | — | Ctrl+C · 세션 닫기(`close` 는 기록도 비운다) |
 | `terminal.open` | `{pcId}` | `{terminalId}` | 그 PC 원격 세션을 Orca 터미널로 연다(사용자가 직접 칠 때) |
