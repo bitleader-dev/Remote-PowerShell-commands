@@ -2,7 +2,7 @@ import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, 
 import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { consolePrompt } from '../../src/domain/consoleLog'
+import { consolePrompt, inputLine, type ConsoleLine } from '../../src/domain/consoleLog'
 import { buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
@@ -71,7 +71,7 @@ const state = {
   historyDetail: null as HistoryRow | null,
   consoleOpenFor: '',
   consoleBusy: false,
-  consoleMode: 'remote' as RunAs,
+  consoleMode: runAsOf(localStorage.getItem('remoteps.conMode') ?? ''),
   consoleHistory: [] as string[],
   consoleIndex: -1,
   logSource: 'run' as LogSource,
@@ -705,6 +705,20 @@ function term(text: string, cls = ''): void {
   el.scrollTop = el.scrollHeight
 }
 
+function termLines(lines: ConsoleLine[]): void {
+  for (const l of lines) term(l.text, l.cls)
+}
+
+async function restoreConsole(): Promise<void> {
+  const c = await request<{ open: boolean; prompt: string; lines: ConsoleLine[]; history: string[] }>('console.state', { pcId: state.pcId })
+  $('#term').textContent = ''
+  termLines(c.lines)
+  state.consoleOpenFor = c.open ? state.pcId : ''
+  $('#conPrompt').textContent = consolePrompt(c.prompt)
+  state.consoleHistory = c.history
+  state.consoleIndex = c.history.length
+}
+
 async function ensureConsole(): Promise<void> {
   if (state.consoleOpenFor === state.pcId) return
   term(`${pc()?.name ?? state.pcId} 에 콘솔을 여는 중…`, 'sy')
@@ -724,19 +738,15 @@ async function runConsole(): Promise<void> {
   try {
     const mode = RUN_AS_VIEW[state.consoleMode]
     if (state.consoleMode !== 'remote') {
-      term(`[${mode.tag}] ${code}`, 'in')
-      const u = await request<{ output: string; error: string; exitCode: number; stopped: boolean }>(mode.call, { pcId: state.pcId, code }, 150_000)
-      if (u.output.trim()) term(u.output.replace(/\s+$/, ''))
-      if (u.error.trim()) term(u.error.replace(/\s+$/, ''), 'er')
-      term(u.stopped ? '^C 중단함' : `exit ${u.exitCode}`, u.exitCode === 0 || u.stopped ? 'sy' : 'er')
+      termLines([inputLine(state.consoleMode, '', code)])
+      const u = await request<{ lines: ConsoleLine[] }>(mode.call, { pcId: state.pcId, code }, 150_000)
+      termLines(u.lines)
       return
     }
     await ensureConsole()
-    term(`${$('#conPrompt').textContent} ${code}`, 'in')
-    const r = await request<{ output: string; error: string; prompt: string; stopped: boolean }>('console.eval', { pcId: state.pcId, code }, 120_000)
-    if (r.output.trim()) term(r.output.replace(/\s+$/, ''))
-    if (r.error) term(r.error, 'er')
-    if (r.stopped) term('^C 중단함', 'sy')
+    termLines([inputLine('remote', $('#conPrompt').textContent ?? '', code)])
+    const r = await request<{ prompt: string; lines: ConsoleLine[] }>('console.eval', { pcId: state.pcId, code }, 120_000)
+    termLines(r.lines)
     $('#conPrompt').textContent = consolePrompt(r.prompt)
   } catch (e) {
     term((e as Error).message, 'er')
@@ -746,6 +756,7 @@ async function runConsole(): Promise<void> {
 }
 
 function wireRight(): void {
+  $<HTMLSelectElement>('#conMode').value = state.consoleMode
   const input = $<HTMLInputElement>('#conInput')
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') void runConsole()
@@ -758,6 +769,7 @@ function wireRight(): void {
   })
   $<HTMLSelectElement>('#conMode').addEventListener('change', (e) => {
     state.consoleMode = runAsOf((e.target as HTMLSelectElement).value)
+    localStorage.setItem('remoteps.conMode', state.consoleMode)
     term(RUN_AS_VIEW[state.consoleMode].hint, 'sy')
   })
   $<HTMLSelectElement>('#logSource').addEventListener('change', (e) => {
@@ -906,13 +918,12 @@ async function selectPc(id: string): Promise<void> {
   state.files = []
   state.filesPath = ''
   state.logLines = []
-  $('#term').textContent = ''
-  state.consoleOpenFor = ''
   state.ownRunId = null
   state.runLines = []
   state.folderPath = folderPathAfterPcChange(set(), state.folderSel)
   state.folderEntries = []
   state.folderError = ''
+  await restoreConsole()
   const run = await request<RunSnapshot | null>('run.status', { pcId: id })
   onRunUpdate(run && acceptRun(run, true) ? run : null)
   state.folderStale = state.folderPath !== ''
@@ -1155,6 +1166,7 @@ async function onClick(e: MouseEvent): Promise<void> {
         toggleFold(target.dataset.pane === 'log' ? 'log' : 'console')
         return
       case 'con-clear':
+        await request('console.clear', { pcId: state.pcId })
         $('#term').textContent = ''
         return
       case 'con-new':
