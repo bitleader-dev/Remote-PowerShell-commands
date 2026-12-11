@@ -1,5 +1,5 @@
 import { addFolder, isRunAs, runKey, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
-import { RUN_AS_TAG } from '../../src/domain/consoleLog'
+import { appendCapped, CONSOLE_MAX_HISTORY, RUN_AS_TAG } from '../../src/domain/consoleLog'
 import { parentWithin, sameRemotePath } from '../../src/domain/remoteFolder'
 import type { FailReason, RunState, StepState } from '../../src/domain/runner'
 
@@ -165,6 +165,10 @@ export const RUN_AS_VIEW: Record<RunAs, { option: string; tag: string; consoleOp
 
 export function runAsOf(value: string): RunAs {
   return isRunAs(value) ? value : 'remote'
+}
+
+export function addHistory(list: readonly string[], code: string): string[] {
+  return appendCapped(list, [code], CONSOLE_MAX_HISTORY)
 }
 
 export const NO_PC_NOTICE = '원격PC가 없다 — 사이드바 패널 「＋ PC」 에서 원격PC를 추가한다'

@@ -3,7 +3,7 @@ import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFo
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
 import { consolePrompt, inputLine, type ConsoleLine } from '../../src/domain/consoleLog'
-import { buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type LogSource, type SacEvent, type Tab, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { addHistory, buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type LogSource, type SacEvent, type Tab, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -758,7 +758,7 @@ async function runConsole(): Promise<void> {
   if (!code.trim() || state.consoleBusy) return
   state.consoleBusy = true
   input.value = ''
-  state.consoleHistory.push(code)
+  state.consoleHistory = addHistory(state.consoleHistory, code)
   state.consoleIndex = state.consoleHistory.length
   try {
     const mode = RUN_AS_VIEW[state.consoleMode]

@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { parseSet, serializeSet } from '../../src/domain/commandSet'
-import { buildModel, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+import { addHistory, buildModel, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
 
 test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
@@ -15,6 +15,14 @@ test('실행 위치 콤보 값 system 은 SYSTEM 으로 저장·표시되고 콘
   assert.equal(v, 'system')
   assert.deepEqual([RUN_AS_VIEW[v].tag, RUN_AS_VIEW[v].call], ['SYSTEM', 'console.evalSystem'])
   assert.deepEqual([runAsOf('user'), RUN_AS_VIEW.user.call], ['user', 'console.evalUser'])
+})
+
+test('편집기 이전 명령은 100개에서 하나 더하면 가장 오래된 것이 빠지고 원본은 그대로다', () => {
+  const full = Array.from({ length: 100 }, (_, i) => `c${i}`)
+  const next = addHistory(full, 'new')
+  assert.deepEqual([next.length, next[0], next.at(-1)], [100, 'c1', 'new'])
+  assert.equal(full.length, 100)
+  assert.deepEqual(addHistory(['a'], 'b'), ['a', 'b'])
 })
 
 test('모르는 실행 위치 값은 원격 세션으로 — 표지 없이 console.eval', () => {
