@@ -18,7 +18,7 @@ import {
   type DevSetupItem,
   type ServiceState
 } from './infra/devSetup'
-import { appendCapped, errorLine, inputLine, onceResultLines, remoteResultLines, type ConsoleLine } from './domain/consoleLog'
+import { appendCapped, CONSOLE_MAX_HISTORY, errorLine, inputLine, onceResultLines, remoteResultLines, type ConsoleLine } from './domain/consoleLog'
 import { docOpenGate, splitRemote } from './domain/remoteFolder'
 import { viewCopyPath, writeViewCopy } from './infra/docView'
 import { writeHelpCopy } from './infra/helpDoc'
@@ -79,11 +79,10 @@ function isPluginFile(workspaceRoot: string, path: string): boolean {
 }
 
 const CONSOLE_MAX_LINES = 2000
-const CONSOLE_MAX_HISTORY = 200
+const historyKey = (pcId: string) => `consoleHistory:${pcId}`
 
 interface ConsoleLog {
   lines: ConsoleLine[]
-  history: string[]
   prompt: string
 }
 
@@ -138,6 +137,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   const runs = new Map<string, RunEntry>()
   const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
   const consoleLogs = new Map<string, ConsoleLog>()
+  const histories = new Map<string, Promise<string[]>>()
+  const historyWrites = new Map<string, Promise<void>>()
   const uploads = new Map<string, UploadJob | null>()
   const cancelRequested = new Set<string>()
   const starting = new Set<string>()
@@ -320,6 +321,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     requireNotBusy(id, 'PC 를 삭제')
     await dropSession(id)
     await pcs.remove(id)
+    consoleLogs.delete(id)
+    await forget(id)
     return { ok: true }
   })
   orca.panels.handle('pcs.connectAll', async () =>
@@ -484,23 +487,47 @@ export default function activate(orca: OrcaWorkerApi): void {
   )
 
   function consoleLog(pcId: string): ConsoleLog {
-    return consoleLogs.get(pcId) ?? { lines: [], history: [], prompt: '' }
+    return consoleLogs.get(pcId) ?? { lines: [], prompt: '' }
   }
-  function record(pcId: string, lines: ConsoleLine[], change: { code?: string; prompt?: string } = {}): void {
+  function record(pcId: string, lines: ConsoleLine[], prompt?: string): void {
     const log = consoleLog(pcId)
-    consoleLogs.set(pcId, {
-      lines: appendCapped(log.lines, lines, CONSOLE_MAX_LINES),
-      history: change.code === undefined ? log.history : appendCapped(log.history, [change.code], CONSOLE_MAX_HISTORY),
-      prompt: change.prompt ?? log.prompt
-    })
+    consoleLogs.set(pcId, { lines: appendCapped(log.lines, lines, CONSOLE_MAX_LINES), prompt: prompt ?? log.prompt })
+  }
+  function history(pcId: string): Promise<string[]> {
+    let list = histories.get(pcId)
+    if (!list) {
+      list = orca.storage.get(historyKey(pcId)).then(
+        (v) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []),
+        () => []
+      )
+      histories.set(pcId, list)
+    }
+    return list
+  }
+  function afterWrites(pcId: string, write: () => Promise<void>): Promise<void> {
+    const next = (historyWrites.get(pcId) ?? Promise.resolve()).then(write)
+    historyWrites.set(pcId, next.catch(() => undefined))
+    return next
+  }
+  async function remember(pcId: string, code: string): Promise<void> {
+    const next = history(pcId).then((list) => appendCapped(list, [code], CONSOLE_MAX_HISTORY))
+    histories.set(pcId, next)
+    await afterWrites(pcId, async () => orca.storage.set(historyKey(pcId), (await next) as never)).catch((e) =>
+      orca.log(`이전 명령 저장 실패 (${pcId}): ${(e as Error).message}`)
+    )
+  }
+  async function forget(pcId: string): Promise<void> {
+    histories.delete(pcId)
+    await afterWrites(pcId, () => orca.storage.delete(historyKey(pcId)))
   }
   type EvalArgs = { pcId: string; code: string; typed?: boolean }
   async function recorded<T>({ pcId, code, typed }: EvalArgs, runAs: RunAs, run: () => Promise<T>, result: (r: T) => ConsoleLine[], promptAfter?: (r: T) => string): Promise<T & { lines: ConsoleLine[] }> {
-    record(pcId, [inputLine(runAs, consoleLog(pcId).prompt, code)], { code: typed ? code : undefined })
+    record(pcId, [inputLine(runAs, consoleLog(pcId).prompt, code)])
+    if (typed) await remember(pcId, code)
     try {
       const r = await run()
       const lines = result(r)
-      record(pcId, lines, { prompt: promptAfter?.(r) })
+      record(pcId, lines, promptAfter?.(r))
       return { ...r, lines }
     } catch (e) {
       record(pcId, [errorLine((e as Error).message)])
@@ -508,10 +535,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   }
 
-  orca.panels.handle('console.state', ({ pcId }: { pcId: string }) => {
+  orca.panels.handle('console.state', async ({ pcId }: { pcId: string }) => {
+    const list = await history(pcId)
     const open = sessions.get(pcId)?.console?.opened() ?? false
     const log = consoleLog(pcId)
-    return { open, prompt: open ? log.prompt : '', lines: log.lines, history: log.history }
+    return { open, prompt: open ? log.prompt : '', lines: log.lines, history: list }
   })
   orca.panels.handle('console.clear', ({ pcId }: { pcId: string }) => {
     consoleLogs.set(pcId, { ...consoleLog(pcId), lines: [] })
@@ -519,7 +547,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   orca.panels.handle('console.open', async ({ pcId }: { pcId: string }) => {
     const r = await (await session(pcId)).console.open()
-    record(pcId, [], { prompt: r.prompt })
+    record(pcId, [], r.prompt)
     return r
   })
   orca.panels.handle('console.eval', (a: EvalArgs) =>

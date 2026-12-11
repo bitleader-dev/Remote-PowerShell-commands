@@ -39,6 +39,8 @@ export function errorLine(message: string): ConsoleLine {
   return { text: message, cls: 'er' }
 }
 
+export const CONSOLE_MAX_HISTORY = 100
+
 export function appendCapped<T>(list: readonly T[], add: readonly T[], max: number): T[] {
   const all = [...list, ...add]
   return all.length > max ? all.slice(all.length - max) : all
