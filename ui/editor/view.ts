@@ -197,7 +197,6 @@ export function rightPaneRows(folded: { console: boolean; log: boolean }): strin
   return ''
 }
 
-
 export function formatClock(ms: number | undefined): string {
   if (ms === undefined) return '—'
   const d = new Date(ms)

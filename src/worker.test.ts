@@ -558,7 +558,7 @@ function consoleHost() {
   })
 }
 
-function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalError?: string; userLost?: boolean } = {}): PcSession {
+function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalEntered?: () => void; evalError?: string; userLost?: boolean } = {}): PcSession {
   let prompt = ''
   return {
     ...fakeSession({}),
@@ -568,6 +568,7 @@ function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalError?: string
         return { prompt }
       },
       eval: async (code: string) => {
+        opts.evalEntered?.()
         await opts.evalGate
         if (opts.evalError) throw new Error(opts.evalError)
         return { output: `out ${code}\r\n`, error: '', prompt: '[pc]: PS C:\\Work> ', stopped: false }
@@ -631,11 +632,13 @@ test('console.eval 은 입력·결과 줄을 PC 별 기록에 남기고 결과 �
 test('console.eval 이 도는 중에도 state 에 입력 줄이 있고, 예외면 오류 줄이 남는다', async () => {
   let release = () => {}
   const gate = new Promise<void>((r) => (release = r))
-  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ evalGate: gate }) })
+  let entered = () => {}
+  const inEval = new Promise<void>((r) => (entered = r))
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ evalGate: gate, evalEntered: entered }) })
   const worker = await mountWorker(main, { host: consoleHost() })
   await worker.request('console.open', { pcId: PC })
   const pending = worker.request('console.eval', { pcId: PC, code: 'Start-Sleep 60' })
-  await new Promise((r) => setTimeout(r, 20))
+  await inEval
   const mid = (await worker.request('console.state', { pcId: PC })) as ConsoleState
   assert.deepEqual(mid.lines, [{ text: 'PS C:\\Users\\tester> Start-Sleep 60', cls: 'in' }])
   release()

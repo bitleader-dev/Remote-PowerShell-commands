@@ -34,7 +34,6 @@ interface HistoryRow {
   steps: { id: string; name: string; status: string; startedAt?: number; endedAt?: number; exitCode?: number; reason?: string; stdout: string; stderr: string }[]
 }
 
-
 const plugin = orca.plugin
 const request = <T>(name: string, input?: unknown, timeoutMs?: number) =>
   plugin.request(name as never, input as never, (timeoutMs ? { timeoutMs } : undefined) as never) as unknown as Promise<T>
