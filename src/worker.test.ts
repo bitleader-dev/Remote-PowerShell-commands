@@ -1,4 +1,4 @@
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -653,7 +653,9 @@ test('입력칸 이전 명령은 저장소에 PC 별 최근 100개로 남아 재
   for (let i = 0; i < 100; i++) await worker.request('console.evalUser', { pcId: PC, code: `c${i}`, typed: true })
   const capped = host.data().storage[key] as string[]
   assert.deepEqual([capped.length, capped[0], capped.at(-1)], [100, 'c0', 'c99'], '101개째부터 가장 오래된 것이 빠진다')
-  assert.equal(host.data().storage['consoleHistory:test-ssh-2'], undefined, '다른 PC 에는 쌓이지 않는다')
+  await worker.request('console.evalUser', { pcId: 'test-ssh-2', code: 'other', typed: true })
+  assert.deepEqual(host.data().storage['consoleHistory:test-ssh-2'], ['other'], 'PC 마다 따로 쌓인다')
+  assert.deepEqual(host.data().storage[key], capped, '다른 PC 의 명령이 섞이지 않는다')
   await worker.request('console.open', { pcId: PC })
   await worker.request('console.close', { pcId: PC })
   assert.deepEqual(((await worker.request('console.state', { pcId: PC })) as ConsoleState).history, capped, '새 세션은 이전 명령을 남긴다')
@@ -665,6 +667,28 @@ test('입력칸 이전 명령은 저장소에 PC 별 최근 100개로 남아 재
   await w2.request('pcs.remove', { id: PC })
   assert.equal(key in host2.data().storage, false, 'PC 를 지우면 저장 키도 지운다')
   await w2.deactivate()
+})
+
+test('저장소 읽기가 실패하면 저장된 이전 명령을 덮어쓰지 않고, 다음 접근 때 다시 읽는다', async () => {
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
+  const key = `consoleHistory:${PC}`
+  let failReads = true
+  const saved: Record<string, unknown> = { ...consoleHost().data().storage, [key]: ['saved-1'] }
+  const host = mockHost({
+    storage: saved as never,
+    results: {
+      'storage.get': ({ key: k }: { key: string }) => {
+        if (failReads && k === key) throw hostError('io', '읽기 실패')
+        return { value: (saved[k] ?? null) as never }
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  await worker.request('console.evalUser', { pcId: PC, code: 'lost', typed: true })
+  assert.deepEqual(host.data().storage[key], ['saved-1'], '읽기 실패 뒤 쓰기로 저장 목록을 덮지 않는다')
+  failReads = false
+  assert.deepEqual(((await worker.request('console.state', { pcId: PC })) as ConsoleState).history, ['saved-1'], '다음 접근 때 다시 읽는다')
+  await worker.deactivate()
 })
 
 test('console.eval 이 도는 중에도 state 에 입력 줄이 있고, 예외면 오류 줄이 남는다', async () => {

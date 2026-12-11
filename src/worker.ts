@@ -493,16 +493,21 @@ export default function activate(orca: OrcaWorkerApi): void {
     const log = consoleLog(pcId)
     consoleLogs.set(pcId, { lines: appendCapped(log.lines, lines, CONSOLE_MAX_LINES), prompt: prompt ?? log.prompt })
   }
-  function history(pcId: string): Promise<string[]> {
-    let list = histories.get(pcId)
-    if (!list) {
-      list = orca.storage.get(historyKey(pcId)).then(
-        (v) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []),
-        () => []
-      )
-      histories.set(pcId, list)
-    }
+  function cacheHistory(pcId: string, list: Promise<string[]>): Promise<string[]> {
+    histories.set(pcId, list)
+    list.catch(() => {
+      if (histories.get(pcId) === list) histories.delete(pcId)
+    })
     return list
+  }
+  function history(pcId: string): Promise<string[]> {
+    return (
+      histories.get(pcId) ??
+      cacheHistory(
+        pcId,
+        orca.storage.get(historyKey(pcId)).then((v) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []))
+      )
+    )
   }
   function afterWrites(pcId: string, write: () => Promise<void>): Promise<void> {
     const next = (historyWrites.get(pcId) ?? Promise.resolve()).then(write)
@@ -510,8 +515,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     return next
   }
   async function remember(pcId: string, code: string): Promise<void> {
-    const next = history(pcId).then((list) => appendCapped(list, [code], CONSOLE_MAX_HISTORY))
-    histories.set(pcId, next)
+    const next = cacheHistory(
+      pcId,
+      history(pcId).then((list) => appendCapped(list, [code], CONSOLE_MAX_HISTORY))
+    )
     await afterWrites(pcId, async () => orca.storage.set(historyKey(pcId), (await next) as never)).catch((e) =>
       orca.log(`이전 명령 저장 실패 (${pcId}): ${(e as Error).message}`)
     )
@@ -536,7 +543,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   orca.panels.handle('console.state', async ({ pcId }: { pcId: string }) => {
-    const list = await history(pcId)
+    const list = await history(pcId).catch(() => [])
     const open = sessions.get(pcId)?.console?.opened() ?? false
     const log = consoleLog(pcId)
     return { open, prompt: open ? log.prompt : '', lines: log.lines, history: list }
