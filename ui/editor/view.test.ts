@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { parseSet, serializeSet } from '../../src/domain/commandSet'
-import { buildModel, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+import { buildModel, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
 
 test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
@@ -229,4 +229,37 @@ test('스마트 앱 컨트롤 경고 전이 — 켬 거부면 카드, 그래도 
   assert.deepEqual(sacStep(null, { kind: 'response', pcName: '테스트 5', ok: true }), { warning: null, retry: null })
   assert.deepEqual(sacStep(null, { kind: 'response', pcName: '테스트 5', ok: false }), { warning: null, retry: null })
   assert.deepEqual(sacStep(null, { kind: 'confirm' }), { warning: null, retry: null })
+})
+
+const VIEW_DEFAULT = { tab: 'commands', filesPath: '', folderSel: -1, folderPath: '', logSource: 'run', logPath: '' }
+const viewCtx = { pcId: 'pc-1', folders: ['C:\\Logs', 'D:\\Data'] }
+
+test('restoreView 는 저장값이 없거나 JSON 이 깨졌거나 객체가 아니면 기본값이다', () => {
+  assert.deepEqual(restoreView(null, viewCtx), VIEW_DEFAULT)
+  assert.deepEqual(restoreView('{깨짐', viewCtx), VIEW_DEFAULT)
+  assert.deepEqual(restoreView('[1,2]', viewCtx), VIEW_DEFAULT)
+  assert.deepEqual(restoreView('"files"', viewCtx), VIEW_DEFAULT)
+})
+
+test('restoreView 는 아는 탭·로그 원본만 받고 모르는 값은 기본값으로 둔다', () => {
+  assert.equal(restoreView(JSON.stringify({ tab: 'history' }), viewCtx).tab, 'history')
+  assert.equal(restoreView(JSON.stringify({ tab: 'nope' }), viewCtx).tab, 'commands')
+  const log = restoreView(JSON.stringify({ logSource: 'file', logPath: 'C:\\Logs\\a.log' }), viewCtx)
+  assert.deepEqual([log.logSource, log.logPath], ['file', 'C:\\Logs\\a.log'])
+  assert.equal(restoreView(JSON.stringify({ logSource: 'Security' }), viewCtx).logSource, 'run')
+  assert.equal(restoreView(JSON.stringify({ logPath: 3 }), viewCtx).logPath, '')
+})
+
+test('restoreView 는 등록 폴더가 이 세트에 있을 때만(대소문자·끝 \\ 무시) 그 인덱스와 안쪽 하위 경로를 돌려준다', () => {
+  const r = restoreView(JSON.stringify({ tab: 'folders', folder: 'd:\\data\\', folderPath: 'D:\\Data\\sub\\x' }), viewCtx)
+  assert.deepEqual([r.tab, r.folderSel, r.folderPath], ['folders', 1, 'D:\\Data\\sub\\x'])
+  const missing = restoreView(JSON.stringify({ tab: 'folders', folder: 'E:\\Other', folderPath: 'E:\\Other\\sub' }), viewCtx)
+  assert.deepEqual([missing.folderSel, missing.folderPath], [-1, ''])
+  const outside = restoreView(JSON.stringify({ folder: 'C:\\Logs', folderPath: 'C:\\Windows' }), viewCtx)
+  assert.deepEqual([outside.folderSel, outside.folderPath], [0, 'C:\\Logs'], '등록 폴더 밖 하위 경로는 등록 경로로 돌아간다')
+})
+
+test('restoreView 는 파일 경로를 저장한 PC 와 상단 PC 가 같을 때만 돌려준다', () => {
+  assert.equal(restoreView(JSON.stringify({ filesPath: 'C:\\RemotePs\\out', filesPc: 'pc-1' }), viewCtx).filesPath, 'C:\\RemotePs\\out')
+  assert.equal(restoreView(JSON.stringify({ filesPath: 'C:\\RemotePs\\out', filesPc: 'pc-2' }), viewCtx).filesPath, '')
 })

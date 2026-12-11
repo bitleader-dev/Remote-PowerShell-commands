@@ -1,5 +1,6 @@
 import { addFolder, isRunAs, runKey, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
 import { RUN_AS_TAG } from '../../src/domain/consoleLog'
+import { parentWithin, sameRemotePath } from '../../src/domain/remoteFolder'
 import type { FailReason, RunState, StepState } from '../../src/domain/runner'
 
 export type RunSnapshot = RunState & { runId: string; setKey?: string }
@@ -73,6 +74,51 @@ export function folderAddStep(set: CommandSet, pcId: string, text: string): Fold
 
 export function folderPathAfterPcChange(set: CommandSet | null, folderSel: number): string {
   return set?.folders?.[folderSel] ?? ''
+}
+
+export type Tab = 'commands' | 'files' | 'folders' | 'history'
+export type LogSource = 'run' | 'file' | 'Application' | 'System'
+
+export interface ViewState {
+  tab: Tab
+  filesPath: string
+  folderSel: number
+  folderPath: string
+  logSource: LogSource
+  logPath: string
+}
+
+const TABS: readonly Tab[] = ['commands', 'files', 'folders', 'history']
+const LOG_SOURCES: readonly LogSource[] = ['run', 'file', 'Application', 'System']
+
+function parseObject(raw: string | null): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(raw ?? '')
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function text(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+export function restoreView(raw: string | null, ctx: { pcId: string; folders: readonly string[] }): ViewState {
+  const v = parseObject(raw)
+  const folder = text(v.folder)
+  const folderSel = folder ? ctx.folders.findIndex((f) => sameRemotePath(f, folder)) : -1
+  const sub = text(v.folderPath)
+  const root = ctx.folders[folderSel] ?? ''
+  const inside = folderSel >= 0 && (sameRemotePath(sub, root) || parentWithin(root, sub) !== null)
+  return {
+    tab: TABS.find((t) => t === v.tab) ?? 'commands',
+    filesPath: text(v.filesPc) === ctx.pcId ? text(v.filesPath) : '',
+    folderSel,
+    folderPath: inside ? sub : root,
+    logSource: LOG_SOURCES.find((s) => s === v.logSource) ?? 'run',
+    logPath: text(v.logPath)
+  }
 }
 
 export function pickPcId(saved: string | null, ids: string[]): string {

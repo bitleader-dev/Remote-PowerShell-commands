@@ -3,7 +3,7 @@ import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFo
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
 import { consolePrompt, inputLine, type ConsoleLine } from '../../src/domain/consoleLog'
-import { buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type LogSource, type SacEvent, type Tab, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -34,8 +34,6 @@ interface HistoryRow {
   steps: { id: string; name: string; status: string; startedAt?: number; endedAt?: number; exitCode?: number; reason?: string; stdout: string; stderr: string }[]
 }
 
-type Tab = 'commands' | 'files' | 'folders' | 'history'
-type LogSource = 'run' | 'file' | 'Application' | 'System'
 
 const plugin = orca.plugin
 const request = <T>(name: string, input?: unknown, timeoutMs?: number) =>
@@ -219,7 +217,32 @@ function renderTop(): void {
   $('#conTarget').textContent = p ? p.host : ''
 }
 
+const savedView = localStorage.getItem('remoteps.view')
+let viewRestored = false
+
+function saveView(): void {
+  if (!viewRestored) return
+  const { tab, filesPath, folderPath, logSource, logPath } = state
+  localStorage.setItem('remoteps.view', JSON.stringify({ tab, filesPath, filesPc: state.pcId, folder: set()?.folders?.[state.folderSel] ?? '', folderPath, logSource, logPath }))
+}
+
+async function applyView(): Promise<void> {
+  const v = restoreView(savedView, { pcId: state.pcId, folders: set()?.folders ?? [] })
+  Object.assign(state, { tab: v.tab, filesPath: v.filesPath, folderSel: v.folderSel, folderPath: v.folderPath, logSource: v.logSource, logPath: v.logPath, folderStale: v.folderPath !== '' })
+  viewRestored = true
+  $<HTMLSelectElement>('#logSource').value = v.logSource
+  $<HTMLInputElement>('#logPath').hidden = v.logSource !== 'file'
+  $<HTMLInputElement>('#logPath').value = v.logPath
+  renderLeft()
+  renderLog()
+  if (!state.pcId) return
+  if (state.tab === 'files') await listFiles()
+  if (state.tab === 'folders' && state.folderPath) await loadFolder()
+  if (state.tab === 'history') await loadHistory()
+}
+
 function renderTabs(): void {
+  saveView()
   const tabs: [Tab, string][] = [
     ['commands', '명령'],
     ['files', '파일'],
@@ -404,6 +427,7 @@ function stripUndefined<T extends object>(o: T): T {
 function renderFiles(): void {
   const s = set()
   if (!state.filesPath) state.filesPath = s ? effectiveRemoteDir(s, pcWorkDir()) : pcWorkDir()
+  saveView()
   const rows = sortEntries(state.files)
     .map((f) => {
       const del = state.confirmDelete === `f:${f.name}` ? `<button class="s d" data-act="file-del-confirm" data-name="${esc(f.name)}">삭제 확인</button>` : `<button class="s" data-act="file-del" data-name="${esc(f.name)}">삭제</button>`
@@ -460,6 +484,7 @@ function renderHistory(): void {
 }
 
 function renderFolders(): void {
+  saveView()
   const s = set()
   const body = $('#leftBody')
   if (!s) {
@@ -629,6 +654,7 @@ function fillLogCmd(): void {
 }
 
 function renderLog(): void {
+  saveView()
   fillLogCmd()
   const lines = state.logSource === 'run' ? filterRunLines(state.runLines, state.logCmd) : state.logLines
   const q = state.logSearch.toLowerCase()
@@ -1277,6 +1303,7 @@ async function main(): Promise<void> {
   await guarded(async () => {
     await refreshPcs()
     if (state.pcId) await selectPc(state.pcId)
+    await applyView()
   })
 }
 
