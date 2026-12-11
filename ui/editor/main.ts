@@ -2,7 +2,8 @@ import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, 
 import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { buildModel, consolePrompt, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { consolePrompt } from '../../src/domain/consoleLog'
+import { buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type SacEvent, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string

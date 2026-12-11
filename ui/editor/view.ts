@@ -1,4 +1,5 @@
 import { addFolder, isRunAs, runKey, type Command, type CommandSet, type RunAs } from '../../src/domain/commandSet'
+import { RUN_AS_TAG } from '../../src/domain/consoleLog'
 import type { FailReason, RunState, StepState } from '../../src/domain/runner'
 
 export type RunSnapshot = RunState & { runId: string; setKey?: string }
@@ -99,17 +100,17 @@ export function sacWarningCard(pcName: string): string {
 }
 
 export const RUN_AS_VIEW: Record<RunAs, { option: string; tag: string; consoleOption: string; call: 'console.eval' | 'console.evalUser' | 'console.evalSystem'; hint: string }> = {
-  remote: { option: '원격 세션(관리자)', tag: '', consoleOption: '원격 세션(관리자)', call: 'console.eval', hint: '원격 세션(관리자): 변수·현재 폴더가 명령 사이에 유지된다.' },
+  remote: { option: '원격 세션(관리자)', tag: RUN_AS_TAG.remote, consoleOption: '원격 세션(관리자)', call: 'console.eval', hint: '원격 세션(관리자): 변수·현재 폴더가 명령 사이에 유지된다.' },
   user: {
     option: '사용자 세션(토스트 확인용)',
-    tag: '사용자 세션',
+    tag: RUN_AS_TAG.user,
     consoleOption: '사용자 세션',
     call: 'console.evalUser',
     hint: '사용자 세션: 로그온 사용자의 예약 작업으로 한 줄씩 실행한다. 변수·현재 폴더는 유지되지 않는다(작업 폴더에서 시작).'
   },
   system: {
     option: 'SYSTEM(Intune 등 서비스 계정 확인용)',
-    tag: 'SYSTEM',
+    tag: RUN_AS_TAG.system,
     consoleOption: 'SYSTEM',
     call: 'console.evalSystem',
     hint: 'SYSTEM: SYSTEM 계정 예약 작업으로 한 줄씩 실행한다. 변수·현재 폴더는 유지되지 않는다(작업 폴더에서 시작).'
@@ -150,9 +151,6 @@ export function rightPaneRows(folded: { console: boolean; log: boolean }): strin
   return ''
 }
 
-export function consolePrompt(prompt: string): string {
-  return prompt.trim().replace(/^\[[^\]]*\]:\s*/, '') || 'PS>'
-}
 
 export function formatClock(ms: number | undefined): string {
   if (ms === undefined) return '—'

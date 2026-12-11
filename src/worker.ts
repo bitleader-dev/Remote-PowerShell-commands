@@ -18,6 +18,7 @@ import {
   type DevSetupItem,
   type ServiceState
 } from './infra/devSetup'
+import { appendCapped, errorLine, inputLine, onceResultLines, remoteResultLines, type ConsoleLine } from './domain/consoleLog'
 import { docOpenGate, splitRemote } from './domain/remoteFolder'
 import { viewCopyPath, writeViewCopy } from './infra/docView'
 import { writeHelpCopy } from './infra/helpDoc'
@@ -77,6 +78,15 @@ function isPluginFile(workspaceRoot: string, path: string): boolean {
   return !r.startsWith('..') && !isAbsolute(r)
 }
 
+const CONSOLE_MAX_LINES = 2000
+const CONSOLE_MAX_HISTORY = 200
+
+interface ConsoleLog {
+  lines: ConsoleLine[]
+  history: string[]
+  prompt: string
+}
+
 interface RunEntry {
   pc: PcInfo
   set: CommandSet
@@ -127,6 +137,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   const sacStates = new Map<string, SacState>()
   const runs = new Map<string, RunEntry>()
   const userConsoles = new Map<string, { cancel: () => Promise<void>; stopped: boolean }>()
+  const consoleLogs = new Map<string, ConsoleLog>()
   const uploads = new Map<string, UploadJob | null>()
   const cancelRequested = new Set<string>()
   const starting = new Set<string>()
@@ -472,8 +483,47 @@ export default function activate(orca: OrcaWorkerApi): void {
     (await session(pcId)).events({ logName, sinceMs, max })
   )
 
-  orca.panels.handle('console.open', async ({ pcId }: { pcId: string }) => (await session(pcId)).console.open())
-  orca.panels.handle('console.eval', async ({ pcId, code }: { pcId: string; code: string }) => (await session(pcId)).console.eval(code))
+  function consoleLog(pcId: string): ConsoleLog {
+    return consoleLogs.get(pcId) ?? { lines: [], history: [], prompt: '' }
+  }
+  function record(pcId: string, lines: ConsoleLine[], change: { code?: string; prompt?: string } = {}): void {
+    const log = consoleLog(pcId)
+    consoleLogs.set(pcId, {
+      lines: appendCapped(log.lines, lines, CONSOLE_MAX_LINES),
+      history: change.code === undefined ? log.history : appendCapped(log.history, [change.code], CONSOLE_MAX_HISTORY),
+      prompt: change.prompt ?? log.prompt
+    })
+  }
+  async function recorded<T>(pcId: string, runAs: RunAs, code: string, run: () => Promise<T>, result: (r: T) => ConsoleLine[], promptAfter?: (r: T) => string): Promise<T & { lines: ConsoleLine[] }> {
+    record(pcId, [inputLine(runAs, consoleLog(pcId).prompt, code)], { code })
+    try {
+      const r = await run()
+      const lines = result(r)
+      record(pcId, lines, { prompt: promptAfter?.(r) })
+      return { ...r, lines }
+    } catch (e) {
+      record(pcId, [errorLine((e as Error).message)])
+      throw e
+    }
+  }
+
+  orca.panels.handle('console.state', ({ pcId }: { pcId: string }) => {
+    const open = sessions.get(pcId)?.console?.opened() ?? false
+    const log = consoleLog(pcId)
+    return { open, prompt: open ? log.prompt : '', lines: log.lines, history: log.history }
+  })
+  orca.panels.handle('console.clear', ({ pcId }: { pcId: string }) => {
+    consoleLogs.set(pcId, { ...consoleLog(pcId), lines: [] })
+    return { ok: true }
+  })
+  orca.panels.handle('console.open', async ({ pcId }: { pcId: string }) => {
+    const r = await (await session(pcId)).console.open()
+    record(pcId, [], { prompt: r.prompt })
+    return r
+  })
+  orca.panels.handle('console.eval', ({ pcId, code }: { pcId: string; code: string }) =>
+    recorded(pcId, 'remote', code, async () => (await session(pcId)).console.eval(code), remoteResultLines, (r) => r.prompt)
+  )
   async function evalOnce(pcId: string, code: string, runAs: Exclude<RunAs, 'remote'>) {
     const label = runAs === 'system' ? 'SYSTEM' : '사용자 세션'
     const pc = await requirePc(pcId)
@@ -510,8 +560,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (userConsoles.get(pcId) === job) userConsoles.delete(pcId)
     }
   }
-  orca.panels.handle('console.evalUser', ({ pcId, code }: { pcId: string; code: string }) => evalOnce(pcId, code, 'user'))
-  orca.panels.handle('console.evalSystem', ({ pcId, code }: { pcId: string; code: string }) => evalOnce(pcId, code, 'system'))
+  orca.panels.handle('console.evalUser', ({ pcId, code }: { pcId: string; code: string }) => recorded(pcId, 'user', code, () => evalOnce(pcId, code, 'user'), onceResultLines))
+  orca.panels.handle('console.evalSystem', ({ pcId, code }: { pcId: string; code: string }) =>
+    recorded(pcId, 'system', code, () => evalOnce(pcId, code, 'system'), onceResultLines)
+  )
   orca.panels.handle('console.interrupt', async ({ pcId }: { pcId: string }) => {
     const job = userConsoles.get(pcId)
     if (job) {
@@ -524,6 +576,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   orca.panels.handle('console.close', async ({ pcId }: { pcId: string }) => {
     await sessions.get(pcId)?.console.close()
+    consoleLogs.delete(pcId)
     return { ok: true }
   })
 

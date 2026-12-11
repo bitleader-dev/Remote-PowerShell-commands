@@ -72,6 +72,18 @@ test('SSH 콘솔을 22번 포트가 닫힌 localhost 로 열면 ssh-off', async 
   }
 })
 
+test('opened 는 열기 전 false, 연 뒤 true, 닫은 뒤 false 다', async () => {
+  const c = new PsConsole()
+  try {
+    assert.equal(c.opened, false)
+    await c.open({ host: 'localhost', user: '', password: '' })
+    assert.equal(c.opened, true)
+  } finally {
+    await c.close()
+  }
+  assert.equal(c.opened, false)
+})
+
 test('정리', async () => {
   await con.close()
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })

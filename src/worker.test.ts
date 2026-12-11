@@ -528,7 +528,7 @@ test('사용자 세션 콘솔 명령은 console.interrupt 로 취소된다', asy
     resultsRoot: async () => results,
     openSession: async () => ({
       ...fakeSession({}),
-      console: { open: async () => ({ prompt: '' }), eval: async () => ({ output: '', error: '', prompt: '', stopped: false }), interrupt: async () => {}, close: async () => {} },
+      console: { open: async () => ({ prompt: '' }), eval: async () => ({ output: '', error: '', prompt: '', stopped: false }), opened: () => false, interrupt: async () => {}, close: async () => {} },
       executor: () =>
         ({
           start: async (cmd: Command) => ({ id: cmd.id }),
@@ -550,6 +550,129 @@ test('사용자 세션 콘솔 명령은 console.interrupt 로 취소된다', asy
   assert.equal(cancels, 1)
   assert.equal(r.stopped, true)
   await worker.deactivate()
+})
+
+function consoleHost() {
+  return mockHost({
+    storage: { pcs: [...sshStorage().pcs, { id: 'test-ssh-2', name: 'SSH 테스트 2', host: 'test-ssh-2', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\k' }] }
+  })
+}
+
+function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalError?: string; userLost?: boolean } = {}): PcSession {
+  let prompt = ''
+  return {
+    ...fakeSession({}),
+    console: {
+      open: async () => {
+        prompt = '[pc]: PS C:\\Users\\tester> '
+        return { prompt }
+      },
+      eval: async (code: string) => {
+        await opts.evalGate
+        if (opts.evalError) throw new Error(opts.evalError)
+        return { output: `out ${code}\r\n`, error: '', prompt: '[pc]: PS C:\\Work> ', stopped: false }
+      },
+      opened: () => prompt !== '',
+      interrupt: async () => {},
+      close: async () => {
+        prompt = ''
+      }
+    },
+    executor: () =>
+      ({
+        start: async (cmd: Command) => ({ id: cmd.id }),
+        poll: async () => (opts.userLost ? { state: 'lost' } : { state: 'done', exitCode: 3, stdout: 'u-out', stderr: '' }),
+        cancel: async () => {},
+        reboot: async () => {},
+        waitReboot: async () => true
+      }) as Executor
+  }
+}
+
+type ConsoleState = { open: boolean; prompt: string; lines: { text: string; cls: string }[]; history: string[] }
+
+test('console.state 는 세션이 없으면 열지 않고 빈 기록·open false 를 돌려준다', async () => {
+  const before = opened.length
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async (pc) => (opened.push(pc.id), fakeConsoleSession()) })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(s, { open: false, prompt: '', lines: [], history: [] })
+  assert.equal(opened.length, before, '세션을 새로 열지 않는다')
+  await worker.deactivate()
+})
+
+test('console.eval 은 입력·결과 줄을 PC 별 기록에 남기고 결과 줄을 lines 로 돌려주며, clear·close 가 기록을 비운다', async () => {
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.open', { pcId: PC })
+  const r = (await worker.request('console.eval', { pcId: PC, code: '$x = 1' })) as { lines: { text: string; cls: string }[]; prompt: string }
+  assert.deepEqual(r.lines, [{ text: 'out $x = 1', cls: '' }])
+  const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.equal(s.open, true)
+  assert.equal(s.prompt, '[pc]: PS C:\\Work> ')
+  assert.deepEqual(s.lines, [
+    { text: 'PS C:\\Users\\tester> $x = 1', cls: 'in' },
+    { text: 'out $x = 1', cls: '' }
+  ])
+  assert.deepEqual(s.history, ['$x = 1'])
+  const other = (await worker.request('console.state', { pcId: 'test-ssh-2' })) as ConsoleState
+  assert.deepEqual(other.lines, [], '다른 PC 의 기록과 섞이지 않는다')
+  await worker.request('console.clear', { pcId: PC })
+  const cleared = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(cleared.lines, [])
+  assert.deepEqual(cleared.history, ['$x = 1'], '지우기는 화면 줄만 비운다')
+  await worker.request('console.eval', { pcId: PC, code: 'dir' })
+  await worker.request('console.close', { pcId: PC })
+  const closed = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual({ open: closed.open, lines: closed.lines }, { open: false, lines: [] })
+  await worker.deactivate()
+})
+
+test('console.eval 이 도는 중에도 state 에 입력 줄이 있고, 예외면 오류 줄이 남는다', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ evalGate: gate }) })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.open', { pcId: PC })
+  const pending = worker.request('console.eval', { pcId: PC, code: 'Start-Sleep 60' })
+  await new Promise((r) => setTimeout(r, 20))
+  const mid = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(mid.lines, [{ text: 'PS C:\\Users\\tester> Start-Sleep 60', cls: 'in' }])
+  release()
+  await pending
+  await worker.deactivate()
+
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ evalError: '세션이 끊겼다' }) })
+  const w2 = await mountWorker(main, { host: consoleHost() })
+  await w2.request('console.open', { pcId: PC })
+  await assert.rejects(w2.request('console.eval', { pcId: PC, code: 'dir' }))
+  const s = (await w2.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(s.lines.at(-1), { text: '세션이 끊겼다', cls: 'er' })
+  await w2.deactivate()
+})
+
+test('console.evalUser 는 [사용자 세션] 입력 줄과 결과 줄을 기록하고, 연결이 끊기면 오류 줄을 남긴다', async () => {
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  const r = (await worker.request('console.evalUser', { pcId: PC, code: 'whoami' })) as { lines: { text: string; cls: string }[] }
+  assert.deepEqual(r.lines, [
+    { text: 'u-out', cls: '' },
+    { text: 'exit 3', cls: 'er' }
+  ])
+  const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(s.lines[0], { text: '[사용자 세션] whoami', cls: 'in' })
+  assert.deepEqual(s.history, ['whoami'])
+  await worker.deactivate()
+
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ userLost: true }) })
+  const w2 = await mountWorker(main, { host: consoleHost() })
+  await assert.rejects(w2.request('console.evalSystem', { pcId: PC, code: 'whoami' }))
+  const s2 = (await w2.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(s2.lines, [
+    { text: '[SYSTEM] whoami', cls: 'in' },
+    { text: '원격PC 연결이 끊겼다', cls: 'er' }
+  ])
+  await w2.deactivate()
 })
 
 test('pcs.add·pcs.list 는 비밀번호를 secrets 에만 둔다', async () => {

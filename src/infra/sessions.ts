@@ -31,6 +31,7 @@ export interface PcSession {
   console: {
     open(): Promise<{ prompt: string }>
     eval(code: string): Promise<ConsoleResult>
+    opened(): boolean
     interrupt(): Promise<void>
     close(): Promise<void>
   }
@@ -82,6 +83,7 @@ export async function openPcSession(pc: PcInfo, password: string | null, log: (l
     console: {
       open: () => con.open(target),
       eval: (code) => con.eval(code),
+      opened: () => con.opened,
       interrupt: () => con.interrupt(),
       close: () => con.close()
     },

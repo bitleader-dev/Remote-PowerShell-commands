@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { parseSet, serializeSet } from '../../src/domain/commandSet'
-import { buildModel, consolePrompt, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+import { buildModel, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
 
 test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
@@ -123,13 +123,6 @@ test('오른쪽 PowerShell·로그 창은 접힌 쪽을 머리 높이로 줄이�
   assert.equal(rightPaneRows({ console: true, log: false }), 'auto 0 minmax(0, 1fr)')
   assert.equal(rightPaneRows({ console: false, log: true }), 'minmax(0, 1fr) 0 auto')
   assert.equal(rightPaneRows({ console: true, log: true }), 'auto 0 auto 1fr', '둘 다 접으면 머리 두 줄을 위에 붙이고 남는 칸은 비운다')
-})
-
-test('콘솔 프롬프트는 원격 세션 머리 [호스트]: 를 떼고 경로만 남긴다', () => {
-  assert.equal(consolePrompt('[192.0.2.10]: PS C:\\Users\\tester\\Documents> '), 'PS C:\\Users\\tester\\Documents>')
-  assert.equal(consolePrompt('[test-pc-01]: PS D:\\>'), 'PS D:\\>')
-  assert.equal(consolePrompt('PS C:\\RemotePs> '), 'PS C:\\RemotePs>')
-  assert.equal(consolePrompt(''), 'PS>')
 })
 
 const r = parseSet(

@@ -21,6 +21,10 @@ export class PsConsole {
 
   private readonly pollMs: number
 
+  get opened(): boolean {
+    return this.prompt !== '' && this.bridge.alive
+  }
+
   async open(t: TargetSpec): Promise<{ prompt: string }> {
     const args = connectArgs(t)
     try {
@@ -49,6 +53,7 @@ export class PsConsole {
   }
 
   async close(): Promise<void> {
+    this.prompt = ''
     if (this.bridge.alive) {
       await this.bridge.request('console.close', {}).catch(() => undefined)
       await this.bridge.close()
