@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { appendCapped, consolePrompt, errorLine, inputLine, onceResultLines, remoteResultLines, RUN_AS_TAG } from './consoleLog'
+import { appendCapped, chunkLines, consolePrompt, errorLine, inputLine, onceResultLines, remoteResultLines, RUN_AS_TAG } from './consoleLog'
 
 test('콘솔 프롬프트는 원격 세션 머리 [호스트]: 를 떼고 경로만 남긴다', () => {
   assert.equal(consolePrompt('[192.0.2.10]: PS C:\\Users\\tester\\Documents> '), 'PS C:\\Users\\tester\\Documents>')
@@ -35,6 +35,17 @@ test('사용자 세션·SYSTEM 결과 줄 — 종료코드 0 은 sy, 비0 은 er
     { text: 'exit 2', cls: 'er' }
   ])
   assert.deepEqual(onceResultLines({ output: '', error: '', exitCode: -1, stopped: true }), [{ text: '^C 중단함', cls: 'sy' }])
+})
+
+test('결과 줄은 실행 중 이미 기록한 출력 길이를 빼고 나머지만 줄로 만든다', () => {
+  assert.deepEqual(remoteResultLines({ output: 'a\r\nb\r\n', error: '', stopped: false }, 3), [{ text: 'b', cls: '' }])
+  assert.deepEqual(remoteResultLines({ output: 'a\r\n', error: 'e', stopped: false }, 3), [{ text: 'e', cls: 'er' }])
+  assert.deepEqual(onceResultLines({ output: 'x\ny\n', error: '', exitCode: 0, stopped: false }, 4), [{ text: 'exit 0', cls: 'sy' }])
+})
+
+test('실행 중 출력 조각은 끝 공백을 뗀 줄 하나가 되고, 공백뿐이면 줄을 만들지 않는다', () => {
+  assert.deepEqual(chunkLines('Downloading a.zip …\r\n\r\n'), [{ text: 'Downloading a.zip …', cls: '' }])
+  assert.deepEqual(chunkLines(' \r\n'), [])
 })
 
 test('오류 줄은 메시지를 er 로 담는다', () => {

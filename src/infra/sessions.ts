@@ -30,7 +30,7 @@ export interface PcSession {
   smartAppControl(): Promise<SacState>
   console: {
     open(): Promise<{ prompt: string }>
-    eval(code: string): Promise<ConsoleResult>
+    eval(code: string, onOutput?: (text: string) => void): Promise<ConsoleResult>
     opened(): boolean
     interrupt(): Promise<void>
     close(): Promise<void>
@@ -82,7 +82,7 @@ export async function openPcSession(pc: PcInfo, password: string | null, log: (l
     smartAppControl: () => readSmartAppControl(viewBridge),
     console: {
       open: () => con.open(target),
-      eval: (code) => con.eval(code),
+      eval: (code, onOutput) => con.eval(code, onOutput),
       opened: () => con.opened,
       interrupt: () => con.interrupt(),
       close: () => con.close()

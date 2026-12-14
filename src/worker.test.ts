@@ -558,7 +558,7 @@ function consoleHost() {
   })
 }
 
-function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalEntered?: () => void; evalError?: string; userLost?: boolean } = {}): PcSession {
+function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalEntered?: () => void; evalError?: string; userLost?: boolean; chunks?: string[] } = {}): PcSession {
   let prompt = ''
   return {
     ...fakeSession({}),
@@ -567,11 +567,12 @@ function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalEntered?: () =
         prompt = '[pc]: PS C:\\Users\\tester> '
         return { prompt }
       },
-      eval: async (code: string) => {
+      eval: async (code: string, onOutput?: (text: string) => void) => {
+        for (const c of opts.chunks ?? []) onOutput?.(c)
         opts.evalEntered?.()
         await opts.evalGate
         if (opts.evalError) throw new Error(opts.evalError)
-        return { output: `out ${code}\r\n`, error: '', prompt: '[pc]: PS C:\\Work> ', stopped: false }
+        return { output: `${(opts.chunks ?? []).join('')}out ${code}\r\n`, error: '', prompt: '[pc]: PS C:\\Work> ', stopped: false }
       },
       opened: () => prompt !== '',
       interrupt: async () => {},
@@ -590,14 +591,15 @@ function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalEntered?: () =
   }
 }
 
-type ConsoleState = { open: boolean; prompt: string; lines: { text: string; cls: string }[]; history: string[] }
+type ConsoleState = { open: boolean; prompt: string; lines: { text: string; cls: string }[]; history: string[]; seq: number; running: boolean }
+type ConsoleTail = { lines: { text: string; cls: string }[]; seq: number; running: boolean; prompt: string }
 
 test('console.state 는 세션이 없으면 열지 않고 빈 기록·open false 를 돌려준다', async () => {
   const before = opened.length
   main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async (pc) => (opened.push(pc.id), fakeConsoleSession()) })
   const worker = await mountWorker(main, { host: consoleHost() })
   const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
-  assert.deepEqual(s, { open: false, prompt: '', lines: [], history: [] })
+  assert.deepEqual(s, { open: false, prompt: '', lines: [], history: [], seq: 0, running: false })
   assert.equal(opened.length, before, '세션을 새로 열지 않는다')
   await worker.deactivate()
 })
@@ -714,6 +716,61 @@ test('console.eval 이 도는 중에도 state 에 입력 줄이 있고, 예외�
   const s = (await w2.request('console.state', { pcId: PC })) as ConsoleState
   assert.deepEqual(s.lines.at(-1), { text: '세션이 끊겼다', cls: 'er' })
   await w2.deactivate()
+})
+
+test('console.eval 이 도는 중 받은 출력 조각이 console.tail 에 나오고, 끝난 뒤 기록에 입력·출력 줄이 한 번씩만 있다', async () => {
+  let release = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  let entered = () => {}
+  const inEval = new Promise<void>((r) => (entered = r))
+  main.configure({
+    now: () => (t += 1),
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => fakeConsoleSession({ evalGate: gate, evalEntered: entered, chunks: ['Downloading a.zip …\r\n'] })
+  })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.open', { pcId: PC })
+  const pending = worker.request('console.eval', { pcId: PC, code: 'Get-LGUpdate' }) as Promise<{ output: string; lines: { text: string; cls: string }[] }>
+  await inEval
+  const mid = (await worker.request('console.tail', { pcId: PC, after: 0 })) as ConsoleTail
+  assert.deepEqual(mid.lines, [
+    { text: 'PS C:\\Users\\tester> Get-LGUpdate', cls: 'in' },
+    { text: 'Downloading a.zip …', cls: '' }
+  ])
+  assert.deepEqual([mid.seq, mid.running], [2, true])
+  assert.equal(((await worker.request('console.state', { pcId: PC })) as ConsoleState).running, true)
+  release()
+  const r = await pending
+  assert.equal(r.output, 'Downloading a.zip …\r\nout Get-LGUpdate\r\n', 'CLI 응답 output 은 전체다')
+  const end = (await worker.request('console.tail', { pcId: PC, after: mid.seq })) as ConsoleTail
+  assert.deepEqual(end, { lines: [{ text: 'out Get-LGUpdate', cls: '' }], seq: 3, running: false, prompt: '[pc]: PS C:\\Work> ' })
+  const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(s.lines.map((l) => l.text), ['PS C:\\Users\\tester> Get-LGUpdate', 'Downloading a.zip …', 'out Get-LGUpdate'])
+  await worker.deactivate()
+})
+
+test('seq 는 지우기·새 세션·2000줄 잘림 뒤에도 줄지 않고, console.tail 은 after 뒤에 더해져 남은 줄만 준다', async () => {
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.open', { pcId: PC })
+  await worker.request('console.eval', { pcId: PC, code: 'a' })
+  assert.equal(((await worker.request('console.state', { pcId: PC })) as ConsoleState).seq, 2)
+  await worker.request('console.clear', { pcId: PC })
+  assert.equal(((await worker.request('console.state', { pcId: PC })) as ConsoleState).seq, 2, '지우기 뒤에도 그대로')
+  await worker.request('console.eval', { pcId: PC, code: 'b' })
+  const tb = (await worker.request('console.tail', { pcId: PC, after: 2 })) as ConsoleTail
+  assert.deepEqual([tb.lines.map((l) => l.text), tb.seq], [['PS C:\\Work> b', 'out b'], 4])
+  await worker.request('console.close', { pcId: PC })
+  assert.equal(((await worker.request('console.state', { pcId: PC })) as ConsoleState).seq, 4, '새 세션 뒤에도 그대로')
+  await worker.request('console.open', { pcId: PC })
+  for (let i = 0; i < 1001; i++) await worker.request('console.eval', { pcId: PC, code: `c${i}` })
+  const all = (await worker.request('console.tail', { pcId: PC, after: 4 })) as ConsoleTail
+  assert.deepEqual([all.seq, all.lines.length, all.lines.at(-1)?.text], [2006, 2000, 'out c1000'], '잘린 앞줄은 주지 않는다')
+  const none = (await worker.request('console.tail', { pcId: PC, after: all.seq })) as ConsoleTail
+  assert.deepEqual(none.lines, [])
+  await worker.deactivate()
 })
 
 test('console.evalUser 는 [사용자 세션] 입력 줄과 결과 줄을 기록하고, 연결이 끊기면 오류 줄을 남긴다', async () => {

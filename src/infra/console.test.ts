@@ -45,6 +45,22 @@ test('오류는 error 로 돌려준다', async () => {
   assert.ok(r.error.length > 0)
 })
 
+test('Write-Host 줄은 명령이 끝나기 전에 onOutput 으로 오고, 조각을 이은 것이 최종 output 이다', async () => {
+  const started = Date.now()
+  const chunks: { ms: number; text: string }[] = []
+  const r = await con.eval("Write-Host 'host-line'; Start-Sleep -Seconds 3; 'out-line'", (text) => chunks.push({ ms: Date.now() - started, text }))
+  const host = chunks.find((c) => c.text.includes('host-line'))
+  assert.ok(host && host.ms < 2500, JSON.stringify(chunks))
+  assert.ok(!host.text.includes('out-line'), '끝나기 전 조각에 뒤 출력이 섞이지 않는다')
+  assert.ok(r.output.indexOf('host-line') >= 0 && r.output.indexOf('host-line') < r.output.indexOf('out-line'), r.output)
+  assert.equal(chunks.map((c) => c.text).join(''), r.output)
+})
+
+test('경고·자세한 출력도 output 에 있다', async () => {
+  const r = await con.eval("Write-Warning 'warn-line'; Write-Verbose 'verbose-line' -Verbose")
+  assert.ok(r.output.includes('warn-line') && r.output.includes('verbose-line'), r.output)
+})
+
 test('긴 명령은 중단하면 몇 초 안에 끝난다', async () => {
   const started = Date.now()
   const pending = con.eval('Start-Sleep -Seconds 60; "끝"')

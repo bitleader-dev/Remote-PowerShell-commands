@@ -571,22 +571,33 @@ function Op-ConsoleStart($a) {
     if ($c.Pipe) { $c.Pipe.Dispose() }
     $ps = [PowerShell]::Create()
     $ps.Runspace = $c.Runspace
-    [void]$ps.AddScript([string]$a.code).AddCommand('Out-String').AddParameter('Width', 220)
+    [void]$ps.AddScript([string]$a.code)
+    foreach ($stream in 'Information', 'Warning', 'Verbose') { $ps.Commands.Commands[0].MergeMyResults($stream, 'Output') }
+    [void]$ps.AddCommand('Out-String').AddParameter('Stream').AddParameter('Width', 220)
     $c.Pipe = $ps
+    $c.Out = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
+    $c.Seen = 0
     $c.Stopped = $false
-    $c.Async = $ps.BeginInvoke()
+    $c.Async = $ps.BeginInvoke([System.Management.Automation.PSDataCollection[psobject]]$null, $c.Out)
     return @{ started = $true }
+}
+
+function Read-ConsoleOutput($c) {
+    $n = $c.Out.Count
+    $lines = for ($i = $c.Seen; $i -lt $n; $i++) { [string]$c.Out[$i] }
+    $c.Seen = $n
+    if ($n -eq 0 -or $null -eq $lines) { return '' }
+    return (@($lines) -join "`r`n") + "`r`n"
 }
 
 function Op-ConsolePoll($a) {
     $c = $script:Console
     if (-not $c -or -not $c.Pipe) { throw (New-BridgeError 'no_console' 'console is not open') }
-    if (-not $c.Async.IsCompleted) { return @{ state = 'running' } }
-    $output = ''
-    try { $output = (@($c.Pipe.EndInvoke($c.Async)) -join '') } catch { if (-not $c.Stopped) { $c.Pipe.Streams.Error.Add((New-Object System.Management.Automation.ErrorRecord $_.Exception, 'Invoke', 'NotSpecified', $null)) } }
+    if (-not $c.Async.IsCompleted) { return @{ state = 'running'; output = (Read-ConsoleOutput $c) } }
+    try { [void]$c.Pipe.EndInvoke($c.Async) } catch { if (-not $c.Stopped) { $c.Pipe.Streams.Error.Add((New-Object System.Management.Automation.ErrorRecord $_.Exception, 'Invoke', 'NotSpecified', $null)) } }
     $errors = @($c.Pipe.Streams.Error | ForEach-Object { ($_ | Out-String).Trim() }) -join "`n"
     $c.Async = $null
-    return @{ state = 'done'; output = $output; error = $errors; stopped = $c.Stopped; prompt = (Get-ConsolePrompt) }
+    return @{ state = 'done'; output = (Read-ConsoleOutput $c); error = $errors; stopped = $c.Stopped; prompt = (Get-ConsolePrompt) }
 }
 
 function Op-ConsoleStop($a) {

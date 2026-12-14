@@ -2,7 +2,7 @@ import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, 
 import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { consolePrompt, inputLine, type ConsoleLine } from '../../src/domain/consoleLog'
+import { consolePrompt, type ConsoleLine } from '../../src/domain/consoleLog'
 import { addHistory, buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type LogSource, type SacEvent, type Tab, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
@@ -734,14 +734,47 @@ function termLines(lines: ConsoleLine[]): void {
   for (const l of lines) term(l.text, l.cls)
 }
 
+type ConsoleTail = { lines: ConsoleLine[]; seq: number; running: boolean; prompt: string }
+const consoleSeq = new Map<string, number>()
+const consoleFollowing = new Set<string>()
+
+async function followConsole(pcId: string, run?: Promise<unknown>): Promise<{ errors: string[]; sawRunning: boolean }> {
+  let settled = !run
+  run?.then(
+    () => (settled = true),
+    () => (settled = true)
+  )
+  const seen = { errors: [] as string[], sawRunning: false }
+  consoleFollowing.add(pcId)
+  try {
+    for (;;) {
+      const t = await request<ConsoleTail>('console.tail', { pcId, after: consoleSeq.get(pcId) ?? 0 })
+      if (t.running) seen.sawRunning = true
+      if (state.pcId === pcId) {
+        termLines(t.lines)
+        consoleSeq.set(pcId, t.seq)
+        seen.errors.push(...t.lines.filter((l) => l.cls === 'er').map((l) => l.text))
+        if (!t.running) $('#conPrompt').textContent = consolePrompt(t.prompt)
+      }
+      if (settled && !t.running) return seen
+      await new Promise((res) => setTimeout(res, 300))
+    }
+  } finally {
+    consoleFollowing.delete(pcId)
+  }
+}
+
 async function restoreConsole(): Promise<void> {
-  const c = await request<{ open: boolean; prompt: string; lines: ConsoleLine[]; history: string[] }>('console.state', { pcId: state.pcId })
+  const pcId = state.pcId
+  const c = await request<{ open: boolean; prompt: string; lines: ConsoleLine[]; history: string[]; seq: number; running: boolean }>('console.state', { pcId })
   $('#term').textContent = ''
   termLines(c.lines)
-  state.consoleOpenFor = c.open ? state.pcId : ''
+  consoleSeq.set(pcId, c.seq)
+  state.consoleOpenFor = c.open ? pcId : ''
   $('#conPrompt').textContent = consolePrompt(c.prompt)
   state.consoleHistory = c.history
   state.consoleIndex = c.history.length
+  if (c.running && !consoleFollowing.has(pcId)) void followConsole(pcId).catch((e) => term((e as Error).message, 'er'))
 }
 
 async function ensureConsole(): Promise<void> {
@@ -761,18 +794,17 @@ async function runConsole(): Promise<void> {
   state.consoleHistory = addHistory(state.consoleHistory, code)
   state.consoleIndex = state.consoleHistory.length
   try {
-    const mode = RUN_AS_VIEW[state.consoleMode]
-    if (state.consoleMode !== 'remote') {
-      termLines([inputLine(state.consoleMode, '', code)])
-      const u = await request<{ lines: ConsoleLine[] }>(mode.call, { pcId: state.pcId, code, typed: true }, 150_000)
-      termLines(u.lines)
-      return
+    const remote = state.consoleMode === 'remote'
+    if (remote) await ensureConsole()
+    const pcId = state.pcId
+    const run = request(RUN_AS_VIEW[state.consoleMode].call, { pcId, code, typed: true }, remote ? 120_000 : 150_000)
+    const seen = await followConsole(pcId, run)
+    try {
+      await run
+    } catch (e) {
+      const message = (e as Error).message
+      if (!seen.sawRunning && !seen.errors.includes(message)) term(message, 'er')
     }
-    await ensureConsole()
-    termLines([inputLine('remote', $('#conPrompt').textContent ?? '', code)])
-    const r = await request<{ prompt: string; lines: ConsoleLine[] }>('console.eval', { pcId: state.pcId, code, typed: true }, 120_000)
-    termLines(r.lines)
-    $('#conPrompt').textContent = consolePrompt(r.prompt)
   } catch (e) {
     term((e as Error).message, 'er')
   } finally {

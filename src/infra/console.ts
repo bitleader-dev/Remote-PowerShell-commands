@@ -8,7 +8,7 @@ export interface ConsoleResult {
   stopped: boolean
 }
 
-type PollReply = { state: 'running' } | ({ state: 'done' } & ConsoleResult)
+type PollReply = { state: 'running'; output: string } | ({ state: 'done' } & ConsoleResult)
 
 export class PsConsole {
   private readonly bridge: PsBridge
@@ -36,13 +36,18 @@ export class PsConsole {
     }
   }
 
-  async eval(code: string): Promise<ConsoleResult> {
+  async eval(code: string, onOutput?: (text: string) => void): Promise<ConsoleResult> {
     await this.bridge.request('console.start', { code })
+    let output = ''
     for (;;) {
       const r = await this.bridge.request<PollReply>('console.poll', {})
+      if (r.output) {
+        output += r.output
+        onOutput?.(r.output)
+      }
       if (r.state === 'done') {
         this.prompt = r.prompt
-        return { output: r.output, error: r.error, prompt: r.prompt, stopped: r.stopped }
+        return { output, error: r.error, prompt: r.prompt, stopped: r.stopped }
       }
       await new Promise((res) => setTimeout(res, this.pollMs))
     }
