@@ -748,9 +748,10 @@ async function followConsole(pcId: string, run?: Promise<unknown>): Promise<{ er
   consoleFollowing.add(pcId)
   try {
     for (;;) {
-      const t = await request<ConsoleTail>('console.tail', { pcId, after: consoleSeq.get(pcId) ?? 0 })
+      const after = consoleSeq.get(pcId) ?? 0
+      const t = await request<ConsoleTail>('console.tail', { pcId, after })
       if (t.running) seen.sawRunning = true
-      if (state.pcId === pcId) {
+      if (state.pcId === pcId && consoleSeq.get(pcId) === after) {
         termLines(t.lines)
         consoleSeq.set(pcId, t.seq)
         seen.errors.push(...t.lines.filter((l) => l.cls === 'er').map((l) => l.text))
