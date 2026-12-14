@@ -24,11 +24,13 @@ export interface PsExecutorOptions {
   sleep?: (ms: number) => Promise<void>
   rebootTimeoutMs?: number
   rebootIntervalMs?: number
+  streamOutput?: boolean
 }
 
 export class PsExecutor implements Executor {
   private readonly started = new Map<string, Started>()
   private readonly finished = new Map<string, Immediate>()
+  private readonly streamed = new Map<string, { next: number; text: string }>()
   private readonly files: FileOps
   private baseline?: DeviceSnapshot
   private bootBefore?: number
@@ -93,7 +95,15 @@ export class PsExecutor implements Executor {
     if (done) return done
     const s = this.require(h)
     try {
-      return await this.bridge.request<PollResult>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task })
+      if (!this.opts.streamOutput) return await this.bridge.request<PollResult>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task })
+      const seen = this.streamed.get(h.id) ?? { next: 0, text: '' }
+      const r = await this.bridge.request<PollResult & { next?: number }>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task, from: seen.next })
+      if (r.state === 'lost') return r
+      const chunk = r.stdout ?? ''
+      this.streamed.set(h.id, { next: r.next ?? seen.next, text: seen.text + chunk })
+      if (r.state === 'running') return { state: 'running', stdout: chunk }
+      this.streamed.delete(h.id)
+      return { state: 'done', exitCode: r.exitCode, stdout: seen.text + chunk, stderr: r.stderr, ...(r.account ? { account: r.account } : {}) }
     } catch (e) {
       if (this.opts.remote) return { state: 'lost' }
       throw e

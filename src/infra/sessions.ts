@@ -16,7 +16,7 @@ export interface Transfer {
 }
 
 export interface PcSession {
-  executor(runId: string, workDir: string, collectDir: string): Executor
+  executor(runId: string, workDir: string, collectDir: string, streamOutput?: boolean): Executor
   files: {
     list(path: string): Promise<FileEntry[]>
     mkdir(path: string): Promise<void>
@@ -52,7 +52,7 @@ export async function openPcSession(pc: PcInfo, password: string | null, log: (l
   const con = new PsConsole({ log, exe })
   const tails = new Map<string, LogTail>()
   return {
-    executor: (runId, workDir, collectDir) => new PsExecutor(runBridge, { runId, workDir, collectDir, remote: true }),
+    executor: (runId, workDir, collectDir, streamOutput) => new PsExecutor(runBridge, { runId, workDir, collectDir, remote: true, streamOutput }),
     files: new FileOps(viewBridge),
     async openTransfer() {
       const bridge = new PsBridge({ log, exe })

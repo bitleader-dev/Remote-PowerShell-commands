@@ -558,8 +558,19 @@ function consoleHost() {
   })
 }
 
-function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalEntered?: () => void; evalError?: string; userLost?: boolean; chunks?: string[] } = {}): PcSession {
+function fakeConsoleSession(
+  opts: { evalGate?: Promise<void>; evalEntered?: () => void; evalError?: string; userLost?: boolean; chunks?: string[]; userStream?: { chunk: string; finished: () => boolean } } = {}
+): PcSession {
   let prompt = ''
+  let userPolls = 0
+  const userPoll = (): PollResult => {
+    if (opts.userLost) return { state: 'lost' }
+    const s = opts.userStream
+    if (!s) return { state: 'done', exitCode: 3, stdout: 'u-out', stderr: '' }
+    userPolls++
+    if (userPolls === 1) return { state: 'running', stdout: s.chunk }
+    return s.finished() ? { state: 'done', exitCode: 3, stdout: `${s.chunk}u-out`, stderr: '' } : { state: 'running', stdout: '' }
+  }
   return {
     ...fakeSession({}),
     console: {
@@ -583,7 +594,7 @@ function fakeConsoleSession(opts: { evalGate?: Promise<void>; evalEntered?: () =
     executor: () =>
       ({
         start: async (cmd: Command) => ({ id: cmd.id }),
-        poll: async () => (opts.userLost ? { state: 'lost' } : { state: 'done', exitCode: 3, stdout: 'u-out', stderr: '' }),
+        poll: async () => userPoll(),
         cancel: async () => {},
         reboot: async () => {},
         waitReboot: async () => true
@@ -748,6 +759,42 @@ test('console.eval 이 도는 중 받은 출력 조각이 console.tail 에 나�
   assert.deepEqual(end, { lines: [{ text: 'out Get-LGUpdate', cls: '' }], seq: 3, running: false, prompt: '[pc]: PS C:\\Work> ' })
   const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
   assert.deepEqual(s.lines.map((l) => l.text), ['PS C:\\Users\\tester> Get-LGUpdate', 'Downloading a.zip …', 'out Get-LGUpdate'])
+  await worker.deactivate()
+})
+
+test('console.evalSystem 이 도는 중 출력 조각이 console.tail 에 나오고, 끝난 뒤 한 번만 있으며 응답 output 은 전체다', async () => {
+  let finished = false
+  main.configure({
+    now: () => (t += 1),
+    sleep: () => new Promise((r) => setTimeout(r, 2)),
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => fakeConsoleSession({ userStream: { chunk: 'Downloading sys.zip …\r\n', finished: () => finished } })
+  })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  const pending = worker.request('console.evalSystem', { pcId: PC, code: 'Get-LGUpdate' }) as Promise<{ output: string; exitCode: number }>
+  let mid: ConsoleTail | undefined
+  for (let i = 0; i < 200 && !mid; i++) {
+    const tl = (await worker.request('console.tail', { pcId: PC, after: 0 })) as ConsoleTail
+    if (tl.lines.length >= 2) mid = tl
+    else await new Promise((r) => setTimeout(r, 5))
+  }
+  if (!mid) {
+    finished = true
+    await pending
+    await worker.deactivate()
+    assert.fail('실행 중 조각이 기록에 오지 않았다')
+  }
+  assert.deepEqual(mid.lines, [
+    { text: '[SYSTEM] Get-LGUpdate', cls: 'in' },
+    { text: 'Downloading sys.zip …', cls: '' }
+  ])
+  assert.equal(mid.running, true)
+  finished = true
+  const r = await pending
+  assert.deepEqual([r.output, r.exitCode], ['Downloading sys.zip …\r\nu-out', 3], 'CLI 응답 output 은 전체다')
+  const end = (await worker.request('console.tail', { pcId: PC, after: mid.seq })) as ConsoleTail
+  assert.deepEqual([end.lines, end.running], [[{ text: 'u-out', cls: '' }, { text: 'exit 3', cls: 'er' }], false])
   await worker.deactivate()
 })
 

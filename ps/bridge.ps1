@@ -189,8 +189,30 @@ function Start-RunTask($a, [string]$principalKind) {
 
 function Op-ExecPoll($a) {
     $max = 65536
+    $from = if ($null -ne $a.from) { [long]$a.from } else { -1 }
     return Invoke-OnTarget {
-        param($dir, $procId, $max, $task)
+        param($dir, $procId, $max, $task, $from)
+        function Read-From($path, $from, $toEnd) {
+            if (-not (Test-Path -LiteralPath $path)) { return @{ text = ''; next = $from } }
+            $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+            try {
+                $len = $fs.Length
+                if ($len -le $from) { return @{ text = ''; next = $from } }
+                $fs.Seek($from, 'Begin') | Out-Null
+                $buf = New-Object byte[] ($len - $from)
+                $n = $fs.Read($buf, 0, $buf.Length)
+                if (-not $toEnd) { $n = [Array]::LastIndexOf($buf, [byte]10, $n - 1) + 1 }
+                return @{ text = [System.Text.Encoding]::UTF8.GetString($buf, 0, $n); next = $from + $n }
+            } finally { $fs.Close() }
+        }
+        function Complete-Stream($r) {
+            if ($from -ge 0) {
+                $s = Read-From (Join-Path $dir 'out.txt') $from $true
+                $r.stdout = $s.text
+                $r.next = $s.next
+            }
+            return $r
+        }
         function Remove-RunTask($task) {
             if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
         }
@@ -215,17 +237,19 @@ function Op-ExecPoll($a) {
         $exitFile = Join-Path $dir 'exit.txt'
         if (Test-Path -LiteralPath $exitFile) {
             Remove-RunTask $task
-            return New-Done $dir $max ([int]([System.IO.File]::ReadAllText($exitFile).Trim())) (Read-Tail (Join-Path $dir 'err.txt') $max)
+            return Complete-Stream (New-Done $dir $max ([int]([System.IO.File]::ReadAllText($exitFile).Trim())) (Read-Tail (Join-Path $dir 'err.txt') $max))
         }
         if ($procId -and -not (Get-Process -Id $procId -ErrorAction SilentlyContinue)) {
             Start-Sleep -Milliseconds 300
             if (Test-Path -LiteralPath $exitFile) {
-                return New-Done $dir $max ([int]([System.IO.File]::ReadAllText($exitFile).Trim())) (Read-Tail (Join-Path $dir 'err.txt') $max)
+                return Complete-Stream (New-Done $dir $max ([int]([System.IO.File]::ReadAllText($exitFile).Trim())) (Read-Tail (Join-Path $dir 'err.txt') $max))
             }
-            return New-Done $dir $max -1 'wrapper process exited without exit code'
+            return Complete-Stream (New-Done $dir $max -1 'wrapper process exited without exit code')
         }
-        return @{ state = 'running' }
-    } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task)
+        if ($from -lt 0) { return @{ state = 'running' } }
+        $s = Read-From (Join-Path $dir 'out.txt') $from $false
+        return @{ state = 'running'; stdout = $s.text; next = $s.next }
+    } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task, $from)
 }
 
 function Op-ExecCancel($a) {

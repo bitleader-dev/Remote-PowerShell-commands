@@ -6,7 +6,7 @@ export interface ExecHandle {
 }
 
 export type PollResult =
-  | { state: 'running' }
+  | { state: 'running'; stdout?: string }
   | { state: 'done'; exitCode: number; stdout: string; stderr: string; account?: string }
   | { state: 'lost' }
 

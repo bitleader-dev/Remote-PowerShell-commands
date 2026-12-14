@@ -582,11 +582,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('console.eval', (a: EvalArgs) =>
     recorded(a, 'remote', async (onOutput) => (await session(a.pcId)).console.eval(a.code, onOutput), remoteResultLines, (r) => r.prompt)
   )
-  async function evalOnce(pcId: string, code: string, runAs: Exclude<RunAs, 'remote'>) {
+  async function evalOnce(pcId: string, code: string, runAs: Exclude<RunAs, 'remote'>, onOutput: (text: string) => void) {
     const label = runAs === 'system' ? 'SYSTEM' : '사용자 세션'
     const pc = await requirePc(pcId)
     const s = await session(pcId)
-    const exec = s.executor(`console-${makeRunId(deps.now())}`, pc.workDir, '')
+    const exec = s.executor(`console-${makeRunId(deps.now())}`, pc.workDir, '', true)
     const cmd: Command = {
       id: 'console',
       name: 'console',
@@ -608,6 +608,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         const r = await exec.poll(handle)
         if (r.state === 'done') return { output: r.stdout, error: r.stderr, exitCode: r.exitCode, stopped: job.stopped }
         if (r.state === 'lost') throw new Error('원격PC 연결이 끊겼다')
+        if (r.stdout) onOutput(r.stdout)
         if (deps.now() >= deadline) {
           await exec.cancel(handle)
           throw new Error(`${label} 명령이 ${cmd.timeoutSec}초 안에 끝나지 않아 중단했다`)
@@ -618,8 +619,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (userConsoles.get(pcId) === job) userConsoles.delete(pcId)
     }
   }
-  orca.panels.handle('console.evalUser', (a: EvalArgs) => recorded(a, 'user', () => evalOnce(a.pcId, a.code, 'user'), onceResultLines))
-  orca.panels.handle('console.evalSystem', (a: EvalArgs) => recorded(a, 'system', () => evalOnce(a.pcId, a.code, 'system'), onceResultLines))
+  orca.panels.handle('console.evalUser', (a: EvalArgs) => recorded(a, 'user', (onOutput) => evalOnce(a.pcId, a.code, 'user', onOutput), onceResultLines))
+  orca.panels.handle('console.evalSystem', (a: EvalArgs) => recorded(a, 'system', (onOutput) => evalOnce(a.pcId, a.code, 'system', onOutput), onceResultLines))
   orca.panels.handle('console.interrupt', async ({ pcId }: { pcId: string }) => {
     const job = userConsoles.get(pcId)
     if (job) {
