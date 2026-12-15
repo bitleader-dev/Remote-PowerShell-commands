@@ -156,6 +156,12 @@ test('runKey 는 folders 만 다른 두 세트에서 같고, 명령이 다르면
   assert.notEqual(runKey(a), runKey({ ...a, name: '다른 이름' }))
 })
 
+test('runKey 는 편집기에서 고친 세트와 그 글을 다시 파싱한 세트에서 같다', () => {
+  const added = addCommand(parsed(minimal), { name: '넷째', kind: 'ps', script: 'Get-Date', expectOutput: 'ok' })
+  const edited = updateCommand(added, 'a', { expectOutput: 'done', exePath: 'C:\\a.exe' })
+  assert.equal(runKey(edited), runKey(parsed(serializeSet(edited))))
+})
+
 test('직렬화 후 다시 파싱하면 같은 세트가 된다', () => {
   const set = parsed(minimal)
   assert.deepEqual(parsed(serializeSet(set)), set)

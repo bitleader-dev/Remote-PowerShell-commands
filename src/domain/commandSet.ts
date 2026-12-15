@@ -209,7 +209,8 @@ function withFolders(set: CommandSet, folders: string[]): CommandSet {
 }
 
 export function runKey(set: CommandSet): string {
-  return serializeSet(withFolders(set, []))
+  const parsed = parseSet(serializeSet(set))
+  return serializeSet(withFolders(parsed.ok ? parsed.set : set, []))
 }
 
 export type FolderAddResult = { ok: true; set: CommandSet } | { ok: false; reason: 'invalid' | 'duplicate' }
