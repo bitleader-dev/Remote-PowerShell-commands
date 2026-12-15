@@ -143,6 +143,26 @@ test('「개발PC WinRM 서비스」 줄 아래와 「명령 세트」 위에 �
   await view.unmount()
 })
 
+test('「연결 확인」 이 성공하면 팁을 비우고, 실패하면 오류 내용을 보인다', async () => {
+  let ok = true
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [{ id: 'test-pc-01', name: '테스트 1', host: 'test-pc-01', user: 'tester', workDir: 'C:\\RemotePs', connected: false, running: false }],
+      'sets.list': () => ({ workspaceId: null, root: '', files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'running' }),
+      'pcs.test': () => (ok ? { ok: true } : { ok: false, message: '원격PC에 닿지 않는다.' })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.press({ label: '테스트 1 연결 확인' })
+  assert.equal(view.findAll({ text: /테스트 1: 연결됨|연결 확인 중/ }).length, 0)
+  ok = false
+  await view.press({ label: '테스트 1 연결 확인' })
+  assert.ok(view.find({ text: '원격PC에 닿지 않는다.' }))
+  await view.unmount()
+})
+
 test('워커가 pcs.changed 를 보내면 PC 목록을 다시 읽어 상태 배지가 바뀐다', async () => {
   let connected = false
   const host = mockHost({

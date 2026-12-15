@@ -128,7 +128,7 @@ async function savePc(): Promise<void> {
 async function testPc(pc: PcRow): Promise<void> {
   set(message, { tone: 'neutral', text: `${pc.name} 연결 확인 중…` })
   const r = await request<{ ok: boolean; message?: string }>('pcs.test', { id: pc.id })
-  set(message, r.ok ? { tone: 'success', text: `${pc.name}: 연결됨` } : { tone: 'danger', text: r.message ?? '연결 실패' })
+  set(message, r.ok ? null : { tone: 'danger', text: r.message ?? '연결 실패' })
   await refresh()
 }
 
@@ -140,7 +140,7 @@ async function connectAll(): Promise<void> {
     const names = new Map(read(pcs).map((p) => [p.id, p.name]))
     const failed = results.filter((r) => !r.ok).map((r) => `${names.get(r.id) ?? r.id}: ${(r.message ?? '연결 실패').split('\n')[0]}`)
     const summary = `전체 연결: 연결됨 ${results.length - failed.length}/${results.length}`
-    set(message, failed.length ? { tone: 'danger', text: `${summary} · 실패 — ${failed.join(' · ')}` } : { tone: 'success', text: summary })
+    set(message, failed.length ? { tone: 'danger', text: `${summary} · 실패 — ${failed.join(' · ')}` } : null)
   } finally {
     set(connectingAll, false)
     await refresh()

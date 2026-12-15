@@ -1021,7 +1021,7 @@ async function onClick(e: MouseEvent): Promise<void> {
         return
       case 'pc-test': {
         const r = await request<{ ok: boolean; message?: string }>('pcs.test', { id: state.pcId }, 90_000)
-        notify(r.ok ? `${pc()?.name}: 연결됨` : r.message ?? '연결 실패')
+        notify(r.ok ? '' : r.message ?? '연결 실패')
         await refreshPcs()
         return
       }
