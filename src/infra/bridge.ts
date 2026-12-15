@@ -167,7 +167,7 @@ export class PsBridge {
       proc.once('exit', () => resolve())
       proc.stdin.end()
       setTimeout(() => {
-        if (this.proc === proc) proc.kill()
+        if (this.proc === proc) void this.kill()
       }, 3000)
     })
   }

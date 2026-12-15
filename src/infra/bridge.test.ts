@@ -144,6 +144,24 @@ test('kill 은 응답하지 않는 브리지의 대기 요청을 수 초 안에 
   }
 })
 
+test('close 가 끝나지 않는 브리지를 강제로 끝낼 때 브리지가 띄운 자식 프로세스도 함께 끝낸다', async () => {
+  const stubborn = join(work, 'stubborn.ps1')
+  writeFileSync(stubborn, "$c = Start-Process powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep 60' -WindowStyle Hidden -PassThru\n[Console]::Out.WriteLine(\"child=$($c.Id)\")\nwhile ($true) { Start-Sleep -Milliseconds 100 }")
+  const lines: string[] = []
+  const b = new PsBridge({ scriptPath: stubborn, log: (l) => lines.push(l) })
+  b.request('ping', {}, 60_000).catch(() => {})
+  let child: number | undefined
+  for (let i = 0; i < 100 && child === undefined; i++) {
+    await new Promise((r) => setTimeout(r, 100))
+    const m = lines.join('\n').match(/child=(\d+)/)
+    if (m) child = Number(m[1])
+  }
+  assert.ok(child !== undefined && alive(child), lines.join('\n'))
+  await b.close()
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(alive(child as number), false)
+})
+
 test('알 수 없는 연산은 unknown_op 오류', async () => {
   await assert.rejects(bridge.request('no.such.op', {}), (e: Error & { code?: string }) => e.code === 'unknown_op')
 })
