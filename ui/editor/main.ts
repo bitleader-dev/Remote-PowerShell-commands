@@ -589,23 +589,24 @@ function onRunUpdate(run: RunSnapshot | null): void {
       const name = s.commands[i]?.name ?? step.id
       const at = formatClock(step.endedAt ?? step.startedAt ?? Date.now())
       if (step.status === 'running') {
-        pushRun(`${at} [${i + 1}] 시작 ${name}`, 'mute', i + 1)
+        queueRun(() => pushRun(`${at} [${i + 1}] 시작 ${name}`, 'mute', i + 1))
         state.liveTail = s.commands[i]?.kind === 'ps' ? joinRemote(joinRemote(joinRemote(effectiveRemoteDir(s, pcWorkDir()), '.runs'), run.runId), String(i)) : ''
       } else if (['passed', 'failed', 'skipped', 'cancelled'].includes(step.status)) {
         const dur = step.startedAt && step.endedAt ? formatDuration(step.endedAt - step.startedAt) : ''
         const summary = `${at} [${i + 1}] ${step.status} ${step.exitCode !== undefined ? `exit ${step.exitCode} ` : ''}(${dur})${step.reason ? ` ${step.reason}` : ''}`
         const live = state.liveTail
         state.liveTail = ''
-        if (live) {
-          void flushLive(live, i + 1).then(() => pushRun(summary, step.status === 'passed' ? 'ok' : 'err', i + 1))
-        } else {
-          if (step.status !== 'skipped') for (const line of step.stdout.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, classify(line), i + 1)
-          for (const line of step.stderr.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, 'err', i + 1)
+        queueRun(async () => {
+          if (live) await flushLive(live, i + 1)
+          else {
+            if (step.status !== 'skipped') for (const line of step.stdout.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, classify(line), i + 1)
+            for (const line of step.stderr.split(/\r?\n/).filter(Boolean)) pushRun(`${at} [${i + 1}] ${line}`, 'err', i + 1)
+          }
           pushRun(summary, step.status === 'passed' ? 'ok' : 'err', i + 1)
-        }
-      } else if (step.status === 'rebooting') pushRun(`${at} [${i + 1}] 재부팅 — 재접속 대기`, 'run', i + 1)
+        })
+      } else if (step.status === 'rebooting') queueRun(() => pushRun(`${at} [${i + 1}] 재부팅 — 재접속 대기`, 'run', i + 1))
     }
-    if (run.state !== 'running') pushRun(`${formatClock(run.endedAt)} 세트 ${run.state}`, run.state === 'completed' ? 'ok' : 'warn')
+    if (run.state !== 'running') queueRun(() => pushRun(`${formatClock(run.endedAt)} 세트 ${run.state}`, run.state === 'completed' ? 'ok' : 'warn'))
   }
   renderTop()
   if (state.tab === 'commands' && !state.editing) renderCommands()
@@ -616,6 +617,12 @@ function acceptRun(run: RunSnapshot, adopt = state.starting): boolean {
   if (!ownsRun(run, state.ownRunId, set())) return false
   state.ownRunId = run.runId
   return true
+}
+
+let runLog: Promise<void> = Promise.resolve()
+
+function queueRun(fn: () => void | Promise<void>): void {
+  runLog = runLog.then(fn)
 }
 
 function pushRun(text: string, cls: string, no?: number): void {
@@ -1313,7 +1320,7 @@ async function main(): Promise<void> {
   plugin.on('run.finished' as never, ((p: { pcId: string; run: RunSnapshot; dir: string }) => {
     if (p.pcId !== state.pcId || !acceptRun(p.run)) return
     onRunUpdate(p.run)
-    pushRun(`결과 폴더: ${p.dir}`, 'mute')
+    queueRun(() => pushRun(`결과 폴더: ${p.dir}`, 'mute'))
   }) as never)
   plugin.on('run.error' as never, ((p: { pcId: string; runId: string; message: string }) => {
     if (p.pcId === state.pcId && p.runId === state.ownRunId) notify(p.message)
