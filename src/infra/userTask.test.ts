@@ -55,9 +55,10 @@ test('콘솔용 실행기(streamOutput)는 실행 중 poll 에 새 stdout 조각
   const { running, done } = await pollAll(ex, "Write-Host 'first-line'; Start-Sleep -Seconds 5; 'second-line'")
   const first = running.find((c) => c.stdout?.includes('first-line'))
   assert.ok(first, JSON.stringify(running))
-  assert.ok(running.every((c) => !c.stdout?.includes('second-line')), '실행 중 조각에 끝난 뒤 출력이 없다')
   assert.equal(done.state, 'done')
   if (done.state !== 'done') return
+  const streamed = running.map((c) => c.stdout ?? '').join('')
+  assert.ok(done.stdout.startsWith(streamed), JSON.stringify({ streamed, done: done.stdout }))
   assert.ok(done.stdout.indexOf('first-line') >= 0 && done.stdout.indexOf('first-line') < done.stdout.indexOf('second-line'), done.stdout)
   assert.equal(done.stdout.split('first-line').length, 2, 'done 의 stdout 에 앞 조각이 한 번만 있다')
 })
