@@ -391,7 +391,7 @@ export default function Panel() {
           </Button>
         </Row>
       </Row>
-      <Row gap="xs">
+      <Row gap="xs" wrap>
         <Button size="sm" variant="ghost" icon="book" tooltip="연결 설정 도움말을 탭으로 연다" onPress={() => guarded(openHelp)}>
           도움말
         </Button>
