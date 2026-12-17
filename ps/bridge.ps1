@@ -272,8 +272,26 @@ function Op-BootTime($a) {
 }
 
 function Op-SacState($a) {
-    $v = Invoke-OnTarget { (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState }
-    return @{ value = $(if ($null -eq $v) { $null } else { [int]$v }) }
+    $r = Invoke-OnTarget {
+        $v = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+        $e = try { [string](Get-MpComputerStatus -ErrorAction Stop).SmartAppControlState } catch { '' }
+        @{ value = $v; effective = $e }
+    }
+    return @{
+        value     = $(if ($null -eq $r.value) { $null } else { [int]$r.value })
+        effective = $(if ($r.effective) { [string]$r.effective } else { $null })
+    }
+}
+
+function Op-SacSet($a) {
+    if ($script:Target.Local) { throw (New-BridgeError 'local_sac' 'refusing to change Smart App Control on the development PC') }
+    $value = $(if ($a.on) { 1 } else { 0 })
+    Invoke-OnTarget {
+        param($v)
+        Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -Name VerifiedAndReputablePolicyState -Value $v -Type DWord -ErrorAction Stop
+        try { & CiTool.exe --refresh --json 2>&1 | Out-Null } catch { }
+    } @($value) | Out-Null
+    return Op-SacState $a
 }
 
 function Op-Reboot($a) {
@@ -644,6 +662,7 @@ $Ops = @{
     'boot.time'      = { param($a) Op-BootTime $a }
     'reboot'         = { param($a) Op-Reboot $a }
     'sac.state'      = { param($a) Op-SacState $a }
+    'sac.set'        = { param($a) Op-SacSet $a }
     'reconnect'      = { param($a) Op-Reconnect $a }
     'snapshot'       = { param($a) Op-Snapshot $a }
     'collect'        = { param($a) Op-Collect $a }
