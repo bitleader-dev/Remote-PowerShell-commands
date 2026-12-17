@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { parseSet } from '../domain/commandSet'
+import { CONSOLE_MAX_OUTPUT, OUTPUT_DROPPED } from '../domain/consoleLog'
 import { Runner, type PollResult } from '../domain/runner'
 import { PsBridge, timerDelay } from './bridge'
 import { PsExecutor } from './psExecutor'
@@ -160,6 +161,39 @@ test('close 가 끝나지 않는 브리지를 강제로 끝낼 때 브리지가 
   await b.close()
   await new Promise((r) => setTimeout(r, 500))
   assert.equal(alive(child as number), false)
+})
+
+async function streamToEnd(script: string): Promise<{ chunks: string[]; done: Extract<PollResult, { state: 'done' }> }> {
+  const exec = new PsExecutor(bridge, { runId: `r${++runSeq}`, workDir: work, streamOutput: true })
+  const h = await exec.start(command(script).commands[0], { index: 0 })
+  const chunks: string[] = []
+  const deadline = Date.now() + 120_000
+  while (Date.now() < deadline) {
+    const r = await exec.poll(h)
+    if (r.state === 'done') return { chunks, done: r }
+    if (r.state === 'running' && r.stdout) chunks.push(r.stdout)
+    await new Promise((res) => setTimeout(res, 200))
+  }
+  throw new Error('120초 안에 끝나지 않음')
+}
+
+test('스트리밍 실행에서 줄바꿈 없는 3MB 출력이 끝나고 최종 stdout 이 표시 줄 + 1MB 이하이며 끝 글자와 전체 길이를 담는다', async () => {
+  const { chunks, done } = await streamToEnd("[Console]::Out.Write('q' * 3000000); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1500; [Console]::Out.Write('END')")
+  assert.equal(done.exitCode, 0, done.stderr)
+  assert.ok(done.stdout.startsWith(OUTPUT_DROPPED), done.stdout.slice(0, 60))
+  assert.ok(done.stdout.length <= OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT, String(done.stdout.length))
+  const trailing = done.stdout.length - done.stdout.trimEnd().length
+  assert.ok(done.stdout.trimEnd().endsWith('END'), JSON.stringify(done.stdout.slice(-20)))
+  assert.equal(done.outputChars, 3_000_003 + trailing)
+  assert.ok(chunks.every((c) => c.length <= OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT), chunks.map((c) => c.length).join(','))
+})
+
+test('스트리밍 실행에서 줄 단위 출력 조각을 이으면 원래 출력과 같다', async () => {
+  const { chunks, done } = await streamToEnd('1..5 | ForEach-Object { "s-$_"; Start-Sleep -Milliseconds 300 }')
+  const all = ['s-1', 's-2', 's-3', 's-4', 's-5'].join('\r\n') + '\r\n'
+  assert.equal(done.stdout, all)
+  assert.ok(chunks.length >= 1)
+  assert.ok(all.startsWith(chunks.join('')), JSON.stringify(chunks))
 })
 
 test('띄울 수 없는 실행 파일(폴더 경로)로 요청하면 bridge_spawn 으로 바로 거부되고 다시 띄울 수 있는 상태다', async () => {

@@ -1,5 +1,6 @@
 import { basename } from 'node:path'
 import type { Command } from '../domain/commandSet'
+import { appendTail, EMPTY_TAIL, OUTPUT_DROPPED, tailText, type OutputTail } from '../domain/consoleLog'
 import type { ExecHandle, Executor, PollResult } from '../domain/runner'
 import { describeSnapshot, type DeviceSnapshot } from '../domain/snapshot'
 import type { PsBridge } from './bridge'
@@ -30,7 +31,7 @@ export interface PsExecutorOptions {
 export class PsExecutor implements Executor {
   private readonly started = new Map<string, Started>()
   private readonly finished = new Map<string, Immediate>()
-  private readonly streamed = new Map<string, { next: number; text: string }>()
+  private readonly streamed = new Map<string, { next: number; tail: OutputTail }>()
   private readonly files: FileOps
   private baseline?: DeviceSnapshot
   private bootBefore?: number
@@ -96,14 +97,16 @@ export class PsExecutor implements Executor {
     const s = this.require(h)
     try {
       if (!this.opts.streamOutput) return await this.bridge.request<PollResult>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task })
-      const seen = this.streamed.get(h.id) ?? { next: 0, text: '' }
-      const r = await this.bridge.request<PollResult & { next?: number }>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task, from: seen.next })
+      const seen = this.streamed.get(h.id) ?? { next: 0, tail: EMPTY_TAIL }
+      const r = await this.bridge.request<PollResult & { next?: number; skipped?: number }>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task, from: seen.next })
       if (r.state === 'lost') return r
       const chunk = r.stdout ?? ''
-      this.streamed.set(h.id, { next: r.next ?? seen.next, text: seen.text + chunk })
-      if (r.state === 'running') return { state: 'running', stdout: chunk }
+      const skipped = r.skipped ?? 0
+      const tail = appendTail({ ...seen.tail, total: seen.tail.total + skipped }, chunk)
+      this.streamed.set(h.id, { next: r.next ?? seen.next, tail })
+      if (r.state === 'running') return { state: 'running', stdout: skipped > 0 ? OUTPUT_DROPPED + chunk : chunk }
       this.streamed.delete(h.id)
-      return { state: 'done', exitCode: r.exitCode, stdout: seen.text + chunk, stderr: r.stderr, ...(r.account ? { account: r.account } : {}) }
+      return { state: 'done', exitCode: r.exitCode, stdout: tailText(tail), outputChars: tail.total, stderr: r.stderr, ...(r.account ? { account: r.account } : {}) }
     } catch (e) {
       if (this.opts.remote) return { state: 'lost' }
       throw e

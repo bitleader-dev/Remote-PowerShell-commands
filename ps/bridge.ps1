@@ -191,18 +191,32 @@ function Op-ExecPoll($a) {
     $max = 65536
     $from = if ($null -ne $a.from) { [long]$a.from } else { -1 }
     return Invoke-OnTarget {
-        param($dir, $procId, $max, $task, $from)
+        param($dir, $procId, $max, $task, $from, $window)
         function Read-From($path, $from, $toEnd) {
-            if (-not (Test-Path -LiteralPath $path)) { return @{ text = ''; next = $from } }
+            if (-not (Test-Path -LiteralPath $path)) { return @{ text = ''; next = $from; skipped = 0 } }
             $fs = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
             try {
                 $len = $fs.Length
-                if ($len -le $from) { return @{ text = ''; next = $from } }
-                $fs.Seek($from, 'Begin') | Out-Null
-                $buf = New-Object byte[] ($len - $from)
+                if ($len -le $from) { return @{ text = ''; next = $from; skipped = 0 } }
+                $skipped = [Math]::Max(0, $len - $from - $window)
+                $start = $from + $skipped
+                $fs.Seek($start, 'Begin') | Out-Null
+                $buf = New-Object byte[] ($len - $start)
                 $n = $fs.Read($buf, 0, $buf.Length)
-                if (-not $toEnd) { $n = [Array]::LastIndexOf($buf, [byte]10, $n - 1) + 1 }
-                return @{ text = [System.Text.Encoding]::UTF8.GetString($buf, 0, $n); next = $from + $n }
+                $off = 0
+                if ($skipped -gt 0) { while ($off -lt $n -and ($buf[$off] -band 0xC0) -eq 0x80) { $off++ } }
+                if (-not $toEnd) {
+                    $cut = if ($n -gt 0) { [Array]::LastIndexOf($buf, [byte]10, $n - 1) + 1 } else { 0 }
+                    if ($cut -gt $off) { $n = $cut }
+                    elseif ($n -lt $window) { $n = $off }
+                    else {
+                        $lead = $n - 1
+                        while ($lead -gt $off -and ($buf[$lead] -band 0xC0) -eq 0x80) { $lead-- }
+                        $need = if ($buf[$lead] -ge 0xF0) { 4 } elseif ($buf[$lead] -ge 0xE0) { 3 } elseif ($buf[$lead] -ge 0xC0) { 2 } else { 1 }
+                        if ($n - $lead -lt $need) { $n = $lead }
+                    }
+                }
+                return @{ text = [System.Text.Encoding]::UTF8.GetString($buf, $off, $n - $off); next = $start + $n; skipped = $skipped + $off }
             } finally { $fs.Close() }
         }
         function Complete-Stream($r) {
@@ -210,6 +224,7 @@ function Op-ExecPoll($a) {
                 $s = Read-From (Join-Path $dir 'out.txt') $from $true
                 $r.stdout = $s.text
                 $r.next = $s.next
+                $r.skipped = $s.skipped
             }
             return $r
         }
@@ -248,8 +263,8 @@ function Op-ExecPoll($a) {
         }
         if ($from -lt 0) { return @{ state = 'running' } }
         $s = Read-From (Join-Path $dir 'out.txt') $from $false
-        return @{ state = 'running'; stdout = $s.text; next = $s.next }
-    } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task, $from)
+        return @{ state = 'running'; stdout = $s.text; next = $s.next; skipped = $s.skipped }
+    } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task, $from, 1048576)
 }
 
 function Op-ExecCancel($a) {

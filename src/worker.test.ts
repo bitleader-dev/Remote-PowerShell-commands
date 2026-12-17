@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Command } from './domain/commandSet'
+import { appendTail, EMPTY_TAIL, tailText } from './domain/consoleLog'
 import type { ExecHandle, Executor, PollResult } from './domain/runner'
 import type { PcSession } from './infra/sessions'
 import { ConnectFailure } from './infra/remote'
@@ -561,7 +562,7 @@ function consoleHost() {
 }
 
 function fakeConsoleSession(
-  opts: { evalGate?: Promise<void>; evalEntered?: () => void; evalError?: string; userLost?: boolean; chunks?: string[]; userStream?: { chunk: string; finished: () => boolean } } = {}
+  opts: { evalGate?: Promise<void>; evalEntered?: () => void; evalError?: string; userLost?: boolean; chunks?: string[]; userStream?: { chunk: string; finished: () => boolean; capped?: boolean } } = {}
 ): PcSession {
   let prompt = ''
   let userPolls = 0
@@ -571,7 +572,10 @@ function fakeConsoleSession(
     if (!s) return { state: 'done', exitCode: 3, stdout: 'u-out', stderr: '' }
     userPolls++
     if (userPolls === 1) return { state: 'running', stdout: s.chunk }
-    return s.finished() ? { state: 'done', exitCode: 3, stdout: `${s.chunk}u-out`, stderr: '' } : { state: 'running', stdout: '' }
+    if (!s.finished()) return { state: 'running', stdout: '' }
+    if (!s.capped) return { state: 'done', exitCode: 3, stdout: `${s.chunk}u-out`, stderr: '' }
+    const tail = appendTail(appendTail(EMPTY_TAIL, s.chunk), 'u-out')
+    return { state: 'done', exitCode: 3, stdout: tailText(tail), outputChars: tail.total, stderr: '' }
   }
   return {
     ...fakeSession({}),
@@ -832,6 +836,26 @@ test('console.eval 출력이 커도 console.state 기록 글자 합이 2MB 이�
   assert.equal(s.seq, 6, '입력 1 + 조각 4 + 결과 1')
   assert.ok(s.lines.reduce((n, l) => n + l.text.length, 0) <= 2_097_152, String(s.lines.reduce((n, l) => n + l.text.length, 0)))
   assert.equal(s.lines.at(-1)?.text, 'out big')
+  await worker.deactivate()
+})
+
+test('console.evalUser 가 1MB 넘게 흘려보낸 뒤 끝난 응답에만 있는 마지막 조각이 기록에 정확히 한 번 있다', async () => {
+  const chunk = 'x'.repeat(1_500_000)
+  main.configure({
+    now: () => (t += 1),
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => fakeConsoleSession({ userStream: { chunk, finished: () => true, capped: true } })
+  })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.evalUser', { pcId: PC, code: 'big' })
+  const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.deepEqual(
+    s.lines.filter((l) => l.text.includes('u-out')).map((l) => l.text),
+    ['u-out']
+  )
+  assert.equal(s.lines.at(-1)?.text, 'exit 3')
   await worker.deactivate()
 })
 

@@ -654,7 +654,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       const deadline = deps.now() + cmd.timeoutSec * 1000
       for (;;) {
         const r = await exec.poll(handle)
-        if (r.state === 'done') return { output: r.stdout, error: r.stderr, exitCode: r.exitCode, stopped: job.stopped }
+        if (r.state === 'done') return { output: r.stdout, outputChars: r.outputChars, error: r.stderr, exitCode: r.exitCode, stopped: job.stopped }
         if (r.state === 'lost') throw new Error('원격PC 연결이 끊겼다')
         if (r.stdout) onOutput(r.stdout)
         if (deps.now() >= deadline) {
