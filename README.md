@@ -64,7 +64,7 @@ orca plugin dev load . --approve <지문>
    - 되돌리기: `setup\Enable-RemotePsSsh.ps1 -Undo` — 이 스크립트가 넣은 줄·규칙만 지우고, 원래 있던 `administrators_authorized_keys` 의 권한을 되돌리며, 이 스크립트가 설치한 OpenSSH 서버·PowerShell 7 은 제거한다
 4. 「연결 확인」 을 누른다. 실패하면 원인(닿지 않음 / SSH 꺼짐 / 키 거부 / 호스트 키 바뀜 / 서브시스템 없음 / 개발PC pwsh 없음 / 키 파일 없음)을 안내한다.
 
-처음 연결하는 원격PC의 호스트 키는 개발PC `known_hosts` 에 자동으로 등록하고, 그 뒤 바뀐 키는 거부한다(원격PC를 다시 설치했으면 `ssh-keygen -R <호스트>`). 「터미널로 열기」 는 `pwsh` 에서 `Enter-PSSession -HostName … -KeyFilePath …` 로 연다. 명령 실행·복사·로그·콘솔·재부팅 대기는 WinRM 과 같게 동작한다.
+처음 연결하는 원격PC의 호스트 키는 개발PC `known_hosts` 에 자동으로 등록하고, 그 뒤 바뀐 키는 거부한다. 원격PC를 다시 설치해 「연결 확인」 이 호스트 키 바뀜으로 실패하면 알림 줄 아래 「옛 호스트 키 지우기」 → 「지우기 확인」 으로 그 호스트의 옛 기록을 지우고(`ssh-keygen -R <호스트>` 와 같다) 바로 다시 연결한다. 「터미널로 열기」 는 `pwsh` 에서 `Enter-PSSession -HostName … -KeyFilePath …` 로 연다. 명령 실행·복사·로그·콘솔·재부팅 대기는 WinRM 과 같게 동작한다.
 
 ## 명령 세트 파일(`.remoteps`)
 

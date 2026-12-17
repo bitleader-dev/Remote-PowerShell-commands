@@ -305,6 +305,65 @@ test('「연결 확인」 이 성공하면 팁을 비우고, 실패하면 오류
   await view.unmount()
 })
 
+function hostKeyHost(calls: string[], first: { ok: boolean; kind?: string; message?: string }) {
+  let tests = 0
+  return mockHost({
+    requests: {
+      'pcs.list': () => [{ id: 'ssh-pc', name: 'SSH 1', host: 'ssh-pc', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\k', connected: false, running: false }],
+      'sets.list': () => ({ workspaceId: null, root: '', files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'running' }),
+      'pcs.test': () => {
+        calls.push('pcs.test')
+        return tests++ === 0 ? first : { ok: true }
+      },
+      'pcs.forgetHostKey': (input: { id: string }) => {
+        calls.push(`pcs.forgetHostKey:${input.id}`)
+        return { ok: true, removed: true }
+      }
+    }
+  })
+}
+
+const HOSTKEY_FAIL = { ok: false, kind: 'hostkey', message: '원격PC의 SSH 호스트 키가 개발PC known_hosts 에 기록된 값과 다르다.' }
+
+test('연결 확인이 호스트 키 불일치로 실패하면 「옛 호스트 키 지우기」 가 보이고, 다른 실패면 보이지 않는다', async () => {
+  const view = await mount(panel, { host: hostKeyHost([], HOSTKEY_FAIL) })
+  await view.press({ label: 'SSH 1 연결 확인' })
+  assert.ok(view.find({ text: '옛 호스트 키 지우기' }))
+  await view.unmount()
+  const other = await mount(panel, { host: hostKeyHost([], { ok: false, kind: 'trustedhosts', message: '개발PC가 이 호스트를 신뢰하지 않는다.' }) })
+  await other.press({ label: 'SSH 1 연결 확인' })
+  assert.ok(other.find({ text: '개발PC가 이 호스트를 신뢰하지 않는다.' }))
+  assert.equal(other.findAll({ text: '옛 호스트 키 지우기' }).length, 0)
+  await other.unmount()
+})
+
+test('「지우기 확인」 을 눌러야 호스트 키 기록을 지우고 이어서 연결 확인을 다시 하며, 성공을 알린다', async () => {
+  const calls: string[] = []
+  const view = await mount(panel, { host: hostKeyHost(calls, HOSTKEY_FAIL) })
+  await view.press({ label: 'SSH 1 연결 확인' })
+  await view.press({ text: '옛 호스트 키 지우기' })
+  assert.ok(view.find({ text: /다른 장비가 그 주소로 응답/ }))
+  assert.deepEqual(calls, ['pcs.test'])
+  await view.press({ text: '지우기 확인' })
+  assert.deepEqual(calls, ['pcs.test', 'pcs.forgetHostKey:ssh-pc', 'pcs.test'])
+  assert.ok(view.find({ text: 'SSH 1: 옛 호스트 키를 지우고 다시 연결했다' }))
+  assert.equal(view.findAll({ text: '옛 호스트 키 지우기' }).length, 0)
+  await view.unmount()
+})
+
+test('「취소」 를 누르면 호스트 키 기록을 지우지 않는다', async () => {
+  const calls: string[] = []
+  const view = await mount(panel, { host: hostKeyHost(calls, HOSTKEY_FAIL) })
+  await view.press({ label: 'SSH 1 연결 확인' })
+  await view.press({ text: '옛 호스트 키 지우기' })
+  await view.press({ text: '취소' })
+  assert.deepEqual(calls, ['pcs.test'])
+  assert.equal(view.findAll({ text: '지우기 확인' }).length, 0)
+  await view.unmount()
+})
+
 test('워커가 pcs.changed 를 보내면 PC 목록을 다시 읽어 상태 배지가 바뀐다', async () => {
   let connected = false
   const host = mockHost({

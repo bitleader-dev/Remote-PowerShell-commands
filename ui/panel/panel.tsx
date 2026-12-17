@@ -62,6 +62,7 @@ const defaultKeyPath = atom('')
 const confirmSet = atom<string | null>(null)
 const confirmSacOff = atom<string | null>(null)
 const sacBusy = atom<string | null>(null)
+const hostKey = atom<{ pc: PcRow; confirming: boolean } | null>(null)
 const message = atom<{ tone: 'success' | 'danger' | 'warning' | 'neutral'; text: string } | null>(null)
 
 const request = <T,>(name: string, input?: unknown) => plugin.request(name as never, input as never) as unknown as Promise<T>
@@ -130,11 +131,21 @@ async function savePc(): Promise<void> {
   await refresh()
 }
 
-async function testPc(pc: PcRow): Promise<void> {
+async function testPc(pc: PcRow): Promise<boolean> {
+  set(hostKey, null)
   set(message, { tone: 'neutral', text: `${pc.name} 연결 확인 중…` })
-  const r = await request<{ ok: boolean; message?: string }>('pcs.test', { id: pc.id })
+  const r = await request<{ ok: boolean; kind?: string; message?: string }>('pcs.test', { id: pc.id })
   set(message, r.ok ? null : { tone: 'danger', text: r.message ?? '연결 실패' })
+  if (r.kind === 'hostkey') set(hostKey, { pc, confirming: false })
   await refresh()
+  return r.ok
+}
+
+async function forgetHostKey(pc: PcRow): Promise<void> {
+  set(hostKey, null)
+  set(message, { tone: 'neutral', text: `${pc.name}: 옛 호스트 키를 지우는 중…` })
+  await request('pcs.forgetHostKey', { id: pc.id })
+  if (await testPc(pc)) set(message, { tone: 'success', text: `${pc.name}: 옛 호스트 키를 지우고 다시 연결했다` })
 }
 
 async function connectAll(): Promise<void> {
@@ -209,6 +220,7 @@ async function runDevSetup(pc: PcRow): Promise<void> {
 
 async function removePc(pc: PcRow): Promise<void> {
   await request('pcs.remove', { id: pc.id })
+  if (read(hostKey)?.pc.id === pc.id) set(hostKey, null)
   set(message, { tone: 'neutral', text: `${pc.name} 를 지웠다` })
   await refresh()
 }
@@ -373,6 +385,31 @@ function PcForm() {
   )
 }
 
+function HostKeyActions() {
+  const hk = read(hostKey)
+  if (!hk) return null
+  if (!hk.confirming) {
+    return (
+      <Row>
+        <Button size="sm" variant="outline" tone="danger" onPress={() => set(hostKey, { ...hk, confirming: true })}>
+          옛 호스트 키 지우기
+        </Button>
+      </Row>
+    )
+  }
+  return (
+    <Row gap="xs" align="center" wrap>
+      <Text size="xs" tone="warning">원격PC를 다시 설치하지 않았는데 키가 바뀌었다면 다른 장비가 그 주소로 응답하고 있을 수 있다</Text>
+      <Button size="sm" variant="ghost" onPress={() => set(hostKey, { ...hk, confirming: false })}>
+        취소
+      </Button>
+      <Button size="sm" tone="danger" onPress={() => guarded(() => forgetHostKey(hk.pc))}>
+        지우기 확인
+      </Button>
+    </Row>
+  )
+}
+
 export default function Panel() {
   const list = read(pcs)
   const s = read(sets)
@@ -415,6 +452,7 @@ export default function Panel() {
       ) : null}
       <Separator />
       {msg ? <Callout tone={msg.tone === 'neutral' ? undefined : msg.tone}>{msg.text}</Callout> : null}
+      <HostKeyActions />
       {read(formOpen) ? <PcForm /> : null}
       <Row justify="end">
         <Button

@@ -42,7 +42,7 @@ const DESCRIPTIONS: Record<ConnectErrorKind, string> = {
   'ssh-off':
     '원격PC의 SSH(22)가 응답하지 않는다. 원격PC 관리자 PowerShell 에서 setup\\Enable-RemotePsSsh.ps1 을 실행했는지, 방화벽이 22 를 막지 않는지 확인한다.',
   hostkey:
-    '원격PC의 SSH 호스트 키가 개발PC known_hosts 에 기록된 값과 다르다. 원격PC를 다시 설치했다면 개발PC에서 ssh-keygen -R <호스트> 로 옛 기록을 지운다.',
+    '원격PC의 SSH 호스트 키가 개발PC known_hosts 에 기록된 값과 다르다. 원격PC를 다시 설치했다면 패널 「원격 명령」 의 「옛 호스트 키 지우기」 로 옛 기록을 지운다(개발PC에서 ssh-keygen -R <호스트> 와 같다).',
   'ssh-subsystem':
     '원격PC sshd 에 PowerShell 서브시스템이 없다. 원격PC 관리자 PowerShell 에서 setup\\Enable-RemotePsSsh.ps1 을 실행한다.',
   'pwsh-missing': 'SSH 연결에는 개발PC에 PowerShell 7(pwsh)이 필요하다. winget install --id Microsoft.PowerShell --source winget --installer-type wix 로 설치한다.',

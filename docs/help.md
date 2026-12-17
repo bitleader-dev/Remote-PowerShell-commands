@@ -130,6 +130,7 @@ powershell -ExecutionPolicy Bypass -File .\Enable-RemotePsSsh.ps1 -PublicKeyFile
 PC 카드의 「연결 확인」 을 누른다. 「연결됨」 이 나오면 끝이다.
 
 - 처음 연결하는 원격PC의 호스트 키는 개발PC `known_hosts` 에 자동으로 등록된다. 그 뒤 키가 바뀌면 연결을 거부한다.
+- 원격PC를 다시 설치해 키가 바뀌었으면 알림 줄 아래 「옛 호스트 키 지우기」 → 「지우기 확인」 을 누른다. 그 호스트의 옛 기록만 지우고 바로 다시 연결해 새 키를 등록한다. 다시 설치하지 않았는데 키가 바뀌었다면 다른 장비가 그 주소로 응답하고 있을 수 있으니 지우기 전에 확인한다.
 - 「터미널로 열기」 는 `pwsh` 에서 `Enter-PSSession -HostName … -KeyFilePath …` 로 연다.
 - 연결된 뒤에는 명령 실행·복사·로그·콘솔·재부팅 대기가 WinRM 과 똑같이 동작한다.
 
@@ -248,7 +249,7 @@ Orca 를 띄우거나 끄지 않는다. 실패하면 실행한 명령과 오류 
 | `trustedhosts` | 개발PC가 이 호스트를 신뢰하지 않는다 | PC 카드의 「설정」 을 누른다. 안 되면 개발PC 관리자 PowerShell 에서 `Add-DevTrustedHost.ps1 -Hosts <호스트>` 를 실행한다 |
 | `auth` | 계정·비밀번호(SSH 는 개인키)가 거부됐거나, 원격 관리자 권한이 걸러졌다 | 계정을 확인한다. WinRM 로컬 계정이면 `Enable-RemotePsWinRM.ps1`, SSH 면 공개키를 `Enable-RemotePsSsh.ps1` 로 등록했는지 확인한다 |
 | `ssh-off` | SSH(22)가 응답하지 않는다 | 원격PC에서 `Enable-RemotePsSsh.ps1` 을 실행했는지, 방화벽이 22 를 막지 않는지 확인한다 |
-| `hostkey` | 원격PC의 호스트 키가 기록과 다르다 | 원격PC를 다시 설치했다면 개발PC에서 `ssh-keygen -R <호스트>` 로 옛 기록을 지운다 |
+| `hostkey` | 원격PC의 호스트 키가 기록과 다르다 | 원격PC를 다시 설치했다면 알림 줄 아래 「옛 호스트 키 지우기」 로 옛 기록을 지운다(개발PC에서 `ssh-keygen -R <호스트>` 와 같다) |
 | `ssh-subsystem` | 원격PC sshd 에 PowerShell 서브시스템이 없다 | 원격PC에서 `Enable-RemotePsSsh.ps1` 을 실행한다 |
 | `pwsh-missing` | 개발PC에 PowerShell 7 이 없다 | PC 카드의 「설정」 을 누른다. 안 되면 `winget install --id Microsoft.PowerShell --source winget --installer-type wix` 로 설치한다 |
 | `key-missing` | 개인키 파일이 없다 | PC 카드의 「설정」 을 누른다(그 경로에 키를 만든다). 이미 만든 키가 있으면 PC 설정의 「개인키 파일」 경로를 확인한다 |
