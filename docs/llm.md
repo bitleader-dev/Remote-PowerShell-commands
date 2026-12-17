@@ -62,6 +62,7 @@ orca plugin dev request local.remote-ps ping --json   # result.result.version
 | 원격 파일·폴더 삭제(`files.remove`) | 되돌릴 수 없다 |
 | 올리기(`files.upload`)로 원격의 같은 이름 덮어쓰기 | 원격 파일이 바뀐다 |
 | PC 삭제·수정(`pcs.remove`·`pcs.update`) | 사용자의 PC 설정이 바뀐다 |
+| SSH 호스트 키 기록 지우기(`pcs.forgetHostKey`) | 개발PC `known_hosts` 가 바뀌고, 다음 연결은 그 주소에서 응답한 장비의 키를 의심 없이 등록한다 |
 | 원격PC 대상 콘솔 명령 중 상태를 바꾸는 것(설치·삭제·서비스·레지스트리) | 원격PC 가 바뀐다 |
 | 세트 파일(.remoteps) 수정·삭제(`sets.remove`) | 사용자 파일이 바뀐다 |
 | 개발PC WinRM 서비스 켜기·끄기(`pcs.winrm`) · 개발PC 설정(`pcs.devSetup`) | 개발PC 가 바뀌고 관리자 확인(UAC) 창이 뜬다 — 창은 사용자가 누른다 |
@@ -125,6 +126,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup,smartAppControl?}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 · `smartAppControl` 은 연결을 열 때(또는 `pcs.smartAppControl` 뒤) 읽은 원격PC 스마트 앱 컨트롤 상태 — Defender 실제 상태(`Get-MpComputerStatus`)를 우선하고 없으면 레지스트리 값(`on` 켬 · `eval` 평가 · `off` 끔 · `unsupported` 미지원 · `unknown` 읽기 실패) — 연결이 없으면 빠진다 |
 | `dev.winrmState` | 없음 | `{winrm}` | 개발PC WinRM 서비스 상태(`running`·`stopped`·`starting`·`stopping`·`unknown`) — WinRM 원격PC 접속에 필요 |
 | `pcs.test` | `{id}` | `{ok:true}` 또는 `{ok:false,kind,message}` | 연결을 새로 연다. `kind` 는 9절 · 그 PC 가 실행 중(`running`)이면 연결을 건드리지 않고 `{ok:false,kind:'error',message}` 로 거부한다 |
+| `pcs.forgetHostKey` | `{id}` | `{ok:true,removed}` | SSH PC 의 호스트 키 기록을 개발PC `%USERPROFILE%\.ssh\known_hosts` 에서 지운다(`ssh-keygen -R <호스트>`). `removed:false` 면 지울 기록이 없었다 · 다음 연결에서 새 키를 자동 등록하므로 이어서 `pcs.test` 를 부른다 · WinRM PC·실행 중이면 거부 · 확인 필요 |
 | `pcs.connectAll` | 없음 | `[{id,ok:true}` 또는 `{id,ok:false,kind,message}]` | 저장된 PC 모두의 연결을 동시에 연다. 이미 열린 연결은 그대로 쓴다(끊지 않는다). `kind` 는 9절 |
 | `pcs.add` | `{pc:{name,host,user,workDir,transport:'ssh',keyPath}}` | 저장된 PC | SSH 만 CLI 로 — 6절 |
 | `pcs.defaultKeyPath` | 없음 | `{path}` | 개발PC 기본 SSH 개인키 경로(`<사용자 폴더>\.ssh\remote-ps_ed25519`) |
@@ -287,7 +289,7 @@ Intune 처럼 SYSTEM 으로 도는 배포를 재려면 세트 명령에 `"runAs"
 | `trustedhosts` | 개발PC가 그 호스트를 신뢰하지 않음 | 패널 PC 카드 「설정」(관리자 확인 창) |
 | `auth` | 계정·비밀번호·개인키 거부 | 계정 확인, SSH 면 공개키 등록(`Enable-RemotePsSsh.ps1`) |
 | `ssh-off` | SSH(22) 응답 없음 | 원격PC에서 `Enable-RemotePsSsh.ps1` 실행·방화벽 확인 |
-| `hostkey` | 호스트 키가 기록과 다름 | 원격PC를 다시 설치했으면 `ssh-keygen -R <호스트>` — 사용자 확인 뒤 |
+| `hostkey` | 호스트 키가 기록과 다름 | 원격PC를 다시 설치했으면 패널 「옛 호스트 키 지우기」 또는 `pcs.forgetHostKey {id}` 뒤 `pcs.test` — 사용자 확인 뒤 |
 | `ssh-subsystem` | sshd 에 PowerShell 서브시스템 없음 | 원격PC에서 `Enable-RemotePsSsh.ps1` |
 | `pwsh-missing` | 개발PC에 PowerShell 7 없음 | 패널 「설정」 또는 `winget install --id Microsoft.PowerShell --source winget --installer-type wix` |
 | `key-missing` | 개인키 파일 없음 | 패널 「설정」(키 생성) |

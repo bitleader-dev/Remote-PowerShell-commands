@@ -1368,6 +1368,48 @@ test('pcs.test 는 연결 실패를 kind·message 로 돌려준다(ConnectFailur
   await other.deactivate()
 })
 
+test('pcs.forgetHostKey 는 SSH PC 의 호스트와 <home>\\.ssh\\known_hosts 로 지우고 removed 를 돌려준다', async () => {
+  const calls: [string, string][] = []
+  main.configure({
+    homeDir: () => 'C:\\Users\\tester',
+    forgetHostKey: async (host, path) => {
+      calls.push([host, path])
+      return { removed: true }
+    }
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  assert.deepEqual(await worker.request('pcs.forgetHostKey', { id: PC }), { ok: true, removed: true })
+  assert.deepEqual(calls, [['test-ssh', join('C:\\Users\\tester', '.ssh', 'known_hosts')]])
+  await worker.deactivate()
+})
+
+test('pcs.forgetHostKey 는 WinRM PC 를 지우지 않고 거부한다', async () => {
+  const calls: string[] = []
+  main.configure({ forgetHostKey: async (host) => (calls.push(host), { removed: true }) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  await assert.rejects(worker.request('pcs.forgetHostKey', { id: 'test-pc-01' }), /SSH/)
+  assert.deepEqual(calls, [])
+  await worker.deactivate()
+})
+
+test('실행 중인 PC 의 pcs.forgetHostKey 는 지우지 않고 거부한다', async () => {
+  const calls: string[] = []
+  main.configure({
+    now: () => (t += 1),
+    sleep: () => new Promise((r) => setTimeout(r, 2)),
+    pollMs: 1,
+    openSession: async () => holdSession([]),
+    forgetHostKey: async (host) => (calls.push(host), { removed: true })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  assert.equal(((await worker.request('run.start', { pcId: PC, setText: smoke })) as { ok: boolean }).ok, true)
+  await assert.rejects(worker.request('pcs.forgetHostKey', { id: PC }), /실행 중/)
+  assert.deepEqual(calls, [])
+  await worker.request('run.stop', { pcId: PC })
+  await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+  await worker.deactivate()
+})
+
 test('연결을 여는 중에 같은 PC 연결을 또 부르면 연결은 한 번만 열리고 같은 연결을 쓴다', async () => {
   const gate = gatedOpen(() => holdSession([]))
   const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })

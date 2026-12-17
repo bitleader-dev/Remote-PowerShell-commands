@@ -34,6 +34,7 @@ import {
 import { docOpenGate, splitRemote } from './domain/remoteFolder'
 import { viewCopyPath, writeViewCopy } from './infra/docView'
 import { writeHelpCopy } from './infra/helpDoc'
+import { forgetHostKey } from './infra/knownHosts'
 import { pickLocalPath, type PickMode } from './infra/localPicker'
 import { UploadJob, type UploadProgress } from './infra/upload'
 import { PcStore, type PcInfo, type PcInput } from './infra/pcStore'
@@ -59,6 +60,7 @@ export interface Deps {
   winRmState: () => Promise<ServiceState>
   setWinRm: (on: boolean) => Promise<void>
   homeDir: () => string
+  forgetHostKey: (host: string, knownHostsPath: string) => Promise<{ removed: boolean }>
   pickLocal: (mode: PickMode, initial: string) => Promise<string | null>
 }
 
@@ -140,6 +142,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     winRmState: readWinRmState,
     setWinRm: (on) => setWinRm(on),
     homeDir: homedir,
+    forgetHostKey: (host, knownHostsPath) => forgetHostKey(host, knownHostsPath),
     pickLocal: (mode, initial) => pickLocalPath(mode, initial),
     ...overrides
   }
@@ -398,6 +401,13 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
+  orca.panels.handle('pcs.forgetHostKey', async ({ id }: { id: string }) => {
+    const pc = await requirePc(id)
+    if (pc.transport !== 'ssh') throw new Error(`${pc.name} 은 SSH PC 가 아니라 지울 호스트 키 기록이 없다`)
+    requireNotBusy(id, '호스트 키 기록 지우기를')
+    const { removed } = await deps.forgetHostKey(pc.host, join(deps.homeDir(), '.ssh', 'known_hosts'))
+    return { ok: true, removed }
+  })
   orca.panels.handle('run.start', async ({ pcId, setText, allowSmartAppControl, runAs }: { pcId: string; setText: string; allowSmartAppControl?: boolean; runAs?: unknown }) => {
     if (runAs !== undefined && !isRunAs(runAs)) return { ok: false, errors: [`runAs 는 ${RUN_AS.join('|')} 중 하나여야 한다 (받은 값 ${JSON.stringify(runAs)})`] }
     const parsed = parseSet(setText)
