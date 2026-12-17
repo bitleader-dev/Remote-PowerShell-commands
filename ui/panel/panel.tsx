@@ -284,46 +284,46 @@ function PcCard({ pc }: { pc: PcRow }) {
           <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" disabled={pc.running} onPress={() => guarded(() => removePc(pc))} />
         </Box>
       </Box>
-        {sac === 'on' || sac === 'eval' || sac === 'off' ? (
-          <Box direction="row" align="center">
-            <Switch
-              label={sacLabel}
-              checked={sac !== 'off' && read(confirmSacOff) !== pc.id}
-              disabled={pc.running || read(sacBusy) !== null}
-              onChange={(on) => onSacSwitch(pc, on)}
-            />
-          </Box>
-        ) : sac ? (
-          <Row>
-            <Badge>{sacLabel}</Badge>
-          </Row>
-        ) : null}
-        {read(confirmSacOff) === pc.id ? (
-          <Row gap="xs" align="center">
-            <Text size="xs" tone="warning">끄면 이 PC 에서 다시 켜지 못할 수 있다(Windows 빌드에 따라 재설치 필요)</Text>
-            <Button size="sm" variant="ghost" onPress={() => set(confirmSacOff, null)}>
-              취소
-            </Button>
-            <Button size="sm" tone="danger" onPress={() => guarded(() => setSmartAppControl(pc, false))}>
-              끄기 확인
-            </Button>
-          </Row>
-        ) : null}
-        <Text muted size="xs" truncate>{`${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host}`}</Text>
-        <Text muted size="xs" truncate>
-          {pc.user}
-        </Text>
-        <Text muted size="xs" truncate>
-          {pc.workDir}
-        </Text>
-        {pc.devSetup?.length ? (
-          <Row gap="xs" align="center">
-            <Text size="xs" tone="warning">{`개발PC 설정 필요: ${pc.devSetup.map((k) => DEV_SETUP_LABELS[k] ?? k).join(' · ')}`}</Text>
-            <Button size="sm" variant="outline" tooltip="빠진 개발PC 설정을 실행한다(관리자 확인 창이 뜰 수 있다)" onPress={() => guarded(() => runDevSetup(pc))}>
-              설정
-            </Button>
-          </Row>
-        ) : null}
+      {sac === 'on' || sac === 'eval' || sac === 'off' ? (
+        <Box direction="row" align="center">
+          <Switch
+            label={sacLabel}
+            checked={sac !== 'off' && read(confirmSacOff) !== pc.id}
+            disabled={pc.running || read(sacBusy) !== null}
+            onChange={(on) => onSacSwitch(pc, on)}
+          />
+        </Box>
+      ) : sac ? (
+        <Row>
+          <Badge>{sacLabel}</Badge>
+        </Row>
+      ) : null}
+      {read(confirmSacOff) === pc.id ? (
+        <Row gap="xs" align="center">
+          <Text size="xs" tone="warning">끄면 이 PC 에서 다시 켜지 못할 수 있다(Windows 빌드에 따라 재설치 필요)</Text>
+          <Button size="sm" variant="ghost" onPress={() => set(confirmSacOff, null)}>
+            취소
+          </Button>
+          <Button size="sm" tone="danger" onPress={() => guarded(() => setSmartAppControl(pc, false))}>
+            끄기 확인
+          </Button>
+        </Row>
+      ) : null}
+      <Text muted size="xs" truncate>{`${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host}`}</Text>
+      <Text muted size="xs" truncate>
+        {pc.user}
+      </Text>
+      <Text muted size="xs" truncate>
+        {pc.workDir}
+      </Text>
+      {pc.devSetup?.length ? (
+        <Row gap="xs" align="center">
+          <Text size="xs" tone="warning">{`개발PC 설정 필요: ${pc.devSetup.map((k) => DEV_SETUP_LABELS[k] ?? k).join(' · ')}`}</Text>
+          <Button size="sm" variant="outline" tooltip="빠진 개발PC 설정을 실행한다(관리자 확인 창이 뜰 수 있다)" onPress={() => guarded(() => runDevSetup(pc))}>
+            설정
+          </Button>
+        </Row>
+      ) : null}
     </Box>
   )
 }

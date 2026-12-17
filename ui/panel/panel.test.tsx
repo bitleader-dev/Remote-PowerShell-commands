@@ -172,29 +172,30 @@ test('PC 카드의 연결 정보는 「SSH · 호스트」·사용자·작업 �
   await view.unmount()
 })
 
-test('처음 그릴 때 PC 목록·세트 목록·WinRM 상태 요청을 앞 응답을 기다리지 않고 함께 보낸다(요청마다 200ms 지연에서 400ms 미만)', async () => {
-  const started: Record<string, number> = {}
-  const slow = <T,>(name: string, value: T) => async () => {
-    started[name] = Date.now()
-    await new Promise((r) => setTimeout(r, 200))
+test('처음 그릴 때 PC 목록·세트 목록·WinRM 상태 요청을 앞 응답을 기다리지 않고 함께 보낸다 — 응답을 하나도 풀기 전에 셋 다 시작된다', async () => {
+  const started: string[] = []
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  const held = <T,>(name: string, value: T) => async () => {
+    started.push(name)
+    await gate
     return value
   }
   const host = mockHost({
     requests: {
-      'pcs.list': slow('pcs.list', []),
-      'sets.list': slow('sets.list', { workspaceId: 'ws1', root: 'D:\\ws', files: ['a.remoteps'] }),
-      'dev.winrmState': slow('dev.winrmState', { winrm: 'running' }),
+      'pcs.list': held('pcs.list', []),
+      'sets.list': held('sets.list', { workspaceId: 'ws1', root: 'D:\\ws', files: ['a.remoteps'] }),
+      'dev.winrmState': held('dev.winrmState', { winrm: 'running' }),
       'pcs.defaultKeyPath': () => ({ path: 'C:\\k' })
     }
   })
-  const t0 = Date.now()
-  const view = await mount(panel, { host })
-  for (let i = 0; i < 100 && !(view.find({ text: 'a.remoteps' }) && view.find({ text: '실행 중' })); i++) await new Promise((r) => setTimeout(r, 10))
-  const elapsed = Date.now() - t0
-  const times = Object.values(started)
-  assert.equal(times.length, 3)
-  assert.ok(Math.max(...times) - Math.min(...times) < 150, `요청 시작 간격 ${Math.max(...times) - Math.min(...times)}ms`)
-  assert.ok(elapsed < 400, `refresh ${elapsed}ms`)
+  const mounting = mount(panel, { host })
+  for (let i = 0; i < 200 && started.length < 3; i++) await new Promise((r) => setTimeout(r, 10))
+  assert.deepEqual([...started].sort(), ['dev.winrmState', 'pcs.list', 'sets.list'])
+  release()
+  const view = await mounting
+  await view.settled()
+  assert.ok(view.find({ text: 'a.remoteps' }))
   await view.unmount()
 })
 
