@@ -37,6 +37,7 @@ export interface PcSession {
     close(): Promise<void>
   }
   close(): Promise<void>
+  kill(): Promise<void>
 }
 
 export async function openPcSession(pc: PcInfo, password: string | null, log: (line: string) => void): Promise<PcSession> {
@@ -91,6 +92,9 @@ export async function openPcSession(pc: PcInfo, password: string | null, log: (l
     },
     async close() {
       await Promise.all([runBridge.close(), viewBridge.close(), con.close()])
+    },
+    async kill() {
+      await Promise.all([runBridge.kill(), viewBridge.kill(), con.kill()])
     }
   }
 }

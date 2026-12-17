@@ -48,7 +48,8 @@ function fakeSession(codes: Record<string, number>): PcSession {
     smartAppControl: async () => 'off',
     setSmartAppControl: async () => 'off',
     console: null as never,
-    close: async () => {}
+    close: async () => {},
+    kill: async () => {}
   }
 }
 
@@ -958,7 +959,8 @@ function uploadSession(o: { hang?: boolean }) {
         release?.()
       },
       close: async () => {}
-    })
+    }),
+    kill: async () => {}
   } as unknown as PcSession
   return { session, sent, removed, killed: () => killed }
 }
@@ -971,6 +973,17 @@ writeFileSync(join(uploadSrc, 'sub', 'b.txt'), 'bb')
 type ProgressPost = { pcId: string; state: string; doneFiles: number; totalFiles: number }
 const progressPosts = (worker: { posts: readonly { event: string; payload?: unknown }[] }) =>
   worker.posts.filter((p) => p.event === 'files.progress').map((p) => p.payload as ProgressPost)
+
+test('올리는 중에 워커를 내리면(deactivate) 전송 브리지도 끝낸다', async () => {
+  const u = uploadSession({ hang: true })
+  main.configure({ openSession: async () => u.session })
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  await worker.request('files.upload', { pcId: 'test-pc-01', local: uploadSrc, remote: 'C:\\R\\upload-src' })
+  await waitFor(() => (u.sent.length > 0 ? true : undefined), 'upload started')
+  assert.equal(u.killed(), 0)
+  await worker.deactivate()
+  assert.equal(u.killed(), 1)
+})
 
 test('files.upload 는 바로 돌아오고 진행을 files.progress 로 보내며 마지막은 done', async () => {
   const u = uploadSession({})
@@ -1310,6 +1323,33 @@ test('pcs.connectAll 은 이미 열린 연결을 다시 열지도 닫지도 않�
   assert.deepEqual([...opens].sort(), ['pc-a', 'pc-b', 'pc-c'])
   assert.deepEqual(closes, [])
   await worker.deactivate()
+})
+
+test('워커를 내리면(deactivate) 열린 원격 연결의 브리지 프로세스를 바로 끝낸다 — 정상 종료를 기다리면 Orca 의 2초 한도를 넘겨 ssh.exe 가 고아로 남는다', async () => {
+  const kills: string[] = []
+  const closes: string[] = []
+  main.configure({
+    now: () => (t += 1),
+    sleep: async () => {},
+    pollMs: 1,
+    openSession: async (pc) => ({
+      ...fakeSession({}),
+      close: async () => {
+        closes.push(pc.id)
+        await new Promise((r) => setTimeout(r, 60_000))
+      },
+      kill: async () => {
+        kills.push(pc.id)
+      }
+    })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  assert.equal(((await worker.request('pcs.test', { id: PC })) as { ok: boolean }).ok, true)
+  assert.deepEqual(kills, [])
+  const started = Date.now()
+  await worker.deactivate()
+  assert.deepEqual([kills, closes], [[PC], []])
+  assert.ok(Date.now() - started < 2000, `deactivate ${Date.now() - started}ms`)
 })
 
 test('연결하면 pcs.list 에 스마트 앱 컨트롤 상태가 실리고, 연결이 닫히면 빠진다', async () => {

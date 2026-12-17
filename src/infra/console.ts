@@ -57,6 +57,11 @@ export class PsConsole {
     await this.bridge.request('console.stop', {})
   }
 
+  async kill(): Promise<void> {
+    this.prompt = ''
+    await this.bridge.kill()
+  }
+
   async close(): Promise<void> {
     this.prompt = ''
     if (this.bridge.alive) {

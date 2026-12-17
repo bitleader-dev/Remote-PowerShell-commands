@@ -142,6 +142,12 @@ export default function activate(orca: OrcaWorkerApi): void {
   const histories = new Map<string, Promise<string[]>>()
   const historyWrites = new Map<string, Promise<void>>()
   const uploads = new Map<string, UploadJob | null>()
+  closeAllSessions = async () => {
+    const open = [...sessions.values()]
+    sessions.clear()
+    const jobs = [...uploads.values()].filter((j): j is UploadJob => j !== null)
+    await Promise.all([...jobs.map((j) => j.cancel().catch(() => undefined)), ...open.map((s) => s.kill().catch(() => undefined))])
+  }
   const cancelRequested = new Set<string>()
   const starting = new Set<string>()
 
@@ -720,4 +726,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('history.get', async ({ pcId, runId }: { pcId: string; runId: string }) => (await new ResultStore(await deps.resultsRoot()).get(pcId, runId)) ?? null)
 }
 
-export async function deactivate(): Promise<void> {}
+let closeAllSessions: () => Promise<void> = async () => {}
+
+export async function deactivate(): Promise<void> {
+  await closeAllSessions()
+}
