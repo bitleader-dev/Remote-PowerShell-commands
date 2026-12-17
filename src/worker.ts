@@ -297,7 +297,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (busy(id)) return { ok: false, message: '실행 중에는 스마트 앱 컨트롤을 바꿀 수 없다 — 실행이 끝나거나 중지한 뒤 다시 한다' }
     const s = sessions.get(id)
     if (!s) return { ok: false, message: '연결된 PC 가 아니다 — 먼저 연결한다' }
-    const state = await s.setSmartAppControl(on)
+    let state: SacState
+    try {
+      state = await s.setSmartAppControl(on)
+    } catch (e) {
+      sacStates.set(id, await s.smartAppControl().catch((): SacState => 'unknown'))
+      orca.panels.post('pcs.changed', { pcId: id })
+      return { ok: false, message: `스마트 앱 컨트롤을 바꾸지 못했다 — ${(e as Error).message}` }
+    }
     sacStates.set(id, state)
     orca.panels.post('pcs.changed', { pcId: id })
     if (state === (on ? 'on' : 'off')) return { ok: true, smartAppControl: state, applied: true }

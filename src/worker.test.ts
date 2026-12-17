@@ -1387,6 +1387,30 @@ test('pcs.smartAppControl 뒤 실제 상태가 요청과 다르면 applied:false
   await worker.deactivate()
 })
 
+test('pcs.smartAppControl 쓰기가 실패해도 상태를 다시 읽어 pcs.list 를 갱신하고 ok:false 와 오류를 낸다', async () => {
+  let state: 'eval' | 'off' = 'eval'
+  main.configure({
+    now: () => (t += 1),
+    sleep: async () => {},
+    pollMs: 1,
+    openSession: async () => ({
+      ...fakeSession({}),
+      smartAppControl: async () => state,
+      setSmartAppControl: async () => {
+        state = 'off'
+        throw new Error('CiTool 시간 초과')
+      }
+    })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  await worker.request('pcs.test', { id: PC })
+  const r = (await worker.request('pcs.smartAppControl', { id: PC, on: false })) as SacToggle
+  assert.equal(r.ok, false)
+  assert.match(r.message ?? '', /CiTool 시간 초과/)
+  assert.equal(await sacOf(worker), 'off')
+  await worker.deactivate()
+})
+
 test('pcs.smartAppControl 은 연결되지 않은 PC 면 새로 연결하지 않고 거부한다', async () => {
   const calls: boolean[] = []
   let opens = 0
