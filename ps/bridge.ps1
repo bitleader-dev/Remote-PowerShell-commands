@@ -80,6 +80,28 @@ function Op-Ping($a) {
 
 $SshOptions = @{ BatchMode = 'yes'; StrictHostKeyChecking = 'accept-new' }
 
+function Get-SshFailureDetail([string]$HostName, [string]$User, [string]$KeyPath) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo 'ssh'
+    foreach ($k in $SshOptions.Keys) { $psi.ArgumentList.Add('-o'); $psi.ArgumentList.Add("$k=$($SshOptions[$k])") }
+    foreach ($arg in '-o', 'ConnectTimeout=10', '-i', $KeyPath, '-l', $User, '-s', $HostName, 'powershell') { $psi.ArgumentList.Add($arg) }
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    try { $p = [System.Diagnostics.Process]::Start($psi) } catch { return '' }
+    $p.StandardInput.Close()
+    [void]$p.StandardOutput.ReadToEndAsync()
+    $err = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit(15000)) { $p.Kill(); return '' }
+    return (@($err.Result -split '\r?\n' | Where-Object { $_.Trim() }) | Select-Object -Last 3) -join "`n"
+}
+
+function New-SshSessionError([string]$Message, [string]$HostName, [string]$User, [string]$KeyPath) {
+    $detail = Get-SshFailureDetail $HostName $User $KeyPath
+    if ($detail) { $Message = "$Message`n$detail" }
+    return (New-BridgeError 'session' $Message)
+}
+
 function Test-TargetPort([string]$HostName, [string]$Transport) {
     $port = if ($Transport -eq 'ssh') { 22 } else { 5985 }
     $offCode = if ($Transport -eq 'ssh') { 'ssh-off' } else { 'winrm-off' }
@@ -122,8 +144,11 @@ function Open-RemoteSessions {
             $s = New-PSSession -ComputerName $c.Host -Credential $c.Cred -SessionOption $opt
             $cim = New-CimSession -ComputerName $c.Host -Credential $c.Cred -SessionOption (New-CimSessionOption -Protocol Wsman)
         }
-    } catch { throw (New-BridgeError 'session' $_.Exception.Message) }
-    $script:Target = @{ Local = $false; Session = $s; CimSession = $cim; Host = $c.Host; Transport = $c.Transport }
+    } catch {
+        if ($c.Transport -eq 'ssh') { throw (New-SshSessionError $_.Exception.Message $c.Host $c.User $c.KeyPath) }
+        throw (New-BridgeError 'session' $_.Exception.Message)
+    }
+    $script:Target =@{ Local = $false; Session = $s; CimSession = $cim; Host = $c.Host; Transport = $c.Transport }
 }
 
 function Op-Connect($a) {
@@ -616,7 +641,10 @@ function Op-ConsoleOpen($a) {
         $rs = [runspacefactory]::CreateRunspace($info)
         $hostName = [string]$a.host
     }
-    try { $rs.Open() } catch { throw (New-BridgeError 'session' $_.Exception.Message) }
+    try { $rs.Open() } catch {
+        if (-not $a.local -and [string]$a.transport -eq 'ssh') { throw (New-SshSessionError $_.Exception.Message ([string]$a.host) ([string]$a.user) ([string]$a.keyPath)) }
+        throw (New-BridgeError 'session' $_.Exception.Message)
+    }
     $script:Console = @{ Runspace = $rs; Pipe = $null; Async = $null; Host = $hostName; Stopped = $false }
     return @{ prompt = (Get-ConsolePrompt) }
 }
