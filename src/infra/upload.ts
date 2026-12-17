@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { join, relative, win32 } from 'node:path'
 
 export interface UploadProgress {
@@ -33,25 +33,25 @@ function joinRemote(base: string, rel: string): string {
   return rel ? `${base.replace(/[\\/]+$/, '')}\\${rel.replace(/\//g, '\\')}` : base
 }
 
-function collect(local: string, remote: string): { dirs: string[]; files: UploadItem[] } {
-  const st = statSync(local)
+async function collect(local: string, remote: string): Promise<{ dirs: string[]; files: UploadItem[] }> {
+  const st = await stat(local)
   if (!st.isDirectory()) {
     const parent = win32.dirname(remote)
     return { dirs: parent && parent !== remote ? [parent] : [], files: [{ local, remote, rel: win32.basename(local), size: st.size }] }
   }
   const dirs = [remote]
   const files: UploadItem[] = []
-  const walk = (dir: string) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
+  const walk = async (dir: string): Promise<void> => {
+    for (const e of await readdir(dir, { withFileTypes: true })) {
       const path = join(dir, e.name)
       const rel = relative(local, path)
       if (e.isDirectory()) {
         dirs.push(joinRemote(remote, rel))
-        walk(path)
-      } else if (e.isFile()) files.push({ local: path, remote: joinRemote(remote, rel), rel, size: statSync(path).size })
+        await walk(path)
+      } else if (e.isFile()) files.push({ local: path, remote: joinRemote(remote, rel), rel, size: (await stat(path)).size })
     }
   }
-  walk(local)
+  await walk(local)
   return { dirs, files }
 }
 
@@ -72,9 +72,9 @@ export class UploadJob {
   }
 
   async start(): Promise<UploadProgress> {
-    let plan: ReturnType<typeof collect>
+    let plan: Awaited<ReturnType<typeof collect>>
     try {
-      plan = collect(this.local, this.remote)
+      plan = await collect(this.local, this.remote)
     } catch (e) {
       return this.emit({ state: 'error', message: `개발PC 경로를 읽지 못했다: ${this.local} — ${(e as Error).message}` })
     }

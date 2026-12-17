@@ -44,6 +44,23 @@ test('폴더를 올리면 하위 파일·빈 폴더까지 같은 구조로 만�
   assert.ok(running.some((p) => p.current.endsWith('한글 파일.txt')), '지금 파일 이름')
 })
 
+test('폴더를 훑는 동안 다른 이벤트가 돈다 — start 직전에 건 setImmediate 가 mkdirs 호출 전에 실행된다', async () => {
+  let ticked = false
+  let tickedAtMkdirs: boolean | undefined
+  setImmediate(() => (ticked = true))
+  const r = await new UploadJob(src, join(root, 'remote-tick'), {
+    send: async () => {},
+    mkdirs: async () => {
+      tickedAtMkdirs = ticked
+    },
+    remove: async () => {},
+    abort: () => {},
+    onProgress: () => {}
+  }).start()
+  assert.equal(r.state, 'done', r.message)
+  assert.equal(tickedAtMkdirs, true)
+})
+
 test('파일 하나를 올리면 그 경로에 만든다', async () => {
   const progress: UploadProgress[] = []
   const dest = join(root, 'remote2', 'app.exe')
