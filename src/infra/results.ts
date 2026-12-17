@@ -30,6 +30,8 @@ export function makeRunId(ms: number): string {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
 }
 
+const RUN_ID = /^\d{8}-\d{6}$/
+
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_')
 
 export function defaultResultsRoot(env: Record<string, string | undefined>, home: string): string {
@@ -81,16 +83,25 @@ export class ResultStore {
 
   async list(limit = 100): Promise<RunRecord[]> {
     if (!existsSync(this.root)) return []
+    const pcs = (await readdir(this.root, { withFileTypes: true })).filter((e) => e.isDirectory())
+    const runs = (
+      await Promise.all(
+        pcs.map(async (pc) =>
+          (await readdir(join(this.root, pc.name), { withFileTypes: true }))
+            .filter((e) => e.isDirectory() && RUN_ID.test(e.name))
+            .map((e) => ({ runId: e.name, dir: join(this.root, pc.name, e.name) }))
+        )
+      )
+    )
+      .flat()
+      .sort((a, b) => b.runId.localeCompare(a.runId))
     const out: RunRecord[] = []
-    for (const pc of await readdir(this.root, { withFileTypes: true })) {
-      if (!pc.isDirectory()) continue
-      for (const run of await readdir(join(this.root, pc.name), { withFileTypes: true })) {
-        if (!run.isDirectory()) continue
-        const rec = await this.read(join(this.root, pc.name, run.name), false)
-        if (rec) out.push(rec)
-      }
+    for (const run of runs) {
+      if (out.length >= limit) break
+      const rec = await this.read(run.dir, false).catch(() => undefined)
+      if (rec) out.push(rec)
     }
-    return out.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)).slice(0, limit)
+    return out.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))
   }
 
   get(pcId: string, runId: string): Promise<RunRecord | undefined> {

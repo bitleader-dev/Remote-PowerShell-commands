@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultResultsRoot, makeRunId, ResultStore, type RunRecord } from './results'
@@ -42,6 +42,35 @@ test('목록은 시작 시각 내림차순이고 한 건을 다시 읽으면 출
   assert.deepEqual(list.map((r) => r.runId), ['20261124-100000', '20261124-090507'])
   const one = await store.get('test-pc-01', '20261124-090507')
   assert.equal(one?.steps[0].stdout, '출력')
+})
+
+test('손상된 run.json 이 있어도 나머지를 최신순으로 돌려준다', async () => {
+  const r = mkdtempSync(join(tmpdir(), 'remote-ps-results-bad-'))
+  try {
+    const s = new ResultStore(r)
+    await s.write(record('20261124-110000', 1000))
+    await s.write(record('20261124-130000', 3000))
+    const bad = join(r, 'test-pc-01', '20261124-120000')
+    mkdirSync(bad, { recursive: true })
+    writeFileSync(join(bad, 'run.json'), '{ 반쯤 쓴')
+    assert.deepEqual((await s.list()).map((x) => x.runId), ['20261124-130000', '20261124-110000'])
+  } finally {
+    rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+  }
+})
+
+test('limit 보다 많으면 최신 limit 건만, runId 가 아닌 폴더(fetched)는 건너뛴다', async () => {
+  const r = mkdtempSync(join(tmpdir(), 'remote-ps-results-limit-'))
+  try {
+    const s = new ResultStore(r)
+    for (const [i, id] of ['20261124-090000', '20261124-100000', '20261124-110000'].entries()) await s.write({ ...record(id, 1000 * (i + 1)), pcId: `pc-${i % 2}` })
+    mkdirSync(join(r, 'pc-0', 'fetched'), { recursive: true })
+    writeFileSync(join(r, 'pc-0', 'fetched', 'x.log'), 'log')
+    assert.deepEqual((await s.list(2)).map((x) => x.runId), ['20261124-110000', '20261124-100000'])
+    assert.deepEqual((await s.list()).map((x) => x.runId), ['20261124-110000', '20261124-100000', '20261124-090000'])
+  } finally {
+    rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+  }
 })
 
 test('기본 결과 폴더는 LOCALAPPDATA 가 없어도(Orca 워커 환경) 사용자 AppData\\Local 아래다', () => {
