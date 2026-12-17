@@ -822,6 +822,19 @@ test('seq 는 지우기·새 세션·2000줄 잘림 뒤에도 줄지 않고, con
   await worker.deactivate()
 })
 
+test('console.eval 출력이 커도 console.state 기록 글자 합이 2MB 이하이고 seq 는 더한 줄 수만큼 는다', async () => {
+  const chunks = Array.from({ length: 4 }, (_, i) => `${String(i).repeat(900_000)}\r\n`)
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ chunks }) })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.open', { pcId: PC })
+  await worker.request('console.eval', { pcId: PC, code: 'big' })
+  const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
+  assert.equal(s.seq, 6, '입력 1 + 조각 4 + 결과 1')
+  assert.ok(s.lines.reduce((n, l) => n + l.text.length, 0) <= 2_097_152, String(s.lines.reduce((n, l) => n + l.text.length, 0)))
+  assert.equal(s.lines.at(-1)?.text, 'out big')
+  await worker.deactivate()
+})
+
 test('console.evalUser 는 [사용자 세션] 입력 줄과 결과 줄을 기록하고, 연결이 끊기면 오류 줄을 남긴다', async () => {
   main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession() })
   const worker = await mountWorker(main, { host: consoleHost() })

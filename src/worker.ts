@@ -18,7 +18,19 @@ import {
   type DevSetupItem,
   type ServiceState
 } from './infra/devSetup'
-import { appendCapped, chunkLines, CONSOLE_MAX_HISTORY, errorLine, inputLine, onceResultLines, remoteResultLines, type ConsoleLine } from './domain/consoleLog'
+import {
+  appendCapped,
+  appendRecord,
+  chunkLines,
+  CONSOLE_MAX_CHARS,
+  CONSOLE_MAX_HISTORY,
+  CONSOLE_MAX_LINES,
+  errorLine,
+  inputLine,
+  onceResultLines,
+  remoteResultLines,
+  type ConsoleLine
+} from './domain/consoleLog'
 import { docOpenGate, splitRemote } from './domain/remoteFolder'
 import { viewCopyPath, writeViewCopy } from './infra/docView'
 import { writeHelpCopy } from './infra/helpDoc'
@@ -79,7 +91,6 @@ function isPluginFile(workspaceRoot: string, path: string): boolean {
   return !r.startsWith('..') && !isAbsolute(r)
 }
 
-const CONSOLE_MAX_LINES = 2000
 const historyKey = (pcId: string) => `consoleHistory:${pcId}`
 
 interface ConsoleLog {
@@ -530,7 +541,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
   function record(pcId: string, lines: ConsoleLine[], prompt?: string): void {
     const log = consoleLog(pcId)
-    consoleLogs.set(pcId, { lines: appendCapped(log.lines, lines, CONSOLE_MAX_LINES), prompt: prompt ?? log.prompt, seq: log.seq + lines.length })
+    consoleLogs.set(pcId, { lines: appendRecord(log.lines, lines, CONSOLE_MAX_LINES, CONSOLE_MAX_CHARS), prompt: prompt ?? log.prompt, seq: log.seq + lines.length })
   }
   function cacheHistory(pcId: string, list: Promise<string[]>): Promise<string[]> {
     histories.set(pcId, list)

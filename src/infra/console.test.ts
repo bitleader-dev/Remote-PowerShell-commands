@@ -2,6 +2,7 @@ import { assert, test } from 'orca/testing'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { CONSOLE_MAX_OUTPUT, OUTPUT_DROPPED } from '../domain/consoleLog'
 import { PsConsole } from './console'
 import { ConnectFailure } from './remote'
 
@@ -54,6 +55,16 @@ test('Write-Host 줄은 명령이 끝나기 전에 onOutput 으로 오고, 조�
   assert.ok(!host.text.includes('out-line'), '끝나기 전 조각에 뒤 출력이 섞이지 않는다')
   assert.ok(r.output.indexOf('host-line') >= 0 && r.output.indexOf('host-line') < r.output.indexOf('out-line'), r.output)
   assert.equal(chunks.map((c) => c.text).join(''), r.output)
+})
+
+test('1MB 넘는 출력 명령의 output 은 생략 표시 줄로 시작하고 뒤쪽 1MB 만 담으며 마지막 줄과 전체 길이를 담는다', async () => {
+  let streamed = 0
+  const r = await con.eval('1..150000 | ForEach-Object { "cap-line-$_" }', (text) => (streamed += text.length))
+  assert.ok(r.output.startsWith(OUTPUT_DROPPED), r.output.slice(0, 80))
+  assert.ok(r.output.length <= OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT, String(r.output.length))
+  assert.ok(r.output.trimEnd().endsWith('cap-line-150000'), r.output.slice(-80))
+  assert.equal(r.outputChars, streamed)
+  assert.ok(streamed > CONSOLE_MAX_OUTPUT, String(streamed))
 })
 
 test('경고·자세한 출력도 output 에 있다', async () => {

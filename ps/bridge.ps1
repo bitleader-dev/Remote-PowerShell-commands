@@ -618,18 +618,15 @@ function Op-ConsoleStart($a) {
     [void]$ps.AddCommand('Out-String').AddParameter('Stream').AddParameter('Width', 220)
     $c.Pipe = $ps
     $c.Out = New-Object 'System.Management.Automation.PSDataCollection[psobject]'
-    $c.Seen = 0
     $c.Stopped = $false
     $c.Async = $ps.BeginInvoke([System.Management.Automation.PSDataCollection[psobject]]$null, $c.Out)
     return @{ started = $true }
 }
 
 function Read-ConsoleOutput($c) {
-    $n = $c.Out.Count
-    $lines = for ($i = $c.Seen; $i -lt $n; $i++) { [string]$c.Out[$i] }
-    $c.Seen = $n
-    if ($n -eq 0 -or $null -eq $lines) { return '' }
-    return (@($lines) -join "`r`n") + "`r`n"
+    $items = $c.Out.ReadAll()
+    if ($items.Count -eq 0) { return '' }
+    return (@($items | ForEach-Object { [string]$_ }) -join "`r`n") + "`r`n"
 }
 
 function Op-ConsolePoll($a) {

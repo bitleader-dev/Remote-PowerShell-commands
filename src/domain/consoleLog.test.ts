@@ -1,5 +1,23 @@
 import { assert, test } from 'orca/testing'
-import { appendCapped, chunkLines, consolePrompt, errorLine, inputLine, onceResultLines, remoteResultLines, RUN_AS_TAG } from './consoleLog'
+import {
+  appendCapped,
+  appendRecord,
+  appendTail,
+  chunkLines,
+  CONSOLE_MAX_CHARS,
+  CONSOLE_MAX_LINES,
+  CONSOLE_MAX_OUTPUT,
+  consolePrompt,
+  EMPTY_TAIL,
+  errorLine,
+  inputLine,
+  onceResultLines,
+  OUTPUT_DROPPED,
+  remoteResultLines,
+  RUN_AS_TAG,
+  tailText,
+  type ConsoleLine
+} from './consoleLog'
 
 test('콘솔 프롬프트는 원격 세션 머리 [호스트]: 를 떼고 경로만 남긴다', () => {
   assert.equal(consolePrompt('[192.0.2.10]: PS C:\\Users\\tester\\Documents> '), 'PS C:\\Users\\tester\\Documents>')
@@ -50,6 +68,45 @@ test('실행 중 출력 조각은 끝 공백을 뗀 줄 하나가 되고, 공백
 
 test('오류 줄은 메시지를 er 로 담는다', () => {
   assert.deepEqual(errorLine('원격PC 연결이 끊겼다'), { text: '원격PC 연결이 끊겼다', cls: 'er' })
+})
+
+test('뒤쪽 유지 — 상한 안이면 그대로, 넘으면 표시 줄 + 뒤쪽 상한만큼, 여러 번 이어도 표시 줄은 하나', () => {
+  let t = appendTail(EMPTY_TAIL, 'abc', 5)
+  assert.deepEqual([tailText(t), t.total], ['abc', 3])
+  t = appendTail(t, 'defg', 5)
+  assert.deepEqual([tailText(t), t.total], [`${OUTPUT_DROPPED}cdefg`, 7])
+  t = appendTail(t, 'hi', 5)
+  assert.deepEqual([tailText(t), t.total], [`${OUTPUT_DROPPED}efghi`, 9])
+  assert.equal(tailText(t).split(OUTPUT_DROPPED).length, 2)
+  const big = appendTail(EMPTY_TAIL, 'x'.repeat(CONSOLE_MAX_OUTPUT + 10))
+  assert.equal(tailText(big).length, OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT)
+})
+
+test('기록 추가 — 줄 수·글자 합 상한 중 먼저 닿는 쪽으로 앞을 버리고, 한 줄은 뒤쪽 1MB 로 자르며 원본을 바꾸지 않는다', () => {
+  const line = (text: string): ConsoleLine => ({ text, cls: '' })
+  const base = [line('aa'), line('bb'), line('cc')]
+  assert.deepEqual(appendRecord(base, [line('dd')], 3, 100).map((l) => l.text), ['bb', 'cc', 'dd'])
+  assert.deepEqual(appendRecord(base, [line('dddd')], 10, 7).map((l) => l.text), ['cc', 'dddd'])
+  assert.deepEqual(base.map((l) => l.text), ['aa', 'bb', 'cc'])
+  const huge = appendRecord([], [line('y'.repeat(CONSOLE_MAX_OUTPUT * 3))], CONSOLE_MAX_LINES, CONSOLE_MAX_CHARS)
+  assert.equal(huge.length, 1)
+  assert.ok(huge[0].text.startsWith(OUTPUT_DROPPED))
+  assert.equal(huge[0].text.length, OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT)
+  const many = appendRecord([], Array.from({ length: 3 }, () => line('z'.repeat(CONSOLE_MAX_OUTPUT))), CONSOLE_MAX_LINES, CONSOLE_MAX_CHARS)
+  assert.ok(many.reduce((n, l) => n + l.text.length, 0) <= CONSOLE_MAX_CHARS)
+  assert.equal(many.length, 2)
+})
+
+test('결과 줄 — 출력이 잘렸고 흘려보낸 양이 1MB 를 넘어도 흘려보내지 않은 마지막 조각만 정확히 한 번 고른다', () => {
+  const streamed = 'x'.repeat(CONSOLE_MAX_OUTPUT + 500)
+  const t = appendTail(appendTail(EMPTY_TAIL, streamed), 'last-piece\r\n')
+  const r = { output: tailText(t), outputChars: t.total, error: '', stopped: false }
+  assert.deepEqual(remoteResultLines(r, streamed.length), [{ text: 'last-piece', cls: '' }])
+  assert.deepEqual(onceResultLines({ ...r, exitCode: 0 }, streamed.length), [
+    { text: 'last-piece', cls: '' },
+    { text: 'exit 0', cls: 'sy' }
+  ])
+  assert.deepEqual(remoteResultLines(r, t.total), [])
 })
 
 test('appendCapped 는 상한을 넘으면 앞에서 버리고 원본을 바꾸지 않는다', () => {

@@ -1,14 +1,16 @@
+import { appendTail, EMPTY_TAIL, tailText } from '../domain/consoleLog'
 import { PsBridge, type BridgeOptions } from './bridge'
 import { connectArgs, toConnectFailure, type TargetSpec } from './remote'
 
 export interface ConsoleResult {
   output: string
+  outputChars: number
   error: string
   prompt: string
   stopped: boolean
 }
 
-type PollReply = { state: 'running'; output: string } | ({ state: 'done' } & ConsoleResult)
+type PollReply = { state: 'running'; output: string } | { state: 'done'; output: string; error: string; prompt: string; stopped: boolean }
 
 export class PsConsole {
   private readonly bridge: PsBridge
@@ -38,16 +40,16 @@ export class PsConsole {
 
   async eval(code: string, onOutput?: (text: string) => void): Promise<ConsoleResult> {
     await this.bridge.request('console.start', { code })
-    let output = ''
+    let output = EMPTY_TAIL
     for (;;) {
       const r = await this.bridge.request<PollReply>('console.poll', {})
       if (r.output) {
-        output += r.output
+        output = appendTail(output, r.output)
         onOutput?.(r.output)
       }
       if (r.state === 'done') {
         this.prompt = r.prompt
-        return { output, error: r.error, prompt: r.prompt, stopped: r.stopped }
+        return { output: tailText(output), outputChars: output.total, error: r.error, prompt: r.prompt, stopped: r.stopped }
       }
       await new Promise((res) => setTimeout(res, this.pollMs))
     }
