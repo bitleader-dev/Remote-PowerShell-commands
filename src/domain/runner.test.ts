@@ -130,6 +130,59 @@ test('중지하면 실행 중 명령을 취소하고 cancelled', async () => {
   assert.deepEqual(exec.started, ['a'])
 })
 
+test('중지할 때 취소가 실패해도 cancelled 로 끝나고 취소 실패 메시지를 남긴다', async () => {
+  const { runner, exec } = setup(makeSet({}, [ps('a'), ps('b')]), { a: [running] })
+  exec.cancel = async () => {
+    throw new Error('연결이 끊겼다')
+  }
+  const p = runner.start()
+  await Promise.resolve()
+  runner.stop()
+  await p
+  assert.equal(runner.state.state, 'cancelled')
+  assert.equal(runner.state.steps[0].status, 'cancelled')
+  assert.ok(runner.state.steps[0].stderr.includes('연결이 끊겼다'), runner.state.steps[0].stderr)
+})
+
+test('시간 초과 취소가 실패해도 timeout 실패로 끝난다', async () => {
+  const { runner, exec } = setup(makeSet({}, [ps('a', { timeoutSec: 5 }), ps('b')]), { a: [running] })
+  exec.cancel = async () => {
+    throw new Error('연결이 끊겼다')
+  }
+  await runner.start()
+  assert.equal(runner.state.steps[0].status, 'failed')
+  assert.equal(runner.state.steps[0].reason, 'timeout')
+  assert.ok(runner.state.steps[0].stderr.includes('연결이 끊겼다'), runner.state.steps[0].stderr)
+  assert.equal(runner.state.state, 'stopped')
+})
+
+test('상태 읽기가 예외를 내면 error 실패로 끝나고 onError 대로 간다', async () => {
+  const { runner, exec } = setup(makeSet({ onError: 'continue' }, [ps('a'), ps('b')]), {})
+  const poll = exec.poll.bind(exec)
+  exec.poll = async (h) => {
+    if (h.id === 'a') throw new Error('브리지가 응답하지 않는다')
+    return poll(h)
+  }
+  await runner.start()
+  assert.equal(runner.state.steps[0].status, 'failed')
+  assert.equal(runner.state.steps[0].reason, 'error')
+  assert.ok(runner.state.steps[0].stderr.includes('브리지가 응답하지 않는다'))
+  assert.equal(runner.state.steps[1].status, 'passed')
+  assert.equal(runner.state.state, 'completed')
+})
+
+test('재부팅 대기가 예외를 내면 error 실패로 끝난다', async () => {
+  const { runner, exec } = setup(makeSet({}, [{ id: 'r', name: 'r', kind: 'reboot' }, ps('b')]), {})
+  exec.waitReboot = async () => {
+    throw new Error('부팅 시각을 읽지 못했다')
+  }
+  await runner.start()
+  assert.equal(runner.state.steps[0].status, 'failed')
+  assert.equal(runner.state.steps[0].reason, 'error')
+  assert.ok(runner.state.steps[0].stderr.includes('부팅 시각'))
+  assert.equal(runner.state.state, 'stopped')
+})
+
 test('타임아웃이 지나면 취소하고 timeout 실패', async () => {
   const { runner, exec } = setup(makeSet({}, [ps('a', { timeoutSec: 5 }), ps('b')]), { a: [running] })
   await runner.start()

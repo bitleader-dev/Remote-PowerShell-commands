@@ -137,16 +137,29 @@ export class Runner {
     return this.policy(cmd) === 'stop' ? 'halt' : 'next'
   }
 
+  private noteError(step: StepState, e: unknown): void {
+    step.stderr = [step.stderr, (e as Error).message].filter(Boolean).join('\n')
+  }
+
+  private async cancelNoting(step: StepState, handle: ExecHandle): Promise<void> {
+    try {
+      await this.executor.cancel(handle)
+    } catch (e) {
+      this.noteError(step, e)
+    }
+  }
+
   private async afterReboot(step: StepState, cmd: Command): Promise<StepOutcome> {
     step.status = 'rebooting'
     this.emit()
+    let back: boolean
     try {
       await this.executor.reboot()
+      back = await this.executor.waitReboot()
     } catch (e) {
-      step.stderr = [step.stderr, (e as Error).message].filter(Boolean).join('\n')
+      this.noteError(step, e)
       return this.fail(step, cmd, 'error')
     }
-    const back = await this.executor.waitReboot()
     if (!back) return this.fail(step, cmd, 'lost')
     step.rebooted = true
     step.status = 'passed'
@@ -173,12 +186,19 @@ export class Runner {
     const deadline = cmd.timeoutSec > 0 ? step.startedAt + cmd.timeoutSec * 1000 : Infinity
     for (;;) {
       if (this.stopRequested) {
-        await this.executor.cancel(handle)
+        await this.cancelNoting(step, handle)
         step.status = 'cancelled'
         step.endedAt = this.opts.now()
         return 'cancelled'
       }
-      const result = await this.executor.poll(handle)
+      let result: PollResult
+      try {
+        result = await this.executor.poll(handle)
+        if (result.state === 'lost' && !(await this.executor.waitReboot())) return this.fail(step, cmd, 'lost')
+      } catch (e) {
+        this.noteError(step, e)
+        return this.fail(step, cmd, 'error')
+      }
       if (result.state === 'done') {
         step.exitCode = result.exitCode
         step.stdout = result.stdout
@@ -193,12 +213,9 @@ export class Runner {
         this.emit()
         return 'next'
       }
-      if (result.state === 'lost') {
-        if (!(await this.executor.waitReboot())) return this.fail(step, cmd, 'lost')
-        continue
-      }
+      if (result.state === 'lost') continue
       if (this.opts.now() >= deadline) {
-        await this.executor.cancel(handle)
+        await this.cancelNoting(step, handle)
         return this.fail(step, cmd, 'timeout')
       }
       await this.opts.sleep(this.opts.pollMs)
