@@ -94,6 +94,76 @@ test('플러그인 파일(locked) 세트는 삭제 단추가 꺼져 있다', asy
   await view.unmount()
 })
 
+function sacHost(calls: { id: string; on: boolean }[], result: (on: boolean) => { smartAppControl: string; applied: boolean; message?: string }) {
+  const card = (id: string, smartAppControl: string, connected = true) => ({ id, name: id, host: id, user: 'tester', workDir: 'C:\\RemotePs', connected, running: false, smartAppControl })
+  let rows = [card('켬PC', 'on'), card('평가PC', 'eval'), card('끔PC', 'off'), card('미지원PC', 'unsupported'), card('실패PC', 'unknown'), card('대기PC', 'on', false)]
+  return mockHost({
+    requests: {
+      'pcs.list': () => rows,
+      'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'stopped' }),
+      'pcs.smartAppControl': (input: { id: string; on: boolean }) => {
+        calls.push(input)
+        const r = result(input.on)
+        rows = rows.map((p) => (p.id === input.id ? { ...p, smartAppControl: r.smartAppControl } : p))
+        return { ok: true, ...r }
+      }
+    }
+  })
+}
+
+const sacSwitch = (name: string) => ({ label: `${name} 스마트 앱 컨트롤 켜기` })
+
+test('켬·평가·끔인 연결된 PC 카드에만 스마트 앱 컨트롤 전환이 있고 켬·평가는 켜진 값이다 — 미지원·확인 실패·미연결 카드엔 없다', async () => {
+  const view = await mount(panel, { host: sacHost([], () => ({ smartAppControl: 'off', applied: true })) })
+  assert.deepEqual(
+    ['켬PC', '평가PC', '끔PC'].map((n) => view.valueOf(sacSwitch(n))),
+    [true, true, false]
+  )
+  for (const n of ['미지원PC', '실패PC', '대기PC']) assert.equal(view.find(sacSwitch(n)), null, n)
+  await view.unmount()
+})
+
+test('스마트 앱 컨트롤 끄기는 「끄기 확인」 을 눌러야 요청하고 「취소」 는 요청하지 않는다', async () => {
+  const calls: { id: string; on: boolean }[] = []
+  const view = await mount(panel, { host: sacHost(calls, (on) => ({ smartAppControl: on ? 'on' : 'off', applied: true })) })
+  await view.toggle(sacSwitch('평가PC'))
+  assert.ok(view.find({ text: /다시 켜지 못할 수 있다/ }))
+  assert.deepEqual(calls, [])
+  await view.press({ role: 'button', text: '취소' })
+  assert.ok(!view.find({ text: '끄기 확인' }))
+  assert.deepEqual(calls, [])
+  await view.toggle(sacSwitch('평가PC'))
+  await view.press({ role: 'button', text: '끄기 확인' })
+  assert.deepEqual(calls, [{ id: '평가PC', on: false }])
+  assert.ok(view.find({ text: '스마트 앱 컨트롤: 끔' }))
+  assert.equal(view.valueOf(sacSwitch('평가PC')), false)
+  await view.unmount()
+})
+
+test('스마트 앱 컨트롤 켜기는 확인 없이 바로 요청하고 적용되면 안내를 띄우지 않는다', async () => {
+  const calls: { id: string; on: boolean }[] = []
+  const view = await mount(panel, { host: sacHost(calls, (on) => ({ smartAppControl: on ? 'on' : 'off', applied: true })) })
+  await view.toggle(sacSwitch('끔PC'))
+  assert.deepEqual(calls, [{ id: '끔PC', on: true }])
+  assert.ok(!view.find({ text: '끄기 확인' }))
+  assert.ok(!view.find({ text: /재부팅/ }))
+  await view.unmount()
+})
+
+test('요청한 상태가 적용되지 않으면(applied:false) 워커 안내를 경고로 띄우고 배지는 실제 상태를 보인다', async () => {
+  const calls: { id: string; on: boolean }[] = []
+  const message = '요청한 상태가 바로 적용되지 않았다 — 재부팅 뒤 적용되거나, 이 Windows 빌드에서는 다시 켜지지 않을 수 있다'
+  const view = await mount(panel, { host: sacHost(calls, () => ({ smartAppControl: 'off', applied: false, message })) })
+  await view.toggle(sacSwitch('끔PC'))
+  const callout = view.find({ text: new RegExp(`끔PC: ${message}`) })
+  assert.ok(callout)
+  assert.equal(view.findAll({ text: '스마트 앱 컨트롤: 끔' }).length, 1)
+  assert.equal(view.valueOf(sacSwitch('끔PC')), false)
+  await view.unmount()
+})
+
 test('연결된 PC 카드(실행 중 포함)에 스마트 앱 컨트롤 배지가 보이고, 연결 안 된 PC 에는 없다', async () => {
   const view = await mount(panel, { host: hostWith([]) })
   assert.ok(view.find({ text: '스마트 앱 컨트롤: 켬' }), '테스트 1 켬')

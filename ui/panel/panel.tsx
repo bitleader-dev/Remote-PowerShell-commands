@@ -59,7 +59,9 @@ const editingId = atom<string | null>(null)
 const form = atom({ ...EMPTY_FORM })
 const defaultKeyPath = atom('')
 const confirmSet = atom<string | null>(null)
-const message = atom<{ tone: 'success' | 'danger' | 'neutral'; text: string } | null>(null)
+const confirmSacOff = atom<string | null>(null)
+const sacBusy = atom<string | null>(null)
+const message = atom<{ tone: 'success' | 'danger' | 'warning' | 'neutral'; text: string } | null>(null)
 
 const request = <T,>(name: string, input?: unknown) => plugin.request(name as never, input as never) as unknown as Promise<T>
 
@@ -163,6 +165,25 @@ async function toggleWinRm(on: boolean): Promise<void> {
   }
 }
 
+async function setSmartAppControl(pc: PcRow, on: boolean): Promise<void> {
+  set(confirmSacOff, null)
+  set(sacBusy, pc.id)
+  set(message, { tone: 'neutral', text: `${pc.name}: 스마트 앱 컨트롤을 ${on ? '켜는' : '끄는'} 중…` })
+  try {
+    const r = await request<{ ok: boolean; applied?: boolean; message?: string }>('pcs.smartAppControl', { id: pc.id, on })
+    if (!r.ok || !r.applied) set(message, { tone: r.ok ? 'warning' : 'danger', text: `${pc.name}: ${r.message ?? '바꾸지 못했다'}` })
+    else set(message, null)
+  } finally {
+    set(sacBusy, null)
+    await refresh()
+  }
+}
+
+function onSacSwitch(pc: PcRow, on: boolean): void {
+  if (on) void guarded(() => setSmartAppControl(pc, true))
+  else set(confirmSacOff, pc.id)
+}
+
 async function openSetupFolder(): Promise<void> {
   await request('setup.openFolder')
 }
@@ -254,7 +275,26 @@ function PcCard({ pc }: { pc: PcRow }) {
               {`스마트 앱 컨트롤: ${SAC_LABELS[pc.smartAppControl] ?? pc.smartAppControl}`}
             </Badge>
           ) : null}
+          {pc.connected && (pc.smartAppControl === 'on' || pc.smartAppControl === 'eval' || pc.smartAppControl === 'off') ? (
+            <Switch
+              label={`${pc.name} 스마트 앱 컨트롤 켜기`}
+              checked={pc.smartAppControl !== 'off' && read(confirmSacOff) !== pc.id}
+              disabled={pc.running || read(sacBusy) !== null}
+              onChange={(on) => onSacSwitch(pc, on)}
+            />
+          ) : null}
         </Row>
+        {read(confirmSacOff) === pc.id ? (
+          <Row gap="xs" align="center">
+            <Text size="xs" tone="warning">끄면 이 PC 에서 다시 켜지 못할 수 있다(Windows 빌드에 따라 재설치 필요)</Text>
+            <Button size="sm" variant="ghost" onPress={() => set(confirmSacOff, null)}>
+              취소
+            </Button>
+            <Button size="sm" tone="danger" onPress={() => guarded(() => setSmartAppControl(pc, false))}>
+              끄기 확인
+            </Button>
+          </Row>
+        ) : null}
         <Text muted size="xs">{`${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}</Text>
         {pc.devSetup?.length ? (
           <Row gap="xs" align="center">
