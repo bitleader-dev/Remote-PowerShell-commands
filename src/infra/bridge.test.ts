@@ -162,6 +162,23 @@ test('close 가 끝나지 않는 브리지를 강제로 끝낼 때 브리지가 
   assert.equal(alive(child as number), false)
 })
 
+test('띄울 수 없는 실행 파일(폴더 경로)로 요청하면 bridge_spawn 으로 바로 거부되고 다시 띄울 수 있는 상태다', async () => {
+  const broken = new PsBridge({ exe: 'pwsh', pwshPath: work })
+  const started = Date.now()
+  await assert.rejects(broken.request('ping', {}, 60_000), (e: unknown) => (e as { code?: string }).code === 'bridge_spawn')
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started}ms`)
+  assert.equal(broken.alive, false)
+})
+
+test('close 가 정상 종료로 끝나면 강제 종료 타이머를 남기지 않는다', async () => {
+  const b = new PsBridge()
+  await b.request('ping', {})
+  const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length
+  const before = timers()
+  await b.close()
+  assert.equal(timers(), before)
+})
+
 test('알 수 없는 연산은 unknown_op 오류', async () => {
   await assert.rejects(bridge.request('no.such.op', {}), (e: Error & { code?: string }) => e.code === 'unknown_op')
 })

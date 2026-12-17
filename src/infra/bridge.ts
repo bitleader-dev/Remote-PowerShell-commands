@@ -97,17 +97,28 @@ export class PsBridge {
     proc.stderr.setEncoding('utf8')
     createInterface({ input: proc.stdout }).on('line', (line) => this.onLine(line))
     createInterface({ input: proc.stderr }).on('line', (line) => this.log(`[bridge stderr] ${line}`))
+    proc.stdin.on('error', (e) => this.log(`[bridge] stdin ${e.message}`))
+    proc.on('error', (e) => {
+      this.log(`[bridge] ${e.message}`)
+      if (proc.pid !== undefined) return
+      if (this.proc === proc) this.proc = null
+      this.rejectPending(new BridgeError('bridge_spawn', `브리지 프로세스를 띄우지 못했다: ${e.message}`))
+    })
     proc.on('exit', (code) => {
       this.log(`[bridge] exited ${code}`)
-      this.proc = null
-      for (const [id, p] of this.pending) {
-        if (p.timer) clearTimeout(p.timer)
-        p.reject(new BridgeError('bridge_exit', `브리지 프로세스가 끝났다(exit ${code})`))
-        this.pending.delete(id)
-      }
+      if (this.proc === proc) this.proc = null
+      this.rejectPending(new BridgeError('bridge_exit', `브리지 프로세스가 끝났다(exit ${code})`))
     })
     this.proc = proc
     return proc
+  }
+
+  private rejectPending(error: BridgeError): void {
+    for (const [id, p] of this.pending) {
+      if (p.timer) clearTimeout(p.timer)
+      p.reject(error)
+      this.pending.delete(id)
+    }
   }
 
   private onLine(line: string): void {
@@ -164,11 +175,14 @@ export class PsBridge {
     const proc = this.proc
     if (!proc) return
     await new Promise<void>((resolve) => {
-      proc.once('exit', () => resolve())
-      proc.stdin.end()
-      setTimeout(() => {
+      const force = setTimeout(() => {
         if (this.proc === proc) void this.kill()
       }, 3000)
+      proc.once('exit', () => {
+        clearTimeout(force)
+        resolve()
+      })
+      proc.stdin.end()
     })
   }
 }
