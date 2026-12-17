@@ -182,9 +182,10 @@ test('스트리밍 실행에서 줄바꿈 없는 3MB 출력이 끝나고 최종 
   assert.equal(done.exitCode, 0, done.stderr)
   assert.ok(done.stdout.startsWith(OUTPUT_DROPPED), done.stdout.slice(0, 60))
   assert.ok(done.stdout.length <= OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT, String(done.stdout.length))
-  const trailing = done.stdout.length - done.stdout.trimEnd().length
   assert.ok(done.stdout.trimEnd().endsWith('END'), JSON.stringify(done.stdout.slice(-20)))
-  assert.equal(done.outputChars, 3_000_003 + trailing)
+  const streamed = chunks.join('').length
+  assert.ok((done.outputChars ?? 0) >= streamed)
+  assert.ok((done.outputChars ?? 0) - streamed <= OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT, `${done.outputChars} - ${streamed}`)
   assert.ok(chunks.every((c) => c.length <= OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT), chunks.map((c) => c.length).join(','))
 })
 

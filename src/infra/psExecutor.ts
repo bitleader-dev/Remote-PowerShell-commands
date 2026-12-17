@@ -100,11 +100,10 @@ export class PsExecutor implements Executor {
       const seen = this.streamed.get(h.id) ?? { next: 0, tail: EMPTY_TAIL }
       const r = await this.bridge.request<PollResult & { next?: number; skipped?: number }>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task, from: seen.next, window: CONSOLE_MAX_OUTPUT })
       if (r.state === 'lost') return r
-      const chunk = r.stdout ?? ''
-      const skipped = r.skipped ?? 0
-      const tail = appendTail({ ...seen.tail, total: seen.tail.total + skipped }, chunk)
+      const piece = (r.skipped ?? 0) > 0 ? OUTPUT_DROPPED + (r.stdout ?? '') : (r.stdout ?? '')
+      const tail = appendTail(seen.tail, piece)
       this.streamed.set(h.id, { next: r.next ?? seen.next, tail })
-      if (r.state === 'running') return { state: 'running', stdout: skipped > 0 ? OUTPUT_DROPPED + chunk : chunk }
+      if (r.state === 'running') return { state: 'running', stdout: piece }
       this.streamed.delete(h.id)
       return { state: 'done', exitCode: r.exitCode, stdout: tailText(tail), outputChars: tail.total, stderr: r.stderr, ...(r.account ? { account: r.account } : {}) }
     } catch (e) {
