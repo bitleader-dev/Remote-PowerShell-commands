@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { parseSet, serializeSet } from '../../src/domain/commandSet'
-import { addHistory, buildModel, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
+import { addHistory, buildModel, singleFlight,filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, sortEntries, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, targetGate, TIMEOUT_INPUT_ERROR, uploadStatus, withRemoteDirInput, type RunSnapshot } from './view'
 
 test('원격 작업 폴더 입력을 비우면 세트에서 remoteDir 키가 빠지고, 값을 넣으면 앞뒤 공백 없이 그 값이 된다', () => {
   const r = parseSet(JSON.stringify({ version: 1, name: 's', remoteDir: 'E:\\Old', commands: [] }))
@@ -270,4 +270,23 @@ test('restoreView 는 등록 폴더가 이 세트에 있을 때만(대소문자�
 test('restoreView 는 파일 경로를 저장한 PC 와 상단 PC 가 같을 때만 돌려준다', () => {
   assert.equal(restoreView(JSON.stringify({ filesPath: 'C:\\RemotePs\\out', filesPc: 'pc-1' }), viewCtx).filesPath, 'C:\\RemotePs\\out')
   assert.equal(restoreView(JSON.stringify({ filesPath: 'C:\\RemotePs\\out', filesPc: 'pc-2' }), viewCtx).filesPath, '')
+})
+
+test('겹침 방지 — 앞 호출이 끝나기 전 두 번 더 불러도 한 번만 돌고, 끝난 뒤에는 다시 돈다', async () => {
+  let runs = 0
+  let release = () => {}
+  const run = singleFlight(async () => {
+    runs++
+    await new Promise<void>((r) => (release = r))
+  })
+  const first = run()
+  await run()
+  await run()
+  assert.equal(runs, 1)
+  release()
+  await first
+  const second = run()
+  assert.equal(runs, 2)
+  release()
+  await second
 })

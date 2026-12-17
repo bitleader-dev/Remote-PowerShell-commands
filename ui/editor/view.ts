@@ -167,6 +167,19 @@ export function runAsOf(value: string): RunAs {
   return isRunAs(value) ? value : 'remote'
 }
 
+export function singleFlight(fn: () => Promise<void>): () => Promise<void> {
+  let busy = false
+  return async () => {
+    if (busy) return
+    busy = true
+    try {
+      await fn()
+    } finally {
+      busy = false
+    }
+  }
+}
+
 export function addHistory(list: readonly string[], code: string): string[] {
   return appendCapped(list, [code], CONSOLE_MAX_HISTORY)
 }

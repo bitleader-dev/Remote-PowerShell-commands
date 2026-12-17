@@ -177,7 +177,7 @@ async function streamToEnd(script: string): Promise<{ chunks: string[]; done: Ex
   throw new Error('120초 안에 끝나지 않음')
 }
 
-test('스트리밍 실행에서 줄바꿈 없는 3MB 출력이 끝나고 최종 stdout 이 표시 줄 + 1MB 이하이며 끝 글자와 전체 길이를 담는다', async () => {
+test('스트리밍 실행에서 줄바꿈 없는 3MB 출력이 끝나고 최종 stdout 이 표시 줄 + 상한(15만 자) 이하이며 끝 글자와 전체 길이를 담는다', async () => {
   const { chunks, done } = await streamToEnd("[Console]::Out.Write('q' * 3000000); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1500; [Console]::Out.Write('END')")
   assert.equal(done.exitCode, 0, done.stderr)
   assert.ok(done.stdout.startsWith(OUTPUT_DROPPED), done.stdout.slice(0, 60))

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Command } from './domain/commandSet'
-import { appendTail, EMPTY_TAIL, tailText } from './domain/consoleLog'
+import { appendTail, CONSOLE_MAX_CHARS, EMPTY_TAIL, tailText } from './domain/consoleLog'
 import type { ExecHandle, Executor, PollResult } from './domain/runner'
 import type { PcSession } from './infra/sessions'
 import { ConnectFailure } from './infra/remote'
@@ -589,7 +589,8 @@ function fakeConsoleSession(
         opts.evalEntered?.()
         await opts.evalGate
         if (opts.evalError) throw new Error(opts.evalError)
-        return { output: `${(opts.chunks ?? []).join('')}out ${code}\r\n`, error: '', prompt: '[pc]: PS C:\\Work> ', stopped: false }
+        const tail = [...(opts.chunks ?? []), `out ${code}\r\n`].reduce((t, c) => appendTail(t, c), EMPTY_TAIL)
+        return { output: tailText(tail), outputChars: tail.total, error: '', prompt: '[pc]: PS C:\\Work> ', stopped: false }
       },
       opened: () => prompt !== '',
       interrupt: async () => {},
@@ -826,7 +827,7 @@ test('seq 는 지우기·새 세션·2000줄 잘림 뒤에도 줄지 않고, con
   await worker.deactivate()
 })
 
-test('console.eval 출력이 커도 console.state 기록 글자 합이 2MB 이하이고 seq 는 더한 줄 수만큼 는다', async () => {
+test('console.eval 출력이 커도 console.state 기록 글자 합이 상한(30만 자) 이하이고 seq 는 더한 줄 수만큼 는다', async () => {
   const chunks = Array.from({ length: 4 }, (_, i) => `${String(i).repeat(900_000)}\r\n`)
   main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ chunks }) })
   const worker = await mountWorker(main, { host: consoleHost() })
@@ -834,12 +835,29 @@ test('console.eval 출력이 커도 console.state 기록 글자 합이 2MB 이�
   await worker.request('console.eval', { pcId: PC, code: 'big' })
   const s = (await worker.request('console.state', { pcId: PC })) as ConsoleState
   assert.equal(s.seq, 6, '입력 1 + 조각 4 + 결과 1')
-  assert.ok(s.lines.reduce((n, l) => n + l.text.length, 0) <= 2_097_152, String(s.lines.reduce((n, l) => n + l.text.length, 0)))
+  assert.ok(s.lines.reduce((n, l) => n + l.text.length, 0) <= CONSOLE_MAX_CHARS, String(s.lines.reduce((n, l) => n + l.text.length, 0)))
   assert.equal(s.lines.at(-1)?.text, 'out big')
   await worker.deactivate()
 })
 
-test('console.evalUser 가 1MB 넘게 흘려보낸 뒤 끝난 응답에만 있는 마지막 조각이 기록에 정확히 한 번 있다', async () => {
+test('한글 출력이 커도 console.eval·console.state·console.tail 응답은 Orca 응답 한도 1 MiB 안이다', async () => {
+  const chunks = Array.from({ length: 4 }, () => `${'가'.repeat(400_000)}\r\n`)
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, resultsRoot: async () => results, openSession: async () => fakeConsoleSession({ chunks }) })
+  const worker = await mountWorker(main, { host: consoleHost() })
+  await worker.request('console.open', { pcId: PC })
+  const bytes = (v: unknown) => Buffer.byteLength(JSON.stringify(v), 'utf8')
+  const r = await worker.request('console.eval', { pcId: PC, code: 'big' })
+  const s = await worker.request('console.state', { pcId: PC })
+  const tl = await worker.request('console.tail', { pcId: PC, after: 0 })
+  assert.deepEqual(
+    [bytes(r), bytes(s), bytes(tl)].map((n) => n < 1_048_576),
+    [true, true, true],
+    [bytes(r), bytes(s), bytes(tl)].join(',')
+  )
+  await worker.deactivate()
+})
+
+test('console.evalUser 가 상한을 넘게 흘려보낸 뒤 끝난 응답에만 있는 마지막 조각이 기록에 정확히 한 번 있다', async () => {
   const chunk = 'x'.repeat(1_500_000)
   main.configure({
     now: () => (t += 1),

@@ -2,8 +2,8 @@ import { addCommand, addFolder, effectiveRemoteDir, moveCommand, removeCommand, 
 import { docOpenGate, joinRemote, parentWithin } from '../../src/domain/remoteFolder'
 import { css } from './style'
 import { editSet, startSync, type SetSession } from './sync'
-import { consolePrompt, type ConsoleLine } from '../../src/domain/consoleLog'
-import { addHistory, buildModel, esc, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type LogSource, type SacEvent, type Tab, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
+import { CONSOLE_MAX_CHARS, CONSOLE_MAX_LINES, consolePrompt, frontDrop, type ConsoleLine } from '../../src/domain/consoleLog'
+import { addHistory, buildModel, esc, singleFlight, filterRunLines, folderAddStep, folderPathAfterPcChange, formatClock, formatDuration, ownsRun, parseTimeoutInput, pickPcId, restoreView, rightPaneRows, RUN_AS_VIEW, runAsOf, sacStep, sacWarningCard, sortEntries, targetGate, type LogSource, type SacEvent, type Tab, uploadStatus, withRemoteDirInput, type RunLine, type RunSnapshot, type UploadSnapshot } from './view'
 
 interface PcRow {
   id: string
@@ -677,7 +677,7 @@ let logTimer: ReturnType<typeof setInterval> | undefined
 
 function restartLogPolling(): void {
   if (logTimer) clearInterval(logTimer)
-  logTimer = setInterval(() => void pollLog(), 1500)
+  logTimer = setInterval(() => void pollLogOnce(), 1500)
 }
 
 async function readLive(dir: string, no: number): Promise<void> {
@@ -704,7 +704,7 @@ async function pollLog(): Promise<void> {
     if (state.logSource === 'file' && state.logPath) {
       const r = await request<{ lines: string[] }>('logs.read', { pcId: state.pcId, path: state.logPath })
       if (r.lines.length) {
-        for (const line of r.lines) state.logLines.push({ text: line, cls: classify(line) })
+        for (const line of r.lines) pushLog(line, classify(line))
         renderLog()
       }
     }
@@ -719,7 +719,7 @@ async function pollLog(): Promise<void> {
       const fresh = events.filter((e) => e.time > state.eventsSince).sort((a, b) => a.time - b.time)
       if (fresh.length) {
         state.eventsSince = fresh[fresh.length - 1].time
-        for (const e of fresh) state.logLines.push({ text: `${formatClock(e.time)} [${e.level}] ${e.provider} ${e.id}: ${e.message.split(/\r?\n/)[0]}`, cls: classify(e.level) })
+        for (const e of fresh) pushLog(`${formatClock(e.time)} [${e.level}] ${e.provider} ${e.id}: ${e.message.split(/\r?\n/)[0]}`, classify(e.level))
         renderLog()
       }
     }
@@ -728,17 +728,36 @@ async function pollLog(): Promise<void> {
   }
 }
 
+const pollLogOnce = singleFlight(pollLog)
+
+function pushLog(text: string, cls: string): void {
+  state.logLines.push({ text, cls })
+  if (state.logLines.length > 5000) state.logLines.splice(0, 1000)
+}
+
 function term(text: string, cls = ''): void {
-  const el = $('#term')
-  const span = document.createElement('span')
-  if (cls) span.className = cls
-  span.textContent = text.endsWith('\n') ? text : text + '\n'
-  el.append(span)
-  el.scrollTop = el.scrollHeight
+  termLines([{ text, cls: cls as ConsoleLine['cls'] }])
 }
 
 function termLines(lines: ConsoleLine[]): void {
-  for (const l of lines) term(l.text, l.cls)
+  if (!lines.length) return
+  const el = $('#term')
+  const frag = document.createDocumentFragment()
+  for (const l of lines) {
+    const span = document.createElement('span')
+    if (l.cls) span.className = l.cls
+    span.textContent = l.text.endsWith('\n') ? l.text : l.text + '\n'
+    frag.append(span)
+  }
+  el.append(frag)
+  const spans = [...el.children]
+  const drop = frontDrop(
+    spans.map((s) => s.textContent?.length ?? 0),
+    CONSOLE_MAX_LINES,
+    CONSOLE_MAX_CHARS
+  )
+  for (const s of spans.slice(0, drop)) s.remove()
+  el.scrollTop = el.scrollHeight
 }
 
 type ConsoleTail = { lines: ConsoleLine[]; seq: number; running: boolean; prompt: string }

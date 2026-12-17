@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import type { Command } from '../domain/commandSet'
-import { appendTail, EMPTY_TAIL, OUTPUT_DROPPED, tailText, type OutputTail } from '../domain/consoleLog'
+import { appendTail, CONSOLE_MAX_OUTPUT, EMPTY_TAIL, OUTPUT_DROPPED, tailText, type OutputTail } from '../domain/consoleLog'
 import type { ExecHandle, Executor, PollResult } from '../domain/runner'
 import { describeSnapshot, type DeviceSnapshot } from '../domain/snapshot'
 import type { PsBridge } from './bridge'
@@ -98,7 +98,7 @@ export class PsExecutor implements Executor {
     try {
       if (!this.opts.streamOutput) return await this.bridge.request<PollResult>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task })
       const seen = this.streamed.get(h.id) ?? { next: 0, tail: EMPTY_TAIL }
-      const r = await this.bridge.request<PollResult & { next?: number; skipped?: number }>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task, from: seen.next })
+      const r = await this.bridge.request<PollResult & { next?: number; skipped?: number }>('exec.poll', { dir: s.dir, pid: s.pid, task: s.task, from: seen.next, window: CONSOLE_MAX_OUTPUT })
       if (r.state === 'lost') return r
       const chunk = r.stdout ?? ''
       const skipped = r.skipped ?? 0

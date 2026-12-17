@@ -264,7 +264,7 @@ function Op-ExecPoll($a) {
         if ($from -lt 0) { return @{ state = 'running' } }
         $s = Read-From (Join-Path $dir 'out.txt') $from $false
         return @{ state = 'running'; stdout = $s.text; next = $s.next; skipped = $s.skipped }
-    } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task, $from, 1048576)
+    } @([string]$a.dir, [int]$a.pid, $max, [string]$a.task, $from, $(if ($a.window) { [long]$a.window } else { 1048576 }))
 }
 
 function Op-ExecCancel($a) {

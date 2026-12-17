@@ -50,10 +50,10 @@ export function errorLine(message: string): ConsoleLine {
 }
 
 export const CONSOLE_MAX_HISTORY = 100
-export const CONSOLE_MAX_OUTPUT = 1_048_576
-export const CONSOLE_MAX_CHARS = 2_097_152
+export const CONSOLE_MAX_OUTPUT = 150_000
+export const CONSOLE_MAX_CHARS = 300_000
 export const CONSOLE_MAX_LINES = 2000
-export const OUTPUT_DROPPED = '… 앞부분 생략(뒤 1MB만 남김)\n'
+export const OUTPUT_DROPPED = '… 앞부분 생략(뒤 15만 자만 남김)\n'
 
 export interface OutputTail {
   kept: string
@@ -71,13 +71,17 @@ export function tailText(t: OutputTail): string {
   return t.total > t.kept.length ? OUTPUT_DROPPED + t.kept : t.kept
 }
 
+export function frontDrop(lengths: readonly number[], maxLines: number, maxChars: number): number {
+  let chars = lengths.reduce((n, len) => n + len, 0)
+  let drop = Math.max(0, lengths.length - maxLines)
+  for (let i = 0; i < drop; i++) chars -= lengths[i]
+  while (chars > maxChars && drop < lengths.length - 1) chars -= lengths[drop++]
+  return drop
+}
+
 export function appendRecord(list: readonly ConsoleLine[], add: readonly ConsoleLine[], maxLines: number, maxChars: number): ConsoleLine[] {
   const all = [...list, ...add.map((l) => ({ ...l, text: tailText(appendTail(EMPTY_TAIL, l.text)) }))]
-  let chars = all.reduce((n, l) => n + l.text.length, 0)
-  let drop = Math.max(0, all.length - maxLines)
-  for (let i = 0; i < drop; i++) chars -= all[i].text.length
-  while (chars > maxChars && drop < all.length - 1) chars -= all[drop++].text.length
-  return all.slice(drop)
+  return all.slice(frontDrop(all.map((l) => l.text.length), maxLines, maxChars))
 }
 
 export function appendCapped<T>(list: readonly T[], add: readonly T[], max: number): T[] {

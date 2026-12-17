@@ -82,7 +82,7 @@ test('뒤쪽 유지 — 상한 안이면 그대로, 넘으면 표시 줄 + 뒤�
   assert.equal(tailText(big).length, OUTPUT_DROPPED.length + CONSOLE_MAX_OUTPUT)
 })
 
-test('기록 추가 — 줄 수·글자 합 상한 중 먼저 닿는 쪽으로 앞을 버리고, 한 줄은 뒤쪽 1MB 로 자르며 원본을 바꾸지 않는다', () => {
+test('기록 추가 — 줄 수·글자 합 상한 중 먼저 닿는 쪽으로 앞을 버리고, 한 줄은 뒤쪽 상한(15만 자)으로 자르며 원본을 바꾸지 않는다', () => {
   const line = (text: string): ConsoleLine => ({ text, cls: '' })
   const base = [line('aa'), line('bb'), line('cc')]
   assert.deepEqual(appendRecord(base, [line('dd')], 3, 100).map((l) => l.text), ['bb', 'cc', 'dd'])
@@ -97,7 +97,7 @@ test('기록 추가 — 줄 수·글자 합 상한 중 먼저 닿는 쪽으로 �
   assert.equal(many.length, 2)
 })
 
-test('결과 줄 — 출력이 잘렸고 흘려보낸 양이 1MB 를 넘어도 흘려보내지 않은 마지막 조각만 정확히 한 번 고른다', () => {
+test('결과 줄 — 출력이 잘렸고 흘려보낸 양이 상한을 넘어도 흘려보내지 않은 마지막 조각만 정확히 한 번 고른다', () => {
   const streamed = 'x'.repeat(CONSOLE_MAX_OUTPUT + 500)
   const t = appendTail(appendTail(EMPTY_TAIL, streamed), 'last-piece\r\n')
   const r = { output: tailText(t), outputChars: t.total, error: '', stopped: false }

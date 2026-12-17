@@ -57,7 +57,7 @@ test('Write-Host 줄은 명령이 끝나기 전에 onOutput 으로 오고, 조�
   assert.equal(chunks.map((c) => c.text).join(''), r.output)
 })
 
-test('1MB 넘는 출력 명령의 output 은 생략 표시 줄로 시작하고 뒤쪽 1MB 만 담으며 마지막 줄과 전체 길이를 담는다', async () => {
+test('상한(15만 자) 넘는 출력 명령의 output 은 생략 표시 줄로 시작하고 뒤쪽 상한만큼만 담으며 마지막 줄과 전체 길이를 담는다', async () => {
   let streamed = 0
   const r = await con.eval('1..150000 | ForEach-Object { "cap-line-$_" }', (text) => (streamed += text.length))
   assert.ok(r.output.startsWith(OUTPUT_DROPPED), r.output.slice(0, 80))
