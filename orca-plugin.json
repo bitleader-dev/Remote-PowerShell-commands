@@ -48,7 +48,7 @@
       {
         "id": "remote-ps-status",
         "text": "원격 명령 대기",
-        "icon": "activity",
+        "icon": "terminal",
         "tooltip": "Remote PowerShell Commands 진행 상태"
       }
     ],
