@@ -84,12 +84,23 @@ test('PC 연결이 새로 열리거나 버려지면 pcs.changed 를 보낸다', 
   const worker = await mountWorker(main, { host: mockHost() })
   const changed = () => worker.posts.filter((p) => p.event === 'pcs.changed').map((p) => (p.payload as { pcId: string }).pcId)
   const pc = (await worker.request('pcs.add', { pc: { name: '연결 알림', host: 'notify-pc', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\k' } })) as { id: string }
+  const afterAdd = changed().length
   await worker.request('logs.read', { pcId: pc.id, path: 'C:\\x.log' })
-  assert.deepEqual(changed(), [pc.id])
+  assert.deepEqual(changed().slice(afterAdd), [pc.id])
   await worker.request('logs.read', { pcId: pc.id, path: 'C:\\x.log' })
+  assert.deepEqual(changed().slice(afterAdd), [pc.id])
+  await worker.deactivate()
+})
+
+test('연결이 없는 PC 를 추가·수정·삭제해도 pcs.changed 를 보내 패널이 목록을 다시 읽는다', async () => {
+  const worker = await mountWorker(main, { host: mockHost() })
+  const changed = () => worker.posts.filter((p) => p.event === 'pcs.changed').map((p) => (p.payload as { pcId: string }).pcId)
+  const pc = (await worker.request('pcs.add', { pc: { name: 'CLI 추가', host: 'cli-pc', user: 'tester', workDir: 'C:\\RemotePs', transport: 'ssh', keyPath: 'C:\\k' } })) as { id: string }
   assert.deepEqual(changed(), [pc.id])
-  await worker.request('pcs.remove', { id: pc.id })
+  await worker.request('pcs.update', { id: pc.id, patch: { name: 'CLI 수정' } })
   assert.deepEqual(changed(), [pc.id, pc.id])
+  await worker.request('pcs.remove', { id: pc.id })
+  assert.deepEqual(changed(), [pc.id, pc.id, pc.id])
   await worker.deactivate()
 })
 

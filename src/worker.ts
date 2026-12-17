@@ -364,11 +364,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     deps.openFolder(path)
     return { ok: true, path }
   })
-  orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password?: string }) => pcs.add(pc, password ?? ''))
+  orca.panels.handle('pcs.add', async ({ pc, password }: { pc: PcInput; password?: string }) => {
+    const added = await pcs.add(pc, password ?? '')
+    orca.panels.post('pcs.changed', { pcId: added.id })
+    return added
+  })
   orca.panels.handle('pcs.update', async ({ id, patch, password }: { id: string; patch: Partial<PcInput>; password?: string }) => {
     requireNotBusy(id, 'PC 를 수정')
     await dropSession(id)
-    return pcs.update(id, patch, password)
+    const updated = await pcs.update(id, patch, password)
+    orca.panels.post('pcs.changed', { pcId: id })
+    return updated
   })
   orca.panels.handle('pcs.remove', async ({ id }: { id: string }) => {
     requireNotBusy(id, 'PC 를 삭제')
@@ -376,6 +382,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     await pcs.remove(id)
     consoleLogs.delete(id)
     await forget(id)
+    orca.panels.post('pcs.changed', { pcId: id })
     return { ok: true }
   })
   orca.panels.handle('pcs.connectAll', async () =>
