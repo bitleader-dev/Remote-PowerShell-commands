@@ -1,4 +1,4 @@
-import { assert, mockHost, mount, test } from 'orca/testing'
+import { assert, mockHost, mount, test, type TestElement } from 'orca/testing'
 import * as panel from './panel'
 
 function hostWith(calls: { name: string; input: unknown }[]) {
@@ -113,39 +113,112 @@ function sacHost(calls: { id: string; on: boolean }[], result: (on: boolean) => 
   })
 }
 
-const sacSwitch = (name: string) => ({ label: `${name} 스마트 앱 컨트롤 켜기` })
+const SAC_SWITCH = { label: /^스마트 앱 컨트롤: / }
+const SAC_CARDS = ['켬PC', '평가PC', '끔PC']
+const sacSwitch = (view: { findAll(q: object): TestElement[] }, name: string) => {
+  const el = view.findAll(SAC_SWITCH)[SAC_CARDS.indexOf(name)]
+  if (!el) throw new Error(`${name} 토글 없음`)
+  return el
+}
 
-test('켬·평가·끔인 연결된 PC 카드에만 스마트 앱 컨트롤 전환이 있고 켬·평가는 켜진 값이다 — 미지원·확인 실패·미연결 카드엔 없다', async () => {
+test('켬·평가·끔인 연결된 PC 카드에만 「스마트 앱 컨트롤: <상태>」 토글이 있고 켬·평가는 켜진 값이다 — 「켜기」 문구는 없고 미지원·확인 실패는 배지, 미연결은 없음', async () => {
   const view = await mount(panel, { host: sacHost([], () => ({ smartAppControl: 'off', applied: true })) })
+  const switches = view.findAll(SAC_SWITCH)
   assert.deepEqual(
-    ['켬PC', '평가PC', '끔PC'].map((n) => view.valueOf(sacSwitch(n))),
-    [true, true, false]
+    switches.map((s) => [s.label, view.valueOf(s)]),
+    [
+      ['스마트 앱 컨트롤: 켬', true],
+      ['스마트 앱 컨트롤: 평가', true],
+      ['스마트 앱 컨트롤: 끔', false]
+    ]
   )
-  for (const n of ['미지원PC', '실패PC', '대기PC']) assert.equal(view.find(sacSwitch(n)), null, n)
+  assert.equal(view.findAll({ label: /켜기/ }).length, 0)
+  assert.equal(view.findAll({ text: /스마트 앱 컨트롤 켜기/ }).length, 0)
+  assert.ok(view.find({ text: '스마트 앱 컨트롤: 미지원' }))
+  assert.ok(view.find({ text: '스마트 앱 컨트롤: 확인 실패' }))
+  await view.unmount()
+})
+
+test('상태가 같은 PC 둘이 있어도 카드 순서의 n번째 토글이 그 PC 요청을 보낸다', async () => {
+  const calls: { id: string; on: boolean }[] = []
+  const card = (id: string) => ({ id, name: id, host: id, user: 'tester', workDir: 'C:\\RemotePs', connected: true, running: false, smartAppControl: 'off' })
+  const host = mockHost({
+    requests: {
+      'pcs.list': () => [card('가PC'), card('나PC')],
+      'sets.list': () => ({ workspaceId: 'ws1', root: 'D:\\ws', files: [] }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' }),
+      'dev.winrmState': () => ({ winrm: 'stopped' }),
+      'pcs.smartAppControl': (input: { id: string; on: boolean }) => {
+        calls.push(input)
+        return { ok: true, smartAppControl: 'on', applied: true }
+      }
+    }
+  })
+  const view = await mount(panel, { host })
+  const switches = view.findAll(SAC_SWITCH)
+  assert.deepEqual(switches.map((s) => s.label), ['스마트 앱 컨트롤: 끔', '스마트 앱 컨트롤: 끔'])
+  await view.toggle(switches[1])
+  assert.deepEqual(calls, [{ id: '나PC', on: true }])
+  await view.unmount()
+})
+
+test('PC 카드의 연결 정보는 「SSH · 호스트」·사용자·작업 폴더가 각각 따로 줄이다', async () => {
+  const view = await mount(panel, { host: hostWith([]) })
+  assert.ok(view.find({ text: 'SSH · ssh-pc-03' }))
+  assert.ok(view.find({ text: 'WinRM · test-pc-01' }))
+  assert.equal(view.findAll({ text: /·\s*tester\s*·/ }).length, 0)
+  assert.ok(view.findAll({ text: 'tester' }).length >= 3)
+  assert.ok(view.findAll({ text: 'C:\\RemotePs' }).length >= 3)
+  await view.unmount()
+})
+
+test('처음 그릴 때 PC 목록·세트 목록·WinRM 상태 요청을 앞 응답을 기다리지 않고 함께 보낸다(요청마다 200ms 지연에서 400ms 미만)', async () => {
+  const started: Record<string, number> = {}
+  const slow = <T,>(name: string, value: T) => async () => {
+    started[name] = Date.now()
+    await new Promise((r) => setTimeout(r, 200))
+    return value
+  }
+  const host = mockHost({
+    requests: {
+      'pcs.list': slow('pcs.list', []),
+      'sets.list': slow('sets.list', { workspaceId: 'ws1', root: 'D:\\ws', files: ['a.remoteps'] }),
+      'dev.winrmState': slow('dev.winrmState', { winrm: 'running' }),
+      'pcs.defaultKeyPath': () => ({ path: 'C:\\k' })
+    }
+  })
+  const t0 = Date.now()
+  const view = await mount(panel, { host })
+  for (let i = 0; i < 100 && !(view.find({ text: 'a.remoteps' }) && view.find({ text: '실행 중' })); i++) await new Promise((r) => setTimeout(r, 10))
+  const elapsed = Date.now() - t0
+  const times = Object.values(started)
+  assert.equal(times.length, 3)
+  assert.ok(Math.max(...times) - Math.min(...times) < 150, `요청 시작 간격 ${Math.max(...times) - Math.min(...times)}ms`)
+  assert.ok(elapsed < 400, `refresh ${elapsed}ms`)
   await view.unmount()
 })
 
 test('스마트 앱 컨트롤 끄기는 「끄기 확인」 을 눌러야 요청하고 「취소」 는 요청하지 않는다', async () => {
   const calls: { id: string; on: boolean }[] = []
   const view = await mount(panel, { host: sacHost(calls, (on) => ({ smartAppControl: on ? 'on' : 'off', applied: true })) })
-  await view.toggle(sacSwitch('평가PC'))
+  await view.toggle(sacSwitch(view, '평가PC'))
   assert.ok(view.find({ text: /다시 켜지 못할 수 있다/ }))
   assert.deepEqual(calls, [])
   await view.press({ role: 'button', text: '취소' })
   assert.ok(!view.find({ text: '끄기 확인' }))
   assert.deepEqual(calls, [])
-  await view.toggle(sacSwitch('평가PC'))
+  await view.toggle(sacSwitch(view, '평가PC'))
   await view.press({ role: 'button', text: '끄기 확인' })
   assert.deepEqual(calls, [{ id: '평가PC', on: false }])
-  assert.ok(view.find({ text: '스마트 앱 컨트롤: 끔' }))
-  assert.equal(view.valueOf(sacSwitch('평가PC')), false)
+  assert.equal(sacSwitch(view, '평가PC').label, '스마트 앱 컨트롤: 끔')
+  assert.equal(view.valueOf(sacSwitch(view, '평가PC')), false)
   await view.unmount()
 })
 
 test('스마트 앱 컨트롤 켜기는 확인 없이 바로 요청하고 적용되면 안내를 띄우지 않는다', async () => {
   const calls: { id: string; on: boolean }[] = []
   const view = await mount(panel, { host: sacHost(calls, (on) => ({ smartAppControl: on ? 'on' : 'off', applied: true })) })
-  await view.toggle(sacSwitch('끔PC'))
+  await view.toggle(sacSwitch(view, '끔PC'))
   assert.deepEqual(calls, [{ id: '끔PC', on: true }])
   assert.ok(!view.find({ text: '끄기 확인' }))
   assert.ok(!view.find({ text: /재부팅/ }))
@@ -156,20 +229,18 @@ test('요청한 상태가 적용되지 않으면(applied:false) 워커 안내를
   const calls: { id: string; on: boolean }[] = []
   const message = '요청한 상태가 바로 적용되지 않았다 — 재부팅 뒤 적용되거나, 이 Windows 빌드에서는 다시 켜지지 않을 수 있다'
   const view = await mount(panel, { host: sacHost(calls, () => ({ smartAppControl: 'off', applied: false, message })) })
-  await view.toggle(sacSwitch('끔PC'))
+  await view.toggle(sacSwitch(view, '끔PC'))
   const callout = view.find({ text: new RegExp(`끔PC: ${message}`) })
   assert.ok(callout)
-  assert.equal(view.findAll({ text: '스마트 앱 컨트롤: 끔' }).length, 1)
-  assert.equal(view.valueOf(sacSwitch('끔PC')), false)
+  assert.equal(sacSwitch(view, '끔PC').label, '스마트 앱 컨트롤: 끔')
+  assert.equal(view.valueOf(sacSwitch(view, '끔PC')), false)
   await view.unmount()
 })
 
-test('연결된 PC 카드(실행 중 포함)에 스마트 앱 컨트롤 배지가 보이고, 연결 안 된 PC 에는 없다', async () => {
+test('연결된 PC 카드(실행 중 포함)에 스마트 앱 컨트롤이 보이고(켬은 토글, 미지원은 배지), 연결 안 된 PC 에는 없다', async () => {
   const view = await mount(panel, { host: hostWith([]) })
-  assert.ok(view.find({ text: '스마트 앱 컨트롤: 켬' }), '테스트 1 켬')
-  assert.ok(view.find({ text: '스마트 앱 컨트롤: 미지원' }), '테스트 4(실행 중) 미지원')
-  assert.equal(view.findAll({ text: /스마트 앱 컨트롤/ }).length, 2)
-  assert.equal(view.find({ text: '스마트 앱 컨트롤: 켬' })?.props?.tone, 'warning')
+  assert.deepEqual(view.findAll(SAC_SWITCH).map((s) => s.label), ['스마트 앱 컨트롤: 켬'])
+  assert.ok(view.find({ text: '스마트 앱 컨트롤: 미지원' }), '테스트 4(실행 중) 미지원 배지')
   assert.equal(view.find({ text: '스마트 앱 컨트롤: 미지원' })?.props?.tone, undefined)
   await view.unmount()
 })

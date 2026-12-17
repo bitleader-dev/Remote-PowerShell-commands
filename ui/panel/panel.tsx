@@ -1,6 +1,7 @@
 import {
   atom,
   Badge,
+  Box,
   Button,
   Callout,
   Card,
@@ -66,9 +67,11 @@ const message = atom<{ tone: 'success' | 'danger' | 'warning' | 'neutral'; text:
 const request = <T,>(name: string, input?: unknown) => plugin.request(name as never, input as never) as unknown as Promise<T>
 
 async function refresh(): Promise<void> {
-  set(pcs, await request<PcRow[]>('pcs.list'))
-  set(sets, await request<SetList>('sets.list'))
-  set(winRm, (await request<{ winrm: WinRmState }>('dev.winrmState')).winrm)
+  await Promise.all([
+    request<PcRow[]>('pcs.list').then((v) => set(pcs, v)),
+    request<SetList>('sets.list').then((v) => set(sets, v)),
+    request<{ winrm: WinRmState }>('dev.winrmState').then((v) => set(winRm, v.winrm))
+  ])
 }
 
 async function guarded(fn: () => Promise<void>): Promise<void> {
@@ -264,26 +267,37 @@ export function setup(ctx: PanelContext): void {
 
 function PcCard({ pc }: { pc: PcRow }) {
   const status = pc.running ? <Badge tone="accent">실행 중</Badge> : pc.connected ? <Badge tone="success">연결됨</Badge> : <Badge>대기</Badge>
+  const sac = pc.connected ? pc.smartAppControl : undefined
+  const sacLabel = sac ? `스마트 앱 컨트롤: ${SAC_LABELS[sac] ?? sac}` : ''
   return (
-    <Row justify="between" align="center">
-      <Stack gap="xs">
-        <Row gap="xs" align="center" wrap>
-          <Text weight="semibold">{pc.name}</Text>
+    <Box gap="xs">
+      <Box direction="row" justify="between" align="center" gap="xs">
+        <Box direction="row" align="center" gap="xs" grow minWidth={0}>
+          <Text weight="semibold" truncate>
+            {pc.name}
+          </Text>
           {status}
-          {pc.connected && pc.smartAppControl ? (
-            <Badge tone={pc.smartAppControl === 'on' || pc.smartAppControl === 'eval' ? 'warning' : undefined}>
-              {`스마트 앱 컨트롤: ${SAC_LABELS[pc.smartAppControl] ?? pc.smartAppControl}`}
-            </Badge>
-          ) : null}
-          {pc.connected && (pc.smartAppControl === 'on' || pc.smartAppControl === 'eval' || pc.smartAppControl === 'off') ? (
+        </Box>
+        <Box direction="row" gap="xs" shrink={false}>
+          <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" disabled={pc.running} onPress={() => guarded(() => testPc(pc))} />
+          <IconButton icon="edit" label={`${pc.name} 수정`} variant="ghost" disabled={pc.running} onPress={() => openEdit(pc)} />
+          <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" disabled={pc.running} onPress={() => guarded(() => removePc(pc))} />
+        </Box>
+      </Box>
+        {sac === 'on' || sac === 'eval' || sac === 'off' ? (
+          <Box direction="row" align="center">
             <Switch
-              label={`${pc.name} 스마트 앱 컨트롤 켜기`}
-              checked={pc.smartAppControl !== 'off' && read(confirmSacOff) !== pc.id}
+              label={sacLabel}
+              checked={sac !== 'off' && read(confirmSacOff) !== pc.id}
               disabled={pc.running || read(sacBusy) !== null}
               onChange={(on) => onSacSwitch(pc, on)}
             />
-          ) : null}
-        </Row>
+          </Box>
+        ) : sac ? (
+          <Row>
+            <Badge>{sacLabel}</Badge>
+          </Row>
+        ) : null}
         {read(confirmSacOff) === pc.id ? (
           <Row gap="xs" align="center">
             <Text size="xs" tone="warning">끄면 이 PC 에서 다시 켜지 못할 수 있다(Windows 빌드에 따라 재설치 필요)</Text>
@@ -295,7 +309,13 @@ function PcCard({ pc }: { pc: PcRow }) {
             </Button>
           </Row>
         ) : null}
-        <Text muted size="xs">{`${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host} · ${pc.user} · ${pc.workDir}`}</Text>
+        <Text muted size="xs" truncate>{`${pc.transport === 'ssh' ? 'SSH' : 'WinRM'} · ${pc.host}`}</Text>
+        <Text muted size="xs" truncate>
+          {pc.user}
+        </Text>
+        <Text muted size="xs" truncate>
+          {pc.workDir}
+        </Text>
         {pc.devSetup?.length ? (
           <Row gap="xs" align="center">
             <Text size="xs" tone="warning">{`개발PC 설정 필요: ${pc.devSetup.map((k) => DEV_SETUP_LABELS[k] ?? k).join(' · ')}`}</Text>
@@ -304,13 +324,7 @@ function PcCard({ pc }: { pc: PcRow }) {
             </Button>
           </Row>
         ) : null}
-      </Stack>
-      <Row gap="xs">
-        <IconButton icon="refresh" label={`${pc.name} 연결 확인`} variant="ghost" disabled={pc.running} onPress={() => guarded(() => testPc(pc))} />
-        <IconButton icon="edit" label={`${pc.name} 수정`} variant="ghost" disabled={pc.running} onPress={() => openEdit(pc)} />
-        <IconButton icon="delete" label={`${pc.name} 삭제`} variant="ghost" tone="danger" disabled={pc.running} onPress={() => guarded(() => removePc(pc))} />
-      </Row>
-    </Row>
+    </Box>
   )
 }
 
