@@ -46,6 +46,7 @@ function fakeSession(codes: Record<string, number>): PcSession {
     tail: () => ({ read: async () => [] }),
     events: async () => [],
     smartAppControl: async () => 'off',
+    setSmartAppControl: async () => 'off',
     console: null as never,
     close: async () => {}
   }
@@ -1340,6 +1341,106 @@ test('스마트 앱 컨트롤 읽기가 실패해도 연결은 성공하고 상�
   const row = ((await worker.request('pcs.list')) as { id: string; connected: boolean; smartAppControl?: string }[]).find((r) => r.id === PC)
   assert.deepEqual([row?.connected, row?.smartAppControl], [true, 'unknown'])
   await worker.deactivate()
+})
+
+function sacToggleSession(result: (on: boolean) => 'on' | 'eval' | 'off', calls: boolean[]): PcSession {
+  return {
+    ...fakeSession({}),
+    smartAppControl: async () => 'eval',
+    setSmartAppControl: async (on: boolean) => {
+      calls.push(on)
+      return result(on)
+    }
+  }
+}
+
+type SacToggle = { ok: boolean; smartAppControl?: string; applied?: boolean; message?: string }
+const sacOf = async (worker: { request(m: string, d?: unknown): Promise<unknown> }) =>
+  ((await worker.request('pcs.list')) as { id: string; smartAppControl?: string }[]).find((r) => r.id === PC)?.smartAppControl
+
+test('pcs.smartAppControl 은 연결된 PC 의 상태를 바꾸고 다시 읽은 상태로 pcs.list 를 갱신한다 — 요청한 상태면 applied', async () => {
+  const calls: boolean[] = []
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, openSession: async () => sacToggleSession((on) => (on ? 'on' : 'off'), calls) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  assert.equal(((await worker.request('pcs.test', { id: PC })) as { ok: boolean }).ok, true)
+  assert.equal(await sacOf(worker), 'eval')
+  const changedBefore = worker.posts.filter((p) => p.event === 'pcs.changed').length
+  const off = (await worker.request('pcs.smartAppControl', { id: PC, on: false })) as SacToggle
+  assert.deepEqual([off.ok, off.smartAppControl, off.applied, off.message], [true, 'off', true, undefined])
+  assert.equal(await sacOf(worker), 'off')
+  assert.ok(worker.posts.filter((p) => p.event === 'pcs.changed').length > changedBefore, 'pcs.changed 를 게시해야 한다')
+  const on = (await worker.request('pcs.smartAppControl', { id: PC, on: true })) as SacToggle
+  assert.deepEqual([on.ok, on.smartAppControl, on.applied], [true, 'on', true])
+  assert.deepEqual(calls, [false, true])
+  await worker.deactivate()
+})
+
+test('pcs.smartAppControl 뒤 실제 상태가 요청과 다르면 applied:false 와 재부팅·빌드 안내를 내고 실제 상태를 싣는다', async () => {
+  const calls: boolean[] = []
+  main.configure({ now: () => (t += 1), sleep: async () => {}, pollMs: 1, openSession: async () => sacToggleSession(() => 'off', calls) })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  await worker.request('pcs.test', { id: PC })
+  const r = (await worker.request('pcs.smartAppControl', { id: PC, on: true })) as SacToggle
+  assert.deepEqual([r.ok, r.smartAppControl, r.applied], [true, 'off', false])
+  assert.match(r.message ?? '', /재부팅/)
+  assert.equal(await sacOf(worker), 'off')
+  await worker.deactivate()
+})
+
+test('pcs.smartAppControl 은 연결되지 않은 PC 면 새로 연결하지 않고 거부한다', async () => {
+  const calls: boolean[] = []
+  let opens = 0
+  main.configure({
+    now: () => (t += 1),
+    sleep: async () => {},
+    pollMs: 1,
+    openSession: async () => {
+      opens++
+      return sacToggleSession((on) => (on ? 'on' : 'off'), calls)
+    }
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  const r = (await worker.request('pcs.smartAppControl', { id: PC, on: false })) as SacToggle
+  assert.equal(r.ok, false)
+  assert.match(r.message ?? '', /연결/)
+  assert.deepEqual([opens, calls], [0, []])
+  await worker.deactivate()
+})
+
+test('pcs.smartAppControl 은 실행 중인 PC 면 거부하고 상태를 바꾸지 않는다', async () => {
+  const calls: boolean[] = []
+  let finish = false
+  main.configure({
+    now: () => (t += 1),
+    sleep: () => new Promise((r) => setTimeout(r, 2)),
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => ({
+      ...sacToggleSession((on) => (on ? 'on' : 'off'), calls),
+      executor: () =>
+        ({
+          start: async (cmd: Command) => ({ id: cmd.id }),
+          poll: async () => (finish ? { state: 'done', exitCode: 0, stdout: '', stderr: '' } : { state: 'running' }),
+          cancel: async () => {
+            finish = true
+          },
+          reboot: async () => {},
+          waitReboot: async () => true
+        }) as Executor
+    })
+  })
+  const worker = await mountWorker(main, { host: mockHost({ storage: sshStorage() }) })
+  try {
+    assert.equal(((await worker.request('run.start', { pcId: PC, setText: smoke })) as { ok: boolean }).ok, true)
+    const r = (await worker.request('pcs.smartAppControl', { id: PC, on: false })) as SacToggle
+    assert.equal(r.ok, false)
+    assert.match(r.message ?? '', /실행 중/)
+    assert.deepEqual(calls, [])
+  } finally {
+    finish = true
+    await waitFor(() => worker.posts.find((p) => p.event === 'run.finished'), 'finished')
+    await worker.deactivate()
+  }
 })
 
 function sacRunSession(state: 'on' | 'eval' | 'off', started: string[]): PcSession {

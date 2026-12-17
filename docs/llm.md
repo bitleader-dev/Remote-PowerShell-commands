@@ -122,7 +122,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | 기능 | `--data` | 반환 | 비고 |
 |---|---|---|---|
 | `ping` | 없음 | `{version, root, llmDoc}` | 준비 확인 · 플러그인 폴더·이 문서의 절대 경로 |
-| `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup,smartAppControl?}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 · `smartAppControl` 은 연결을 열 때 읽은 원격PC 스마트 앱 컨트롤 상태(`on` 켬 · `eval` 평가 · `off` 끔 · `unsupported` 미지원 · `unknown` 읽기 실패) — 연결이 없으면 빠진다 |
+| `pcs.list` | 없음 | `[{id,name,host,user,workDir,transport,keyPath,connected,running,devSetup,smartAppControl?}]` | `connected` 는 지금 연결이 열려 있는가 · `devSetup` 이 비지 않으면 개발PC 설정이 빠졌다 · `smartAppControl` 은 연결을 열 때(또는 `pcs.smartAppControl` 뒤) 읽은 원격PC 스마트 앱 컨트롤 상태 — Defender 실제 상태(`Get-MpComputerStatus`)를 우선하고 없으면 레지스트리 값(`on` 켬 · `eval` 평가 · `off` 끔 · `unsupported` 미지원 · `unknown` 읽기 실패) — 연결이 없으면 빠진다 |
 | `dev.winrmState` | 없음 | `{winrm}` | 개발PC WinRM 서비스 상태(`running`·`stopped`·`starting`·`stopping`·`unknown`) — WinRM 원격PC 접속에 필요 |
 | `pcs.test` | `{id}` | `{ok:true}` 또는 `{ok:false,kind,message}` | 연결을 새로 연다. `kind` 는 9절 · 그 PC 가 실행 중(`running`)이면 연결을 건드리지 않고 `{ok:false,kind:'error',message}` 로 거부한다 |
 | `pcs.connectAll` | 없음 | `[{id,ok:true}` 또는 `{id,ok:false,kind,message}]` | 저장된 PC 모두의 연결을 동시에 연다. 이미 열린 연결은 그대로 쓴다(끊지 않는다). `kind` 는 9절 |
@@ -130,6 +130,7 @@ PC 는 `pcId` 로 가리킨다 — `pcs.list` 의 `id` 다. 대상은 원격PC �
 | `pcs.defaultKeyPath` | 없음 | `{path}` | 개발PC 기본 SSH 개인키 경로(`<사용자 폴더>\.ssh\remote-ps_ed25519`) |
 | `pcs.devSetup` | `{id}` | `{ok,devSetup}` | 그 PC 에 빠진 개발PC 설정(TrustedHosts·PowerShell 7·SSH 키)을 실행하고 다시 점검한 값을 준다 · 확인 필요(UAC 창) |
 | `pcs.winrm` | `{on}` | `{ok,winrm}` | 개발PC WinRM 서비스 켜기(`true`)·끄기 · 확인 필요(UAC 창) |
+| `pcs.smartAppControl` | `{id,on}` | `{ok:true,smartAppControl,applied,message?}` 또는 `{ok:false,message}` | 연결된 원격PC 의 스마트 앱 컨트롤을 켜거나(`true` — 값 1) 끈다. 레지스트리를 쓰고 `CiTool --refresh` 뒤 실제 상태를 다시 읽는다 · `applied:false` 면 바로 적용되지 않은 것(재부팅 필요 또는 빌드에 따라 다시 켜지지 않음) — `message` 를 전한다 · 미연결·실행 중이면 거부 · 확인 필요 — 끄면 다시 켜지 못할 수 있다 |
 | `pcs.update` · `pcs.remove` | `{id,patch}` · `{id}` | — | 확인 필요 · 그 PC 가 실행 중이면 오류로 거부한다 |
 | `sets.list` | 없음 | `{workspaceId,root,files}` | Orca 에서 지금 연 작업 폴더의 `.remoteps` 상대 경로 |
 | `sets.open` | `{path,workspaceId?}` | `{ok}` | 그 세트를 Orca 편집기 탭으로 연다(사용자에게 보여줄 때) · `workspaceId` 는 `sets.list` 가 준 값 — 없으면 지금 연 작업 폴더 |

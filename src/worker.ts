@@ -293,6 +293,21 @@ export default function activate(orca: OrcaWorkerApi): void {
     await deps.setWinRm(on)
     return { ok: true, winrm: deps.winRmState() }
   })
+  orca.panels.handle('pcs.smartAppControl', async ({ id, on }: { id: string; on: boolean }) => {
+    if (busy(id)) return { ok: false, message: '실행 중에는 스마트 앱 컨트롤을 바꿀 수 없다 — 실행이 끝나거나 중지한 뒤 다시 한다' }
+    const s = sessions.get(id)
+    if (!s) return { ok: false, message: '연결된 PC 가 아니다 — 먼저 연결한다' }
+    const state = await s.setSmartAppControl(on)
+    sacStates.set(id, state)
+    orca.panels.post('pcs.changed', { pcId: id })
+    if (state === (on ? 'on' : 'off')) return { ok: true, smartAppControl: state, applied: true }
+    return {
+      ok: true,
+      smartAppControl: state,
+      applied: false,
+      message: '요청한 상태가 바로 적용되지 않았다 — 재부팅 뒤 적용되거나, 이 Windows 빌드에서는 다시 켜지지 않을 수 있다'
+    }
+  })
   orca.panels.handle('pcs.devSetup', async ({ id }: { id: string }) => {
     const pc = await requirePc(id)
     const missing = missingDevSetup(pc, deps.devEnv())
