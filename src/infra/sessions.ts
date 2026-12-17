@@ -1,11 +1,11 @@
 import type { Executor } from '../domain/runner'
-import { PsBridge } from './bridge'
+import { PsBridge, type BridgeOptions } from './bridge'
 import { PsConsole, type ConsoleResult } from './console'
 import { FileOps, type CopyResult, type FileEntry } from './fileOps'
 import { LogTail, readEvents, type EventEntry } from './logTail'
 import type { PcInfo } from './pcStore'
 import { PsExecutor } from './psExecutor'
-import { connectTarget, targetFor } from './remote'
+import { connectTarget, targetFor, type TargetSpec } from './remote'
 import { readSmartAppControl, setSmartAppControl, type SacState } from './smartAppControl'
 
 export interface Transfer {
@@ -40,30 +40,40 @@ export interface PcSession {
   kill(): Promise<void>
 }
 
-export async function openPcSession(pc: PcInfo, password: string | null, log: (line: string) => void): Promise<PcSession> {
+export interface BridgeLauncher {
+  create(opts: BridgeOptions): PsBridge
+  connect(bridge: PsBridge, target: TargetSpec): Promise<unknown>
+}
+
+const realLauncher: BridgeLauncher = { create: (opts) => new PsBridge(opts), connect: connectTarget }
+
+export async function openPcSession(pc: PcInfo, password: string | null, log: (line: string) => void, launcher = realLauncher): Promise<PcSession> {
   const { exe, spec: target } = targetFor(pc, password)
-  const runBridge = new PsBridge({ log, exe })
+  const openBridge = async (): Promise<PsBridge> => {
+    const bridge = launcher.create({ log, exe })
+    try {
+      await launcher.connect(bridge, target)
+    } catch (e) {
+      await bridge.close()
+      throw e
+    }
+    return bridge
+  }
+  const runBridge = await openBridge()
+  let viewBridge: PsBridge
   try {
-    await connectTarget(runBridge, target)
+    viewBridge = await openBridge()
   } catch (e) {
     await runBridge.close()
     throw e
   }
-  const viewBridge = new PsBridge({ log, exe })
-  await connectTarget(viewBridge, target)
   const con = new PsConsole({ log, exe })
   const tails = new Map<string, LogTail>()
   return {
     executor: (runId, workDir, collectDir, streamOutput) => new PsExecutor(runBridge, { runId, workDir, collectDir, remote: true, streamOutput }),
     files: new FileOps(viewBridge),
     async openTransfer() {
-      const bridge = new PsBridge({ log, exe })
-      try {
-        await connectTarget(bridge, target)
-      } catch (e) {
-        await bridge.close()
-        throw e
-      }
+      const bridge = await openBridge()
       const ops = new FileOps(bridge)
       return {
         upload: (local, remote) => ops.upload(local, remote, { skipParent: true }),
