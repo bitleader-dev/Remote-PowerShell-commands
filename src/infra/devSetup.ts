@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,9 +45,11 @@ export function missingDevSetup(pc: PcInfo, env: DevEnv): DevSetupItem[] {
   return hostTrusted(pc.host, env.trustedHosts) ? [] : ['trustedhosts']
 }
 
-export function readTrustedHosts(): string {
-  const r = spawnSync('reg.exe', ['query', WSMAN_CLIENT_KEY, '/v', 'trusted_hosts'], { encoding: 'utf8', windowsHide: true })
-  return r.status === 0 ? parseTrustedHosts(r.stdout) : ''
+const QUERY_TIMEOUT_MS = 15_000
+
+export async function readTrustedHosts(): Promise<string> {
+  const r = await spawnRunner({ file: 'reg.exe', args: ['query', WSMAN_CLIENT_KEY, '/v', 'trusted_hosts'], timeoutMs: QUERY_TIMEOUT_MS })
+  return r.code === 0 ? parseTrustedHosts(r.output) : ''
 }
 
 export function parseTrustedHosts(regOutput: string): string {
@@ -55,8 +57,8 @@ export function parseTrustedHosts(regOutput: string): string {
   return line ? line.replace(/^\s*trusted_hosts\s+REG_\w+\s*/i, '').trim() : ''
 }
 
-export function readDevEnv(vars: NodeJS.ProcessEnv = process.env): DevEnv {
-  return { trustedHosts: readTrustedHosts(), pwshPath: findPwsh(vars), fileExists: existsSync }
+export async function readDevEnv(vars: NodeJS.ProcessEnv = process.env): Promise<DevEnv> {
+  return { trustedHosts: await readTrustedHosts(), pwshPath: findPwsh(vars), fileExists: existsSync }
 }
 
 const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`
@@ -135,9 +137,9 @@ export function parseServiceState(scOutput: string): ServiceState {
   return (m && SERVICE_STATES[m[1]]) || 'unknown'
 }
 
-export function readWinRmState(): ServiceState {
-  const r = spawnSync('sc.exe', ['query', 'WinRM'], { encoding: 'utf8', windowsHide: true })
-  return r.status === 0 ? parseServiceState(r.stdout) : 'unknown'
+export async function readWinRmState(): Promise<ServiceState> {
+  const r = await spawnRunner({ file: 'sc.exe', args: ['query', 'WinRM'], timeoutMs: QUERY_TIMEOUT_MS })
+  return r.code === 0 ? parseServiceState(r.output) : 'unknown'
 }
 
 export function winRmCommand(on: boolean): CommandSpec {

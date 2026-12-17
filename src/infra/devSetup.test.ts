@@ -47,11 +47,11 @@ test('SSH PC 는 pwsh·개인키가 없으면 각각 pwsh·sshkey', () => {
   assert.deepEqual(missingDevSetup(sshPc, env({ files: [sshPc.keyPath] })), [])
 })
 
-test('PATH 에만 있는 pwsh 도 찾는다(연결과 같은 규칙)', () => {
+test('PATH 에만 있는 pwsh 도 찾는다(연결과 같은 규칙)', async () => {
   const pathDir = join(root, 'bin')
   mkdirSync(pathDir, { recursive: true })
   writeFileSync(join(pathDir, 'pwsh.exe'), '')
-  const e = readDevEnv({ ProgramFiles: join(root, 'no-program-files'), PATH: pathDir })
+  const e = await readDevEnv({ ProgramFiles: join(root, 'no-program-files'), PATH: pathDir })
   assert.equal(e.pwshPath, join(pathDir, 'pwsh.exe'))
   assert.deepEqual(missingDevSetup(sshPc, { ...e, fileExists: () => true }), [])
 })
@@ -103,13 +103,13 @@ test('관리자 실행 명령은 PowerShell 문법으로 해석된다', () => {
   assert.equal(r.stdout.trim(), '0', r.stdout + r.stderr)
 })
 
-test('실제 reg.exe 조회는 값이 없으면 빈 문자열을 돌려준다', () => {
+test('실제 reg.exe 조회는 값이 없으면 빈 문자열을 돌려준다', async () => {
   const r = spawnSync(
     'powershell.exe',
     ['-NoProfile', '-Command', "[string](Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WSMAN\\Client' -Name trusted_hosts -ErrorAction SilentlyContinue).trusted_hosts"],
     { encoding: 'utf8' }
   )
-  assert.equal(readTrustedHosts(), r.stdout.trim())
+  assert.equal(await readTrustedHosts(), r.stdout.trim())
 })
 
 const FOLDER_VARS = ['ProgramData', 'ALLUSERSPROFILE', 'ProgramFiles', 'APPDATA', 'LOCALAPPDATA']
@@ -154,10 +154,10 @@ test('WinRM 토글이 시간을 넘기면 시간 초과, UAC 를 취소하면 �
   await assert.rejects(setWinRm(false, async () => ({ code: 1, timedOut: false, output: '작업이 취소되었습니다.' })), /WinRM 서비스: 관리자 권한 확인을 취소됨/)
 })
 
-test('실제 WinRM 상태 읽기는 Get-Service 와 같다', () => {
+test('실제 WinRM 상태 읽기는 Get-Service 와 같다', async () => {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', '[string](Get-Service WinRM).Status'], { encoding: 'utf8' })
   const map: Record<string, string> = { Running: 'running', Stopped: 'stopped', StartPending: 'starting', StopPending: 'stopping' }
-  assert.equal(readWinRmState(), map[r.stdout.trim()] ?? 'unknown')
+  assert.equal(await readWinRmState(), map[r.stdout.trim()] ?? 'unknown')
 })
 
 test('정리', () => {

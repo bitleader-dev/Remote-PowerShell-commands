@@ -875,7 +875,7 @@ function configureDev(o: { trusted: () => string; run?: (pc: { id: string }, ite
     pollMs: 1,
     resultsRoot: async () => results,
     openSession: async () => fakeSession({}),
-    devEnv: () => ({ trustedHosts: o.trusted(), pwshPath: 'C:\\pwsh.exe', fileExists: () => true }),
+    devEnv: async () => ({ trustedHosts: o.trusted(), pwshPath: 'C:\\pwsh.exe', fileExists: () => true }),
     runDevSetup: async (pc, items) => o.run?.(pc, items),
     openFolder: (path) => void o.opened?.push(path)
   })
@@ -888,6 +888,51 @@ test('pcs.list 는 PC마다 빠진 개발PC 설정을 싣는다', async () => {
   const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
   const list = (await worker.request('pcs.list')) as { id: string; devSetup: string[] }[]
   assert.deepEqual(list.map((p) => [p.id, p.devSetup]), [['test-pc-01', ['trustedhosts']]])
+  await worker.deactivate()
+})
+
+function configureDevClock(clock: { now: number }, reads: { n: number }, trusted: () => string) {
+  main.configure({
+    now: () => clock.now,
+    sleep: async () => {},
+    pollMs: 1,
+    resultsRoot: async () => results,
+    openSession: async () => fakeSession({}),
+    devEnv: async () => {
+      reads.n++
+      return { trustedHosts: trusted(), pwshPath: 'C:\\pwsh.exe', fileExists: () => true }
+    },
+    runDevSetup: async () => {}
+  })
+}
+
+test('pcs.list 는 5초 안에 다시 불리면 개발PC 조회를 다시 하지 않고, 5초가 지나면 다시 읽는다', async () => {
+  const clock = { now: 1_000_000 }
+  const reads = { n: 0 }
+  configureDevClock(clock, reads, () => 'other-pc')
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  await worker.request('pcs.list')
+  clock.now += 4_000
+  await worker.request('pcs.list')
+  assert.equal(reads.n, 1)
+  clock.now += 2_000
+  await worker.request('pcs.list')
+  assert.equal(reads.n, 2)
+  await worker.deactivate()
+})
+
+test('pcs.devSetup 을 실행하면 보관한 개발PC 조회를 버리고 다음 pcs.list 가 새로 읽는다', async () => {
+  const clock = { now: 1_000_000 }
+  const reads = { n: 0 }
+  let trusted = 'other-pc'
+  configureDevClock(clock, reads, () => trusted)
+  const worker = await mountWorker(main, { host: mockHost({ storage: devStorage }) })
+  const before = (await worker.request('pcs.list')) as { devSetup: string[] }[]
+  assert.deepEqual(before[0].devSetup, ['trustedhosts'])
+  trusted = '*'
+  await worker.request('pcs.devSetup', { id: 'test-pc-01' })
+  const after = (await worker.request('pcs.list')) as { devSetup: string[] }[]
+  assert.deepEqual(after[0].devSetup, [])
   await worker.deactivate()
 })
 
@@ -1077,8 +1122,8 @@ function configureWinRm(o: { state: () => string; set?: (on: boolean) => Promise
     pollMs: 1,
     resultsRoot: async () => results,
     openSession: async () => fakeSession({}),
-    devEnv: () => ({ trustedHosts: '*', pwshPath: 'C:\\pwsh.exe', fileExists: () => true }),
-    winRmState: () => o.state() as never,
+    devEnv: async () => ({ trustedHosts: '*', pwshPath: 'C:\\pwsh.exe', fileExists: () => true }),
+    winRmState: async () => o.state() as never,
     setWinRm: async (on) => o.set?.(on)
   })
 }

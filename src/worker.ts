@@ -41,10 +41,10 @@ export interface Deps {
   pollMs: number
   resultsRoot: () => Promise<string>
   openSession: (pc: PcInfo, password: string | null) => Promise<PcSession>
-  devEnv: () => DevEnv
+  devEnv: () => Promise<DevEnv>
   runDevSetup: (pc: PcInfo, items: DevSetupItem[]) => Promise<void>
   openFolder: (path: string) => void
-  winRmState: () => ServiceState
+  winRmState: () => Promise<ServiceState>
   setWinRm: (on: boolean) => Promise<void>
   homeDir: () => string
   pickLocal: (mode: PickMode, initial: string) => Promise<string | null>
@@ -56,6 +56,7 @@ export function configure(d: Partial<Deps>): void {
   overrides = d
 }
 
+const DEV_ENV_TTL_MS = 5_000
 const SKIP_DIRS = new Set(['node_modules', 'bin', 'obj', 'packages'])
 const MAX_DEPTH = 5
 
@@ -284,8 +285,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     llmDoc: join(PLUGIN_ROOT, 'docs', 'llm.md')
   }))
 
+  let devEnvCache: { at: number; env: Promise<DevEnv> } | null = null
+  function cachedDevEnv(): Promise<DevEnv> {
+    const now = deps.now()
+    if (!devEnvCache || now - devEnvCache.at >= DEV_ENV_TTL_MS) devEnvCache = { at: now, env: deps.devEnv() }
+    return devEnvCache.env
+  }
+
   orca.panels.handle('pcs.list', async () => {
-    const env = deps.devEnv()
+    const env = await cachedDevEnv()
     return (await pcs.list()).map((p) => ({
       ...p,
       connected: sessions.has(p.id),
@@ -294,10 +302,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       devSetup: missingDevSetup(p, env)
     }))
   })
-  orca.panels.handle('dev.winrmState', async () => ({ winrm: deps.winRmState() }))
+  orca.panels.handle('dev.winrmState', async () => ({ winrm: await deps.winRmState() }))
   orca.panels.handle('pcs.winrm', async ({ on }: { on: boolean }) => {
     await deps.setWinRm(on)
-    return { ok: true, winrm: deps.winRmState() }
+    return { ok: true, winrm: await deps.winRmState() }
   })
   orca.panels.handle('pcs.smartAppControl', async ({ id, on }: { id: string; on: boolean }) => {
     if (busy(id)) return { ok: false, message: '실행 중에는 스마트 앱 컨트롤을 바꿀 수 없다 — 실행이 끝나거나 중지한 뒤 다시 한다' }
@@ -323,9 +331,10 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   orca.panels.handle('pcs.devSetup', async ({ id }: { id: string }) => {
     const pc = await requirePc(id)
-    const missing = missingDevSetup(pc, deps.devEnv())
+    devEnvCache = null
+    const missing = missingDevSetup(pc, await deps.devEnv())
     if (missing.length) await deps.runDevSetup(pc, missing)
-    return { ok: true, devSetup: missingDevSetup(pc, deps.devEnv()) }
+    return { ok: true, devSetup: missingDevSetup(pc, await deps.devEnv()) }
   })
   orca.panels.handle('local.pick', async ({ mode, initial }: { mode: PickMode; initial?: string }) => ({
     path: await deps.pickLocal(mode === 'folder' ? 'folder' : 'file', initial ?? '')
