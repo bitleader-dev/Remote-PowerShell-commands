@@ -5,7 +5,7 @@
   "version": "0.1.8",
   "description": "빌드 산출물을 원격PC(WinRM·SSH)에 복사하고 PowerShell 명령을 순서대로 실행·감시·판정한다.",
   "engines": {
-    "orca": ">=1.4.259"
+    "orca": ">=1.4.274"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -15,7 +15,10 @@
       {
         "id": "remote-ps",
         "title": "원격 명령",
-        "icon": "activity",
+        "icon": {
+          "path": "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z M6 6h.01 M6 18h.01",
+          "mode": "stroke"
+        },
         "entry": "ui/panel/panel.tsx",
         "ui": "components"
       }

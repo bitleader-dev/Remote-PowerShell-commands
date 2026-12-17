@@ -31,7 +31,7 @@ orca plugin dev load . --approve <지문>
 
 또는 Orca 설정 → 플러그인 → 「Development folders…」 에 이 폴더를 추가한다. 이 플러그인은 trusted-worker(전체 접근)라 처음 로드할 때 승인한다. 지우려면 `orca plugin dev unload .`.
 
-요구: Orca `1.4.259` 이상, Windows PowerShell 5.1. SSH 연결을 쓰면 개발PC에 PowerShell 7(`pwsh`)과 OpenSSH 클라이언트(Windows 기본 포함)가 필요하다.
+요구: Orca `1.4.274` 이상, Windows PowerShell 5.1. SSH 연결을 쓰면 개발PC에 PowerShell 7(`pwsh`)과 OpenSSH 클라이언트(Windows 기본 포함)가 필요하다.
 
 ## 원격PC 준비
 
